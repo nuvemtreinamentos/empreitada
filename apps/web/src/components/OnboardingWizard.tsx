@@ -1,0 +1,2030 @@
+import React, { useState } from 'react';
+import { useTranslation } from '../i18n/LanguageContext';
+import {
+  CheckCircle2,
+  ChevronRight,
+  ChevronLeft,
+  Building2,
+  MapPin,
+  Calendar,
+  DollarSign,
+  ListChecks,
+  Package,
+  Users,
+  Rocket,
+  UserCheck,
+  Plus,
+  Trash2,
+  AlertCircle,
+  Truck,
+  UploadCloud,
+  FileText,
+  Sparkles,
+  Loader2,
+  X,
+  FileCode2,
+  Layers,
+  Eye,
+  Download,
+  FolderPlus,
+  Terminal
+} from 'lucide-react';
+import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
+import { PdfViewerModal } from './PdfViewerModal';
+import { DocumentExtractionLog } from '../types/extractionLogs';
+import { ExtractionLogsModal } from './ExtractionLogsModal';
+
+export interface WizardFormData {
+  name: string;
+  code: string;
+  description: string;
+  ownerName: string;
+  ownerContact: string;
+  engineerName: string;
+  creaCau: string;
+  state: string;
+  city: string;
+  neighborhood: string;
+  referenceIndex: string;
+  taxRegime: string;
+  typology: string;
+  lotAreaM2: number;
+  totalAreaM2: number;
+  floorsCount: number;
+  startDate: string;
+  targetEndDate: string;
+  budget: number;
+  milestones: MilestoneItem[];
+  initialMaterials: BomItem[];
+  extractionLogs?: DocumentExtractionLog[];
+  crewTeam: CrewItem[];
+  preferredSuppliers: SupplierItem[];
+}
+
+interface WizardProps {
+  onComplete: (projectData: WizardFormData) => void;
+  onCancel: () => void;
+}
+
+export interface MilestoneItem {
+  id: string;
+  name: string;
+  weight: number;
+}
+
+export interface BomItem {
+  id: string;
+  name: string;
+  category?: string;
+  quantity: number;
+  unit: string;
+  estimatedUnitCost: number;
+  wasteFactorPercent: number;
+  sourceProject?: string;
+}
+
+export interface CrewItem {
+  id: string;
+  trade: string;
+  count: number;
+  hourlyRate: number;
+}
+
+export interface SupplierItem {
+  id: string;
+  name: string;
+  category: string;
+  leadTimeDays: number;
+  contactChannel: 'WhatsApp' | 'Email';
+  contact: string;
+}
+
+export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }) => {
+  const { t, locale } = useTranslation();
+  const [currentStep, setCurrentStep] = useState(1);
+
+  // Form State
+  const [formData, setFormData] = useState<WizardFormData>({
+    name: 'Residencial Reserva das Flores',
+    code: 'RRF-2026',
+    description: 'Sobrado moderno 3 suítes, energia solar e piscina',
+    ownerName: 'Carlos Eduardo Mendes',
+    ownerContact: '(19) 99821-4321',
+    engineerName: 'Eng. Thiago Alcantara',
+    creaCau: 'CREA-SP 5069871234/D',
+    state: 'SP',
+    city: 'Campinas',
+    neighborhood: 'Jardim das Palmeiras, Rua das Acácias, 140',
+    referenceIndex: 'SINAPI',
+    taxRegime: 'nao_desonerado',
+    typology: 'R1-N (Residencial Unifamiliar Padrão Normal)',
+    lotAreaM2: 360,
+    totalAreaM2: 240,
+    floorsCount: 2,
+    startDate: '2026-12-01',
+    targetEndDate: '2027-08-31',
+    budget: 720000,
+    milestones: [
+      { id: 'm1', name: '1. Canteiro & Terraplenagem', weight: 5 },
+      { id: 'm2', name: '2. Fundações & Baldrame', weight: 15 },
+      { id: 'm3', name: '3. Estrutura de Concreto Armado', weight: 25 },
+      { id: 'm4', name: '4. Alvenaria de Vedação', weight: 15 },
+      { id: 'm5', name: '5. Cobertura & Calhas', weight: 10 },
+      { id: 'm6', name: '6. Instalações Hidráulicas & Elétricas', weight: 10 },
+      { id: 'm7', name: '7. Revestimentos & Porcelanatos', weight: 12 },
+      { id: 'm8', name: '8. Pintura & Entrega Final', weight: 8 }
+    ] as MilestoneItem[],
+    initialMaterials: [] as BomItem[],
+    extractionLogs: [] as DocumentExtractionLog[],
+    crewTeam: [
+      { id: 'c1', trade: 'Pedreiro', count: 2, hourlyRate: 32 },
+      { id: 'c2', trade: 'Servente', count: 2, hourlyRate: 21 },
+      { id: 'c3', trade: 'Carpinteiro', count: 1, hourlyRate: 31 },
+      { id: 'c4', trade: 'Armador', count: 1, hourlyRate: 31 },
+      { id: 'c5', trade: 'Eletricista / Encanador', count: 1, hourlyRate: 35 }
+    ] as CrewItem[],
+    preferredSuppliers: [
+      { id: 's1', name: 'AçoForte Distribuidora', category: 'Aço & Fôrmas', leadTimeDays: 3, contactChannel: 'WhatsApp', contact: '(19) 98111-2233' },
+      { id: 's2', name: 'Supermix Concreto', category: 'Concreto Usinado', leadTimeDays: 2, contactChannel: 'WhatsApp', contact: '(19) 98777-4455' },
+      { id: 's3', name: 'Comercial Esperança Materiais', category: 'Alvenaria & Cimento', leadTimeDays: 1, contactChannel: 'Email', contact: 'vendas@esperanca.com.br' }
+    ] as SupplierItem[]
+  });
+
+  // Project documents state with multi-PDF merge support for Step 6
+  const [projectDocs, setProjectDocs] = useState<{
+    executive: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
+    structural: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
+    electrical: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
+    plumbing: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
+  }>({
+    executive: { rawFiles: [], mergedResult: null, isMerging: false },
+    structural: { rawFiles: [], mergedResult: null, isMerging: false },
+    electrical: { rawFiles: [], mergedResult: null, isMerging: false },
+    plumbing: { rawFiles: [], mergedResult: null, isMerging: false }
+  });
+
+  // Modal viewer state for unified PDF inspection
+  const [viewerModal, setViewerModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    pdfUrl: string | null;
+    fileName: string;
+    totalPages: number;
+    totalSizeFormatted: string;
+    sheetNames: string[];
+  }>({
+    isOpen: false,
+    title: '',
+    pdfUrl: null,
+    fileName: '',
+    totalPages: 1,
+    totalSizeFormatted: '',
+    sheetNames: []
+  });
+
+  const [isExtractingBom, setIsExtractingBom] = useState(false);
+  const [showLogsModal, setShowLogsModal] = useState(false);
+  const [extractionSourceInfo, setExtractionSourceInfo] = useState<string | null>(null);
+
+  const handleFileUpload = async (
+    type: 'executive' | 'structural' | 'electrical' | 'plumbing',
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    const added: { id: string; name: string; size: string; file: File }[] = [];
+    for (let i = 0; i < fileList.length; i++) {
+      const f = fileList[i];
+      const sizeInKb = (f.size / 1024).toFixed(0);
+      const sizeStr = Number(sizeInKb) > 1024 ? `${(Number(sizeInKb) / 1024).toFixed(1)} MB` : `${sizeInKb} KB`;
+      added.push({
+        id: `f-${Date.now()}-${i}-${Math.random().toString(36).substring(2, 6)}`,
+        name: f.name,
+        size: sizeStr,
+        file: f
+      });
+    }
+
+    const updatedRaw = [...projectDocs[type].rawFiles, ...added];
+
+    setProjectDocs((prev) => ({
+      ...prev,
+      [type]: {
+        ...prev[type],
+        rawFiles: updatedRaw,
+        isMerging: true
+      }
+    }));
+
+    try {
+      const typeTitles: Record<string, string> = {
+        executive: 'projeto-executivo-consolidado.pdf',
+        structural: 'projeto-estrutural-consolidado.pdf',
+        electrical: 'projeto-eletrico-consolidado.pdf',
+        plumbing: 'projeto-hidrossanitario-consolidado.pdf'
+      };
+
+      const merged = await mergePdfFiles(
+        updatedRaw.map((item) => item.file),
+        typeTitles[type] || 'projeto-consolidado.pdf'
+      );
+
+      setProjectDocs((prev) => ({
+        ...prev,
+        [type]: {
+          rawFiles: updatedRaw,
+          mergedResult: merged,
+          isMerging: false
+        }
+      }));
+    } catch (err) {
+      console.error('Erro ao mesclar arquivos PDF:', err);
+      setProjectDocs((prev) => ({
+        ...prev,
+        [type]: {
+          ...prev[type],
+          isMerging: false
+        }
+      }));
+    }
+
+    e.target.value = '';
+  };
+
+  const handleRemoveCategoryFile = async (
+    type: 'executive' | 'structural' | 'electrical' | 'plumbing',
+    fileId?: string
+  ) => {
+    if (!fileId) {
+      setProjectDocs((prev) => ({
+        ...prev,
+        [type]: { rawFiles: [], mergedResult: null, isMerging: false }
+      }));
+      return;
+    }
+
+    const updatedRaw = projectDocs[type].rawFiles.filter((f) => f.id !== fileId);
+    if (updatedRaw.length === 0) {
+      setProjectDocs((prev) => ({
+        ...prev,
+        [type]: { rawFiles: [], mergedResult: null, isMerging: false }
+      }));
+      return;
+    }
+
+    setProjectDocs((prev) => ({
+      ...prev,
+      [type]: { ...prev[type], rawFiles: updatedRaw, isMerging: true }
+    }));
+
+    try {
+      const typeTitles: Record<string, string> = {
+        executive: 'projeto-executivo-consolidado.pdf',
+        structural: 'projeto-estrutural-consolidado.pdf',
+        electrical: 'projeto-eletrico-consolidado.pdf',
+        plumbing: 'projeto-hidrossanitario-consolidado.pdf'
+      };
+
+      const merged = await mergePdfFiles(
+        updatedRaw.map((item) => item.file),
+        typeTitles[type] || 'projeto-consolidado.pdf'
+      );
+
+      setProjectDocs((prev) => ({
+        ...prev,
+        [type]: { rawFiles: updatedRaw, mergedResult: merged, isMerging: false }
+      }));
+    } catch (err) {
+      setProjectDocs((prev) => ({
+        ...prev,
+        [type]: { ...prev[type], isMerging: false }
+      }));
+    }
+  };
+
+  const handleOpenPdfViewer = (type: 'executive' | 'structural' | 'electrical' | 'plumbing') => {
+    const doc = projectDocs[type];
+    if (!doc.mergedResult) return;
+
+    const typeLabels: Record<string, string> = {
+      executive: 'Projeto Executivo / Arquitetônico Consolidado',
+      structural: 'Projeto Estrutural & Fundações Consolidado',
+      electrical: 'Projeto Elétrico Consolidado',
+      plumbing: 'Projeto Hidrossanitário Consolidado'
+    };
+
+    const sizeFormatted = (doc.mergedResult.totalSizeBytes / 1024 / 1024).toFixed(1) + ' MB';
+
+    setViewerModal({
+      isOpen: true,
+      title: typeLabels[type],
+      pdfUrl: doc.mergedResult.mergedUrl,
+      fileName: doc.mergedResult.fileName,
+      totalPages: doc.mergedResult.totalPages,
+      totalSizeFormatted: sizeFormatted,
+      sheetNames: doc.mergedResult.sheetNames
+    });
+  };
+
+  const handleExtractWithQwen3VL = async () => {
+    const attachedTypes = (['executive', 'structural', 'electrical', 'plumbing'] as const).filter(
+      (k) => projectDocs[k].rawFiles.length > 0
+    );
+
+    if (attachedTypes.length === 0) {
+      alert('Por favor, faça o upload de ao menos uma prancha ou projeto (Executivo, Estrutural, Elétrico ou Hidráulico) para a IA extrair os quantitativos.');
+      return;
+    }
+
+    setIsExtractingBom(true);
+    setExtractionSourceInfo(null);
+
+    try {
+      const docsPayload = attachedTypes.map((typeKey) => {
+        const doc = projectDocs[typeKey];
+        const typeLabels: Record<string, string> = {
+          executive: 'Projeto Executivo / Arquitetônico',
+          structural: 'Projeto Estrutural / Fundações',
+          electrical: 'Projeto Elétrico',
+          plumbing: 'Projeto Hidrossanitário'
+        };
+        return {
+          documentType: typeLabels[typeKey] || typeKey,
+          fileName: doc.mergedResult?.fileName || `${typeKey}-consolidado.pdf`,
+          base64Content: doc.mergedResult?.mergedBase64 || ''
+        };
+      });
+
+      const response = await fetch('http://localhost:5000/api/bom/extract-from-documents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectName: formData.name,
+          typology: formData.typology,
+          totalAreaM2: Number(formData.totalAreaM2) || 240,
+          floorsCount: Number(formData.floorsCount) || 2,
+          documents: docsPayload
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const itemsList = Array.isArray(data) ? data : (data?.items || []);
+        const logsList: DocumentExtractionLog[] = Array.isArray(data?.logs) ? data.logs : [];
+
+        if (itemsList.length > 0) {
+          const newItems: BomItem[] = itemsList.map((d: any, idx: number) => ({
+            id: `qwen-bom-${Date.now()}-${idx}`,
+            name: d.name,
+            category: d.category || 'Geral',
+            quantity: Number(d.quantity) || 1,
+            unit: d.unit || 'un',
+            estimatedUnitCost: Number(d.estimatedUnitCost) || 50,
+            wasteFactorPercent: Number(d.wastePercent) || 0,
+            sourceProject: d.sourceDocument || 'Qwen3.5:9b'
+          }));
+
+          setFormData((prev) => ({
+            ...prev,
+            initialMaterials: [...prev.initialMaterials, ...newItems],
+            extractionLogs: logsList.length > 0 ? logsList : prev.extractionLogs
+          }));
+
+          const totalSheets = attachedTypes.reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0);
+          setExtractionSourceInfo(`✨ ${newItems.length} materiais, portas, esquadrias e itens extraídos com sucesso pelo Qwen3.5:9b a partir das ${totalSheets} pranchas!`);
+          setIsExtractingBom(false);
+          return;
+        } else {
+          if (logsList.length > 0) {
+            setFormData((prev) => ({
+              ...prev,
+              extractionLogs: logsList
+            }));
+          }
+          setExtractionSourceInfo('⚠️ O Qwen3.5:9b analisou os documentos anexados, mas nenhum quadro ou especificação de insumos foi encontrado no texto/tabelas do arquivo.');
+          setIsExtractingBom(false);
+          return;
+        }
+      } else {
+        const errText = await response.text();
+        console.error('API error on extraction:', errText);
+      }
+    } catch (e) {
+      console.error('API call failed:', e);
+    }
+
+    setExtractionSourceInfo('⚠️ Falha na comunicação com o serviço de extração. Verifique se o backend está ativo ou cadastre os insumos manualmente.');
+    setIsExtractingBom(false);
+  };
+
+  // Milestone Actions
+  const handleUpdateMilestone = (id: string, field: 'name' | 'weight', value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      milestones: prev.milestones.map((m) =>
+        m.id === id ? { ...m, [field]: field === 'weight' ? Number(value) : value } : m
+      )
+    }));
+  };
+
+  const handleAddMilestone = () => {
+    const newId = `m-${Date.now()}`;
+    setFormData((prev) => ({
+      ...prev,
+      milestones: [
+        ...prev.milestones,
+        { id: newId, name: `${prev.milestones.length + 1}. Nova Etapa`, weight: 5 }
+      ]
+    }));
+  };
+
+  const handleRemoveMilestone = (id: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      milestones: prev.milestones.filter((m) => m.id !== id)
+    }));
+  };
+
+  const handleBalanceMilestones = () => {
+    const currentSum = formData.milestones.reduce((acc, m) => acc + (Number(m.weight) || 0), 0);
+    if (currentSum === 0 || formData.milestones.length === 0) return;
+    const factor = 100 / currentSum;
+    let distributed = 0;
+    const updated = formData.milestones.map((m, idx) => {
+      if (idx === formData.milestones.length - 1) {
+        return { ...m, weight: Math.max(1, 100 - distributed) };
+      }
+      const rounded = Math.round(m.weight * factor);
+      distributed += rounded;
+      return { ...m, weight: Math.max(1, rounded) };
+    });
+    setFormData((prev) => ({ ...prev, milestones: updated }));
+  };
+
+  const totalMilestoneWeight = formData.milestones.reduce((acc, m) => acc + (Number(m.weight) || 0), 0);
+
+  // Material (BOM) Actions
+  const handleUpdateMaterial = (id: string, field: keyof BomItem, value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      initialMaterials: prev.initialMaterials.map((mat) =>
+        mat.id === id ? {
+          ...mat,
+          [field]: (field === 'quantity' || field === 'estimatedUnitCost' || field === 'wasteFactorPercent') ? Number(value) : value
+        } : mat
+      )
+    }));
+  };
+
+  const handleAddMaterial = () => {
+    const newId = `b-${Date.now()}`;
+    setFormData((prev) => ({
+      ...prev,
+      initialMaterials: [
+        ...prev.initialMaterials,
+        {
+          id: newId,
+          name: 'Novo Insumo / Material',
+          category: 'Manual',
+          quantity: 10,
+          unit: 'un',
+          estimatedUnitCost: 50,
+          wasteFactorPercent: 5,
+          sourceProject: 'Manual'
+        }
+      ]
+    }));
+  };
+
+  const handleRemoveMaterial = (id: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      initialMaterials: prev.initialMaterials.filter((mat) => mat.id !== id)
+    }));
+  };
+
+  const totalEstimatedMaterialsCost = formData.initialMaterials.reduce(
+    (acc, m) => {
+      const baseQty = Number(m.quantity) || 0;
+      const waste = 1 + ((Number(m.wasteFactorPercent) || 0) / 100);
+      const totalQty = baseQty * waste;
+      return acc + (totalQty * (Number(m.estimatedUnitCost) || 0));
+    },
+    0
+  );
+
+  // Crew Actions
+  const handleUpdateCrew = (id: string, field: keyof CrewItem, value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      crewTeam: prev.crewTeam.map((c) =>
+        c.id === id ? { ...c, [field]: (field === 'count' || field === 'hourlyRate') ? Number(value) : value } : c
+      )
+    }));
+  };
+
+  const handleAddCrew = () => {
+    const newId = `c-${Date.now()}`;
+    setFormData((prev) => ({
+      ...prev,
+      crewTeam: [
+        ...prev.crewTeam,
+        { id: newId, trade: 'Mestre de Obras / Encarregado', count: 1, hourlyRate: 42 }
+      ]
+    }));
+  };
+
+  const handleRemoveCrew = (id: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      crewTeam: prev.crewTeam.filter((c) => c.id !== id)
+    }));
+  };
+
+  const totalCrewCount = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
+
+  // Supplier Actions
+  const handleUpdateSupplier = (id: string, field: keyof SupplierItem, value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      preferredSuppliers: prev.preferredSuppliers.map((s) =>
+        s.id === id ? { ...s, [field]: field === 'leadTimeDays' ? Number(value) : value } : s
+      )
+    }));
+  };
+
+  const handleAddSupplier = () => {
+    const newId = `s-${Date.now()}`;
+    setFormData((prev) => ({
+      ...prev,
+      preferredSuppliers: [
+        ...prev.preferredSuppliers,
+        { id: newId, name: 'Novo Fornecedor', category: 'Geral', leadTimeDays: 3, contactChannel: 'WhatsApp', contact: '(11) 99999-0000' }
+      ]
+    }));
+  };
+
+  const handleRemoveSupplier = (id: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      preferredSuppliers: prev.preferredSuppliers.filter((s) => s.id !== id)
+    }));
+  };
+
+  const nextStep = () => setCurrentStep((prev) => Math.min(8, prev + 1));
+  const prevStep = () => setCurrentStep((prev) => Math.max(1, prev - 1));
+
+  const steps = [
+    { num: 1, title: t.onboarding.step1, icon: Building2 },
+    { num: 2, title: t.onboarding.step2, icon: MapPin },
+    { num: 3, title: t.onboarding.step3, icon: ListChecks },
+    { num: 4, title: t.onboarding.step4, icon: Calendar },
+    { num: 5, title: t.onboarding.step5, icon: Package },
+    { num: 6, title: t.onboarding.step6, icon: DollarSign },
+    { num: 7, title: t.onboarding.step7, icon: Users },
+    { num: 8, title: t.onboarding.step8, icon: Rocket }
+  ];
+
+  return (
+    <div className="bg-white rounded-2xl shadow-md border border-slate-200 p-6 max-w-4xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between border-b pb-4">
+        <div>
+          <div className="flex items-center space-x-2">
+            <span className="bg-amber-500 text-slate-950 font-black text-xs px-2 py-0.5 rounded uppercase">
+              Assistente de Configuração
+            </span>
+            <span className="text-xs text-slate-400 font-mono">Etapa {currentStep} de 8</span>
+          </div>
+          <h2 className="text-xl font-bold text-slate-800 mt-1">{t.onboarding.title}</h2>
+          <p className="text-xs text-slate-500">
+            {locale === 'pt-BR'
+              ? 'Configure parâmetros estruturais, índices de custo, etapas, materiais e equipes da nova obra.'
+              : 'Setup structural parameters, cost indices, milestones, BOM and crew teams for the new project.'}
+          </p>
+        </div>
+        <button
+          onClick={onCancel}
+          className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition"
+        >
+          ✕ Cancelar
+        </button>
+      </div>
+
+      {/* Progress tracker */}
+      <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
+        {steps.map((s) => {
+          const Icon = s.icon;
+          const isDone = currentStep > s.num;
+          const isCurrent = currentStep === s.num;
+          return (
+            <button
+              key={s.num}
+              onClick={() => setCurrentStep(s.num)}
+              className={`flex flex-col items-center p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                isCurrent
+                  ? 'border-amber-500 bg-amber-50 text-amber-950 font-bold shadow-xs ring-2 ring-amber-400/30'
+                  : isDone
+                  ? 'border-emerald-400 bg-emerald-50 text-emerald-800'
+                  : 'border-slate-200 text-slate-400 hover:border-slate-300'
+              }`}
+            >
+              <Icon className="h-4 w-4 mb-1" />
+              <span className="text-[10px] leading-tight line-clamp-1">{s.title}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Step Content */}
+      <div className="min-h-[380px] bg-slate-50/70 p-5 rounded-2xl border border-slate-200">
+        {/* Step 1: Identificação & Responsáveis */}
+        {currentStep === 1 && (
+          <div className="space-y-4">
+            <div className="flex items-center space-x-2 text-slate-800 font-bold text-base border-b pb-2">
+              <Building2 className="h-5 w-5 text-amber-500" />
+              <span>Etapa 1: Identificação da Obra & Responsáveis Técnicos</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nome do Empreendimento / Obra *</label>
+                <input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  placeholder="Ex: Residencial Reserva das Flores"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Código Interno da Obra</label>
+                <input
+                  type="text"
+                  value={formData.code}
+                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono"
+                  placeholder="Ex: RRF-2026"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Descrição do Projeto & Escopo Geral</label>
+              <textarea
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                rows={2}
+                placeholder="Ex: Sobrado contemporâneo 3 suítes, energia solar e área gourmet com piscina..."
+              />
+            </div>
+
+            <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-3">
+              <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                <UserCheck className="h-4 w-4 text-blue-600" />
+                <span>Proprietário & Responsável Técnico (Engenharia / Arquitetura)</span>
+              </span>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Nome do Proprietário / Cliente</label>
+                  <input
+                    type="text"
+                    value={formData.ownerName}
+                    onChange={(e) => setFormData({ ...formData, ownerName: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Telefone / WhatsApp do Proprietário</label>
+                  <input
+                    type="text"
+                    value={formData.ownerContact}
+                    onChange={(e) => setFormData({ ...formData, ownerContact: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Engenheiro / Arquiteto Responsável</label>
+                  <input
+                    type="text"
+                    value={formData.engineerName}
+                    onChange={(e) => setFormData({ ...formData, engineerName: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Registro Profissional (CREA / CAU)</label>
+                  <input
+                    type="text"
+                    value={formData.creaCau}
+                    onChange={(e) => setFormData({ ...formData, creaCau: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Localização & Índices */}
+        {currentStep === 2 && (
+          <div className="space-y-4">
+            <div className="flex items-center space-x-2 text-slate-800 font-bold text-base border-b pb-2">
+              <MapPin className="h-5 w-5 text-amber-500" />
+              <span>Etapa 2: Localização & Índices Regionais de Custo</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Estado (UF)</label>
+                <select
+                  value={formData.state}
+                  onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                >
+                  <option value="SP">São Paulo (SP)</option>
+                  <option value="RJ">Rio de Janeiro (RJ)</option>
+                  <option value="MG">Minas Gerais (MG)</option>
+                  <option value="PR">Paraná (PR)</option>
+                  <option value="SC">Santa Catarina (SC)</option>
+                  <option value="RS">Rio Grande do Sul (RS)</option>
+                  <option value="GO">Goiás (GO)</option>
+                  <option value="BA">Bahia (BA)</option>
+                </select>
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Município / Cidade</label>
+                <input
+                  type="text"
+                  value={formData.city}
+                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Endereço da Obra / Bairro / Loteamento</label>
+              <input
+                type="text"
+                value={formData.neighborhood}
+                onChange={(e) => setFormData({ ...formData, neighborhood: e.target.value })}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                placeholder="Ex: Rua das Acácias, 140 - Jardim das Palmeiras"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <div className="p-3 bg-white rounded-xl border border-slate-200">
+                <label className="block text-xs font-bold text-slate-800 mb-1">Catálogo de Preços de Referência</label>
+                <select
+                  value={formData.referenceIndex}
+                  onChange={(e) => setFormData({ ...formData, referenceIndex: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                >
+                  <option value="SINAPI">SINAPI (Caixa Econômica Federal / IBGE)</option>
+                  <option value="CUB">CUB (SindusCon Regional - NBR 12.721)</option>
+                  <option value="CUSTOM">Padrão Próprio da Construtora (Tabela Interna)</option>
+                </select>
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Utilizado para calibrar orçamentos e produtividade horária das equipes.
+                </span>
+              </div>
+
+              <div className="p-3 bg-white rounded-xl border border-slate-200">
+                <label className="block text-xs font-bold text-slate-800 mb-1">Regime Tributário da Mão de Obra</label>
+                <select
+                  value={formData.taxRegime}
+                  onChange={(e) => setFormData({ ...formData, taxRegime: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                >
+                  <option value="nao_desonerado">Não Desonerado (Encargos Sociais Padrão ~115%)</option>
+                  <option value="desonerado">Desonerado (Lei 12.546 / CPRB ~85%)</option>
+                </select>
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Define o multiplicador de encargos trabalhistas sobre a folha da obra.
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Tipologia, Lote & Área */}
+        {currentStep === 3 && (
+          <div className="space-y-4">
+            <div className="flex items-center space-x-2 text-slate-800 font-bold text-base border-b pb-2">
+              <ListChecks className="h-5 w-5 text-amber-500" />
+              <span>Etapa 3: Tipologia Construtiva, Terreno & Pavimentos</span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Classificação CUB / Tipologia Construtiva</label>
+              <select
+                value={formData.typology}
+                onChange={(e) => setFormData({ ...formData, typology: e.target.value })}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+              >
+                <option value="R1-N (Residencial Unifamiliar Padrão Normal)">R1-N: Residencial Unifamiliar Padrão Normal</option>
+                <option value="R1-A (Residencial Unifamiliar Padrão Alto)">R1-A: Residencial Unifamiliar Padrão Alto</option>
+                <option value="R1-B (Residencial Unifamiliar Padrão Baixo)">R1-B: Residencial Unifamiliar Padrão Baixo</option>
+                <option value="PP-4N (Prédio Popular 4 Pavimentos)">PP-4N: Edifício Multifamiliar 4 Pavimentos</option>
+                <option value="CS-N (Comercial Salas e Lojas)">CS-N: Comercial Salas e Lojas Padrão Normal</option>
+                <option value="GI (Galpão Industrial)">GI: Galpão Industrial com Piso Reforçado</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-3 bg-white rounded-xl border border-slate-200">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Área do Lote / Terreno (m²)</label>
+                <input
+                  type="number"
+                  value={formData.lotAreaM2}
+                  onChange={(e) => setFormData({ ...formData, lotAreaM2: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  min={1}
+                />
+              </div>
+
+              <div className="p-3 bg-white rounded-xl border border-slate-200">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Área Construída Total (m²)</label>
+                <input
+                  type="number"
+                  value={formData.totalAreaM2}
+                  onChange={(e) => setFormData({ ...formData, totalAreaM2: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  min={1}
+                />
+              </div>
+
+              <div className="p-3 bg-white rounded-xl border border-slate-200">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Número de Pavimentos</label>
+                <input
+                  type="number"
+                  value={formData.floorsCount}
+                  onChange={(e) => setFormData({ ...formData, floorsCount: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  min={1}
+                />
+              </div>
+            </div>
+
+            {/* Calculations Callout */}
+            <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl flex items-center justify-between text-xs">
+              <span className="text-amber-900 font-medium">
+                Taxa de Aproveitamento Estimada: <strong>{((formData.totalAreaM2 / (formData.lotAreaM2 || 1)) * 100).toFixed(1)}%</strong>
+              </span>
+              <span className="text-amber-800 font-mono text-[11px]">
+                {formData.floorsCount} {formData.floorsCount === 1 ? 'Pavimento (Térreo)' : 'Pavimentos'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Step 4: Prazos & Orçamento */}
+        {currentStep === 4 && (
+          <div className="space-y-4">
+            <div className="flex items-center space-x-2 text-slate-800 font-bold text-base border-b pb-2">
+              <Calendar className="h-5 w-5 text-amber-500" />
+              <span>Etapa 4: Cronograma Geral & Orçamento Estimado</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Data de Início da Obra</label>
+                <input
+                  type="date"
+                  value={formData.startDate}
+                  onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Data Prevista de Conclusão (Entrega)</label>
+                <input
+                  type="date"
+                  value={formData.targetEndDate}
+                  onChange={(e) => setFormData({ ...formData, targetEndDate: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Orçamento Geral Previsto (R$)</label>
+              <input
+                type="number"
+                value={formData.budget}
+                onChange={(e) => setFormData({ ...formData, budget: Number(e.target.value) })}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 font-mono font-bold text-slate-900"
+                step={5000}
+              />
+            </div>
+
+            {/* Cost per square meter indicator */}
+            <div className="p-4 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div>
+                <span className="text-slate-500 block">Custo Médio Calculado por m²</span>
+                <span className="text-xl font-black text-slate-900 font-mono">
+                  {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+                    formData.totalAreaM2 > 0 ? formData.budget / formData.totalAreaM2 : 0
+                  )} / m²
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-slate-400 block text-[11px]">Comparativo CUB-SP Referencial</span>
+                <span className="font-semibold text-emerald-600">Alinhado com a média regional (+/- 4%)</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Step 5: Etapas Construtivas (100% Editável) */}
+        {currentStep === 5 && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2">
+              <div className="flex items-center space-x-2 text-slate-800 font-bold text-base">
+                <Package className="h-5 w-5 text-amber-500" />
+                <span>Etapa 5: Etapas Construtivas & Pesos de Avanço Físico</span>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={handleBalanceMilestones}
+                  className="px-2.5 py-1 text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg transition"
+                  title="Ajustar pesos proporcionalmente para totalizar 100%"
+                >
+                  Equilibrar para 100%
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddMilestone}
+                  className="flex items-center space-x-1 px-3 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Adicionar Etapa</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Total Weight Notification */}
+            <div
+              className={`p-3 rounded-xl border flex items-center justify-between text-xs ${
+                totalMilestoneWeight === 100
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                  : 'bg-amber-50 border-amber-300 text-amber-900'
+              }`}
+            >
+              <div className="flex items-center space-x-2">
+                {totalMilestoneWeight === 100 ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0" />
+                )}
+                <span>
+                  Soma Total dos Pesos: <strong>{totalMilestoneWeight}%</strong>
+                  {totalMilestoneWeight !== 100 && ' (Atenção: A soma recomendada é exatamente 100%)'}
+                </span>
+              </div>
+
+              {totalMilestoneWeight !== 100 && (
+                <button
+                  type="button"
+                  onClick={handleBalanceMilestones}
+                  className="text-[11px] font-bold text-amber-900 underline hover:no-underline"
+                >
+                  Normalizar agora
+                </button>
+              )}
+            </div>
+
+            {/* Editable Milestones List */}
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {formData.milestones.map((m, idx) => (
+                <div
+                  key={m.id}
+                  className="flex items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-amber-300 transition"
+                >
+                  <span className="text-xs font-mono font-bold text-slate-400 w-6 text-center">
+                    #{idx + 1}
+                  </span>
+
+                  <input
+                    type="text"
+                    value={m.name}
+                    onChange={(e) => handleUpdateMilestone(m.id, 'name', e.target.value)}
+                    className="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-1 focus:ring-amber-500 focus:outline-none"
+                    placeholder="Nome da fase da obra"
+                  />
+
+                  <div className="flex items-center space-x-1">
+                    <input
+                      type="number"
+                      value={m.weight}
+                      onChange={(e) => handleUpdateMilestone(m.id, 'weight', e.target.value)}
+                      className="w-16 px-2 py-1.5 text-xs text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono font-bold"
+                      min={1}
+                      max={100}
+                    />
+                    <span className="text-xs text-slate-500 font-bold">%</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveMilestone(m.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                    title="Remover etapa"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Step 6: Documentos de Engenharia & Lista de Materiais (BOM) */}
+        {currentStep === 6 && (
+          <div className="space-y-5">
+            {/* Step Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
+              <div>
+                <div className="flex items-center space-x-2 text-slate-900 font-bold text-base">
+                  <DollarSign className="h-5 w-5 text-amber-500" />
+                  <span>Etapa 6: Documentos de Engenharia & Lista de Materiais (BOM)</span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  A lista inicial inicia em branco. Anexe os projetos complementares para extração automatizada de quantitativos com Qwen3-VL ou cadastre manualmente.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddMaterial}
+                className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg shadow-2xs transition self-start sm:self-auto"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Adicionar Insumo Manual</span>
+              </button>
+            </div>
+
+            {/* 4 Dedicated Upload Cards for Core Engineering Projects with Multi-PDF Merge */}
+            <div className="space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                  <UploadCloud className="h-4 w-4 text-blue-600" />
+                  <span>Upload & Consolidação dos Projetos Complementares</span>
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Selecione múltiplos PDFs por categoria. O sistema unifica as pranchas em um único documento para visualização e extração.
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* 1. Projeto Executivo / Arquitetônico */}
+                <div className={`p-3 rounded-xl border flex flex-col justify-between transition ${projectDocs.executive.rawFiles.length > 0 ? 'bg-blue-50/70 border-blue-300' : 'bg-white border-slate-200 hover:border-blue-400'}`}>
+                  <div>
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center space-x-2">
+                        <div className="p-1.5 bg-blue-100 text-blue-700 rounded-lg">
+                          <Building2 className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900">Proj. Executivo</h4>
+                          <span className="text-[10px] text-slate-400">Arquitetura / Alvenaria</span>
+                        </div>
+                      </div>
+                      {projectDocs.executive.rawFiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCategoryFile('executive')}
+                          className="text-slate-400 hover:text-rose-600 p-0.5 text-[11px] font-semibold"
+                          title="Limpar todos os arquivos da categoria"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 space-y-2">
+                      {projectDocs.executive.isMerging ? (
+                        <div className="flex items-center justify-center p-3 text-xs text-blue-700 bg-blue-100/60 rounded-lg space-x-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Consolidando PDFs...</span>
+                        </div>
+                      ) : projectDocs.executive.rawFiles.length > 0 ? (
+                        <>
+                          <div className="text-[11px] bg-white p-2.5 rounded-lg border border-blue-200 space-y-1.5 shadow-2xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-blue-900">
+                                {projectDocs.executive.rawFiles.length} {projectDocs.executive.rawFiles.length === 1 ? 'prancha' : 'pranchas'}
+                              </span>
+                              {projectDocs.executive.mergedResult && (
+                                <span className="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                  {projectDocs.executive.mergedResult.totalPages} págs
+                                </span>
+                              )}
+                            </div>
+
+                            {/* View & Download Actions */}
+                            {projectDocs.executive.mergedResult && (
+                              <div className="flex items-center gap-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPdfViewer('executive')}
+                                  className="flex-1 flex items-center justify-center space-x-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-[11px] font-semibold transition shadow-2xs"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  <span>Visualizar</span>
+                                </button>
+                                <a
+                                  href={projectDocs.executive.mergedResult.mergedUrl}
+                                  download={projectDocs.executive.mergedResult.fileName}
+                                  className="p-1 text-blue-700 hover:bg-blue-50 border border-blue-200 rounded-md transition"
+                                  title="Baixar PDF unificado"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            )}
+
+                            {/* Sheet Files List */}
+                            <div className="max-h-20 overflow-y-auto space-y-1 pt-1 border-t border-slate-100">
+                              {projectDocs.executive.rawFiles.map((f) => (
+                                <div key={f.id} className="flex items-center justify-between text-[10px] text-slate-600">
+                                  <span className="truncate max-w-[130px]" title={f.name}>{f.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveCategoryFile('executive', f.id)}
+                                    className="text-slate-400 hover:text-rose-500 ml-1"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <label className="flex items-center justify-center space-x-1 p-1.5 border border-dashed border-blue-300 rounded-lg cursor-pointer hover:bg-blue-100/50 transition text-center">
+                            <FolderPlus className="h-3 w-3 text-blue-600" />
+                            <span className="text-[10px] font-semibold text-blue-700">+ Adicionar Pranchas</span>
+                            <input
+                              type="file"
+                              multiple
+                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              onChange={(e) => handleFileUpload('executive', e)}
+                              className="hidden"
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 hover:border-blue-400 transition text-center">
+                          <UploadCloud className="h-4 w-4 text-slate-400 mb-1" />
+                          <span className="text-[11px] font-semibold text-blue-700">Anexar Pranchas</span>
+                          <span className="text-[9px] text-slate-400">Selecione 1 ou vários PDFs</span>
+                          <input
+                            type="file"
+                            multiple
+                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            onChange={(e) => handleFileUpload('executive', e)}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Projeto Estrutural / Fundações */}
+                <div className={`p-3 rounded-xl border flex flex-col justify-between transition ${projectDocs.structural.rawFiles.length > 0 ? 'bg-amber-50/70 border-amber-300' : 'bg-white border-slate-200 hover:border-amber-400'}`}>
+                  <div>
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center space-x-2">
+                        <div className="p-1.5 bg-amber-100 text-amber-800 rounded-lg">
+                          <Layers className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900">Fundação & Estrutura</h4>
+                          <span className="text-[10px] text-slate-400">Aço CA-50, Fck, Fôrmas</span>
+                        </div>
+                      </div>
+                      {projectDocs.structural.rawFiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCategoryFile('structural')}
+                          className="text-slate-400 hover:text-rose-600 p-0.5 text-[11px] font-semibold"
+                          title="Limpar todos os arquivos da categoria"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 space-y-2">
+                      {projectDocs.structural.isMerging ? (
+                        <div className="flex items-center justify-center p-3 text-xs text-amber-800 bg-amber-100/60 rounded-lg space-x-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Consolidando PDFs...</span>
+                        </div>
+                      ) : projectDocs.structural.rawFiles.length > 0 ? (
+                        <>
+                          <div className="text-[11px] bg-white p-2.5 rounded-lg border border-amber-200 space-y-1.5 shadow-2xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-amber-900">
+                                {projectDocs.structural.rawFiles.length} {projectDocs.structural.rawFiles.length === 1 ? 'prancha' : 'pranchas'}
+                              </span>
+                              {projectDocs.structural.mergedResult && (
+                                <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                  {projectDocs.structural.mergedResult.totalPages} págs
+                                </span>
+                              )}
+                            </div>
+
+                            {/* View & Download Actions */}
+                            {projectDocs.structural.mergedResult && (
+                              <div className="flex items-center gap-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPdfViewer('structural')}
+                                  className="flex-1 flex items-center justify-center space-x-1 px-2 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-md text-[11px] font-bold transition shadow-2xs"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  <span>Visualizar</span>
+                                </button>
+                                <a
+                                  href={projectDocs.structural.mergedResult.mergedUrl}
+                                  download={projectDocs.structural.mergedResult.fileName}
+                                  className="p-1 text-amber-800 hover:bg-amber-50 border border-amber-200 rounded-md transition"
+                                  title="Baixar PDF unificado"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            )}
+
+                            {/* Sheet Files List */}
+                            <div className="max-h-20 overflow-y-auto space-y-1 pt-1 border-t border-slate-100">
+                              {projectDocs.structural.rawFiles.map((f) => (
+                                <div key={f.id} className="flex items-center justify-between text-[10px] text-slate-600">
+                                  <span className="truncate max-w-[130px]" title={f.name}>{f.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveCategoryFile('structural', f.id)}
+                                    className="text-slate-400 hover:text-rose-500 ml-1"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <label className="flex items-center justify-center space-x-1 p-1.5 border border-dashed border-amber-300 rounded-lg cursor-pointer hover:bg-amber-100/50 transition text-center">
+                            <FolderPlus className="h-3 w-3 text-amber-700" />
+                            <span className="text-[10px] font-semibold text-amber-800">+ Adicionar Pranchas</span>
+                            <input
+                              type="file"
+                              multiple
+                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              onChange={(e) => handleFileUpload('structural', e)}
+                              className="hidden"
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 hover:border-amber-400 transition text-center">
+                          <UploadCloud className="h-4 w-4 text-slate-400 mb-1" />
+                          <span className="text-[11px] font-semibold text-amber-700">Anexar Pranchas</span>
+                          <span className="text-[9px] text-slate-400">Selecione 1 ou vários PDFs (ex: 10+ pranchas)</span>
+                          <input
+                            type="file"
+                            multiple
+                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            onChange={(e) => handleFileUpload('structural', e)}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Projeto Elétrico */}
+                <div className={`p-3 rounded-xl border flex flex-col justify-between transition ${projectDocs.electrical.rawFiles.length > 0 ? 'bg-purple-50/70 border-purple-300' : 'bg-white border-slate-200 hover:border-purple-400'}`}>
+                  <div>
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center space-x-2">
+                        <div className="p-1.5 bg-purple-100 text-purple-700 rounded-lg">
+                          <FileCode2 className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900">Projeto Elétrico</h4>
+                          <span className="text-[10px] text-slate-400">Cabos, Eletrodutos, QGBT</span>
+                        </div>
+                      </div>
+                      {projectDocs.electrical.rawFiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCategoryFile('electrical')}
+                          className="text-slate-400 hover:text-rose-600 p-0.5 text-[11px] font-semibold"
+                          title="Limpar todos os arquivos da categoria"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 space-y-2">
+                      {projectDocs.electrical.isMerging ? (
+                        <div className="flex items-center justify-center p-3 text-xs text-purple-700 bg-purple-100/60 rounded-lg space-x-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Consolidando PDFs...</span>
+                        </div>
+                      ) : projectDocs.electrical.rawFiles.length > 0 ? (
+                        <>
+                          <div className="text-[11px] bg-white p-2.5 rounded-lg border border-purple-200 space-y-1.5 shadow-2xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-purple-900">
+                                {projectDocs.electrical.rawFiles.length} {projectDocs.electrical.rawFiles.length === 1 ? 'prancha' : 'pranchas'}
+                              </span>
+                              {projectDocs.electrical.mergedResult && (
+                                <span className="text-[10px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                  {projectDocs.electrical.mergedResult.totalPages} págs
+                                </span>
+                              )}
+                            </div>
+
+                            {/* View & Download Actions */}
+                            {projectDocs.electrical.mergedResult && (
+                              <div className="flex items-center gap-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPdfViewer('electrical')}
+                                  className="flex-1 flex items-center justify-center space-x-1 px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-md text-[11px] font-semibold transition shadow-2xs"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  <span>Visualizar</span>
+                                </button>
+                                <a
+                                  href={projectDocs.electrical.mergedResult.mergedUrl}
+                                  download={projectDocs.electrical.mergedResult.fileName}
+                                  className="p-1 text-purple-700 hover:bg-purple-50 border border-purple-200 rounded-md transition"
+                                  title="Baixar PDF unificado"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            )}
+
+                            {/* Sheet Files List */}
+                            <div className="max-h-20 overflow-y-auto space-y-1 pt-1 border-t border-slate-100">
+                              {projectDocs.electrical.rawFiles.map((f) => (
+                                <div key={f.id} className="flex items-center justify-between text-[10px] text-slate-600">
+                                  <span className="truncate max-w-[130px]" title={f.name}>{f.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveCategoryFile('electrical', f.id)}
+                                    className="text-slate-400 hover:text-rose-500 ml-1"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <label className="flex items-center justify-center space-x-1 p-1.5 border border-dashed border-purple-300 rounded-lg cursor-pointer hover:bg-purple-100/50 transition text-center">
+                            <FolderPlus className="h-3 w-3 text-purple-600" />
+                            <span className="text-[10px] font-semibold text-purple-700">+ Adicionar Pranchas</span>
+                            <input
+                              type="file"
+                              multiple
+                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              onChange={(e) => handleFileUpload('electrical', e)}
+                              className="hidden"
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 hover:border-purple-400 transition text-center">
+                          <UploadCloud className="h-4 w-4 text-slate-400 mb-1" />
+                          <span className="text-[11px] font-semibold text-purple-700">Anexar Pranchas</span>
+                          <span className="text-[9px] text-slate-400">Selecione 1 ou vários PDFs</span>
+                          <input
+                            type="file"
+                            multiple
+                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            onChange={(e) => handleFileUpload('electrical', e)}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. Projeto Hidrossanitário */}
+                <div className={`p-3 rounded-xl border flex flex-col justify-between transition ${projectDocs.plumbing.rawFiles.length > 0 ? 'bg-cyan-50/70 border-cyan-300' : 'bg-white border-slate-200 hover:border-cyan-400'}`}>
+                  <div>
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center space-x-2">
+                        <div className="p-1.5 bg-cyan-100 text-cyan-800 rounded-lg">
+                          <FileText className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-bold text-slate-900">Hidrossanitário</h4>
+                          <span className="text-[10px] text-slate-400">Tubos, Caixas, Registros</span>
+                        </div>
+                      </div>
+                      {projectDocs.plumbing.rawFiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCategoryFile('plumbing')}
+                          className="text-slate-400 hover:text-rose-600 p-0.5 text-[11px] font-semibold"
+                          title="Limpar todos os arquivos da categoria"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 space-y-2">
+                      {projectDocs.plumbing.isMerging ? (
+                        <div className="flex items-center justify-center p-3 text-xs text-cyan-800 bg-cyan-100/60 rounded-lg space-x-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Consolidando PDFs...</span>
+                        </div>
+                      ) : projectDocs.plumbing.rawFiles.length > 0 ? (
+                        <>
+                          <div className="text-[11px] bg-white p-2.5 rounded-lg border border-cyan-200 space-y-1.5 shadow-2xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-cyan-900">
+                                {projectDocs.plumbing.rawFiles.length} {projectDocs.plumbing.rawFiles.length === 1 ? 'prancha' : 'pranchas'}
+                              </span>
+                              {projectDocs.plumbing.mergedResult && (
+                                <span className="text-[10px] bg-cyan-100 text-cyan-800 px-1.5 py-0.5 rounded font-mono font-semibold">
+                                  {projectDocs.plumbing.mergedResult.totalPages} págs
+                                </span>
+                              )}
+                            </div>
+
+                            {/* View & Download Actions */}
+                            {projectDocs.plumbing.mergedResult && (
+                              <div className="flex items-center gap-1.5 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenPdfViewer('plumbing')}
+                                  className="flex-1 flex items-center justify-center space-x-1 px-2 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded-md text-[11px] font-semibold transition shadow-2xs"
+                                >
+                                  <Eye className="h-3 w-3" />
+                                  <span>Visualizar</span>
+                                </button>
+                                <a
+                                  href={projectDocs.plumbing.mergedResult.mergedUrl}
+                                  download={projectDocs.plumbing.mergedResult.fileName}
+                                  className="p-1 text-cyan-800 hover:bg-cyan-50 border border-cyan-200 rounded-md transition"
+                                  title="Baixar PDF unificado"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                              </div>
+                            )}
+
+                            {/* Sheet Files List */}
+                            <div className="max-h-20 overflow-y-auto space-y-1 pt-1 border-t border-slate-100">
+                              {projectDocs.plumbing.rawFiles.map((f) => (
+                                <div key={f.id} className="flex items-center justify-between text-[10px] text-slate-600">
+                                  <span className="truncate max-w-[130px]" title={f.name}>{f.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveCategoryFile('plumbing', f.id)}
+                                    className="text-slate-400 hover:text-rose-500 ml-1"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          <label className="flex items-center justify-center space-x-1 p-1.5 border border-dashed border-cyan-300 rounded-lg cursor-pointer hover:bg-cyan-100/50 transition text-center">
+                            <FolderPlus className="h-3 w-3 text-cyan-700" />
+                            <span className="text-[10px] font-semibold text-cyan-800">+ Adicionar Pranchas</span>
+                            <input
+                              type="file"
+                              multiple
+                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              onChange={(e) => handleFileUpload('plumbing', e)}
+                              className="hidden"
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <label className="flex flex-col items-center justify-center p-3 border-2 border-dashed border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 hover:border-cyan-400 transition text-center">
+                          <UploadCloud className="h-4 w-4 text-slate-400 mb-1" />
+                          <span className="text-[11px] font-semibold text-cyan-700">Anexar Pranchas</span>
+                          <span className="text-[9px] text-slate-400">Selecione 1 ou vários PDFs</span>
+                          <input
+                            type="file"
+                            multiple
+                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            onChange={(e) => handleFileUpload('plumbing', e)}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* AI Extraction Trigger Card */}
+            <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-4 rounded-2xl shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 border border-slate-700">
+              <div className="space-y-1">
+                <div className="flex items-center space-x-2">
+                  <Sparkles className="h-5 w-5 text-amber-400 animate-pulse" />
+                  <span className="font-bold text-sm text-white">Extração Automática de Quantitativos com Qwen3.5:9b</span>
+                  <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded font-mono">
+                    Ollama Local
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">
+                  A IA analisa as pranchas unificadas, tabelas de esquadrias e memoriais anexados via PdfPig e Qwen3.5:9b, extraindo insumos com margem de perda técnica (SINAPI/TCPO 5% a 10%).
+                </p>
+                <div className="text-[11px] text-slate-400 flex items-center space-x-3 pt-1">
+                  <span>Pranchas consolidadas: <strong>{(['executive', 'structural', 'electrical', 'plumbing'] as const).reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0)} arquivos</strong></span>
+                  <span>•</span>
+                  <span>Área Base: <strong>{formData.totalAreaM2} m²</strong></span>
+                  <span>•</span>
+                  <span>Pavimentos: <strong>{formData.floorsCount}</strong></span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExtractWithQwen3VL}
+                disabled={isExtractingBom}
+                className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
+              >
+                {isExtractingBom ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
+                    <span>Processando via Qwen3.5:9b...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 text-slate-950" />
+                    <span>Extrair Lista de Materiais (BOM)</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Extraction Banner Feedback */}
+            {extractionSourceInfo && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center space-x-2">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0" />
+                  <span className="font-semibold">{extractionSourceInfo}</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  {formData.extractionLogs && formData.extractionLogs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowLogsModal(true)}
+                      className="flex items-center space-x-1.5 px-3 py-1 bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold rounded-lg border border-slate-700 text-[11px] transition shadow-xs"
+                    >
+                      <Terminal className="h-3.5 w-3.5 text-amber-400" />
+                      <span>Ver Logs ({formData.extractionLogs.length})</span>
+                    </button>
+                  )}
+                  <span className="text-[10px] font-mono bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded">
+                    Qwen3.5:9b + PdfPig
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Cost & Summary Header */}
+            <div className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600">
+                Itens na lista: <strong className="text-slate-900 font-bold">{formData.initialMaterials.length} insumos</strong>
+                {formData.initialMaterials.length === 0 && ' (lista em branco)'}
+              </span>
+              <span className="text-slate-800 font-mono">
+                Custo total estimado inicial (com perdas): <strong className="text-sm text-slate-950 font-black">
+                  {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(totalEstimatedMaterialsCost)}
+                </strong>
+              </span>
+            </div>
+
+            {/* Editable BOM Table or Empty State */}
+            {formData.initialMaterials.length === 0 ? (
+              <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
+                <div className="inline-flex p-3 bg-white rounded-full text-slate-400 shadow-2xs">
+                  <Package className="h-6 w-6" />
+                </div>
+                <div className="max-w-md mx-auto space-y-1">
+                  <h4 className="text-sm font-bold text-slate-800">A Lista de Materiais (BOM) está em branco</h4>
+                  <p className="text-xs text-slate-500">
+                    Faça o upload dos projetos executivo, estrutural, elétrico e hidráulico acima e clique em <strong>"Extrair Lista de Materiais (BOM)"</strong> para preenchimento com IA, ou adicione itens manualmente.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddMaterial}
+                  className="inline-flex items-center space-x-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Cadastrar Primeiro Insumo Manual</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {/* Table Header Labels */}
+                <div className="grid grid-cols-12 gap-2 px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <div className="col-span-4">Insumo / Especificação</div>
+                  <div className="col-span-2">Origem / Projeto</div>
+                  <div className="col-span-1 text-right">Qtd</div>
+                  <div className="col-span-1">Un</div>
+                  <div className="col-span-1 text-right">Unit. (R$)</div>
+                  <div className="col-span-1 text-right">Perda %</div>
+                  <div className="col-span-1 text-right">Total c/ Perda</div>
+                  <div className="col-span-1 text-center">Ações</div>
+                </div>
+
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  {formData.initialMaterials.map((mat) => {
+                    const baseQty = Number(mat.quantity) || 0;
+                    const waste = 1 + ((Number(mat.wasteFactorPercent) || 0) / 100);
+                    const subtotal = baseQty * waste * (Number(mat.estimatedUnitCost) || 0);
+
+                    return (
+                      <div
+                        key={mat.id}
+                        className="grid grid-cols-12 gap-2 items-center p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-amber-300 transition text-xs"
+                      >
+                        {/* Nome */}
+                        <div className="col-span-4">
+                          <input
+                            type="text"
+                            value={mat.name}
+                            onChange={(e) => handleUpdateMaterial(mat.id, 'name', e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white text-xs font-medium"
+                            placeholder="Nome do material / especificação"
+                          />
+                        </div>
+
+                        {/* Origem */}
+                        <div className="col-span-2">
+                          <span className="inline-block px-2 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 truncate max-w-full">
+                            {mat.sourceProject || mat.category || 'Manual'}
+                          </span>
+                        </div>
+
+                        {/* Qtd */}
+                        <div className="col-span-1">
+                          <input
+                            type="number"
+                            value={mat.quantity}
+                            onChange={(e) => handleUpdateMaterial(mat.id, 'quantity', e.target.value)}
+                            className="w-full px-2 py-1.5 text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono text-xs"
+                            min={0.1}
+                            step={1}
+                          />
+                        </div>
+
+                        {/* Unidade */}
+                        <div className="col-span-1">
+                          <select
+                            value={mat.unit}
+                            onChange={(e) => handleUpdateMaterial(mat.id, 'unit', e.target.value)}
+                            className="w-full px-1.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white text-xs"
+                          >
+                            <option value="m³">m³</option>
+                            <option value="kg">kg</option>
+                            <option value="un">un</option>
+                            <option value="m²">m²</option>
+                            <option value="saco">saco</option>
+                            <option value="barra">barra</option>
+                            <option value="m">m</option>
+                            <option value="ton">ton</option>
+                            <option value="cx">cx</option>
+                          </select>
+                        </div>
+
+                        {/* Preço Unitário */}
+                        <div className="col-span-1">
+                          <input
+                            type="number"
+                            value={mat.estimatedUnitCost}
+                            onChange={(e) => handleUpdateMaterial(mat.id, 'estimatedUnitCost', e.target.value)}
+                            className="w-full px-1.5 py-1.5 text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono text-xs"
+                            min={0}
+                            step={0.5}
+                          />
+                        </div>
+
+                        {/* Perda % */}
+                        <div className="col-span-1">
+                          <input
+                            type="number"
+                            value={mat.wasteFactorPercent || 0}
+                            onChange={(e) => handleUpdateMaterial(mat.id, 'wasteFactorPercent', e.target.value)}
+                            className="w-full px-1.5 py-1.5 text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono text-xs text-amber-700 font-bold"
+                            min={0}
+                            max={50}
+                            step={1}
+                            title="Margem técnica de perda (%)"
+                          />
+                        </div>
+
+                        {/* Subtotal c/ perda */}
+                        <div className="col-span-1 text-right font-mono font-bold text-slate-800 text-[11px] truncate">
+                          {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(subtotal)}
+                        </div>
+
+                        {/* Excluir */}
+                        <div className="col-span-1 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMaterial(mat.id)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                            title="Remover material"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Step 7: Equipes de Campo & Fornecedores Preferenciais (100% Editável) */}
+        {currentStep === 7 && (
+          <div className="space-y-5">
+            {/* Equipes */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between border-b pb-2">
+                <div className="flex items-center space-x-2 text-slate-800 font-bold text-sm">
+                  <Users className="h-4 w-4 text-blue-600" />
+                  <span>Equipes & Mão de Obra de Campo</span>
+                  <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-bold">
+                    Total: {totalCrewCount} operários
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddCrew}
+                  className="flex items-center space-x-1 px-2.5 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Adicionar Especialidade</span>
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {formData.crewTeam.map((c) => (
+                  <div
+                    key={c.id}
+                    className="grid grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
+                  >
+                    <div className="col-span-5">
+                      <input
+                        type="text"
+                        value={c.trade}
+                        onChange={(e) => handleUpdateCrew(c.id, 'trade', e.target.value)}
+                        className="w-full px-2.5 py-1 bg-slate-50 border rounded-lg focus:bg-white"
+                        placeholder="Função (ex: Pedreiro)"
+                      />
+                    </div>
+                    <div className="col-span-3 flex items-center space-x-1">
+                      <input
+                        type="number"
+                        value={c.count}
+                        onChange={(e) => handleUpdateCrew(c.id, 'count', e.target.value)}
+                        className="w-16 px-2 py-1 text-center bg-slate-50 border rounded-lg focus:bg-white font-bold"
+                        min={1}
+                      />
+                      <span className="text-slate-500 text-[11px]">prof.</span>
+                    </div>
+                    <div className="col-span-3 flex items-center space-x-1">
+                      <span className="text-slate-400 text-[10px]">R$</span>
+                      <input
+                        type="number"
+                        value={c.hourlyRate}
+                        onChange={(e) => handleUpdateCrew(c.id, 'hourlyRate', e.target.value)}
+                        className="w-16 px-2 py-1 text-right bg-slate-50 border rounded-lg focus:bg-white font-mono"
+                        min={1}
+                      />
+                      <span className="text-slate-500 text-[11px]">/hora</span>
+                    </div>
+                    <div className="col-span-1 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveCrew(c.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Fornecedores Preferenciais */}
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between border-b pb-2">
+                <div className="flex items-center space-x-2 text-slate-800 font-bold text-sm">
+                  <Truck className="h-4 w-4 text-amber-600" />
+                  <span>Fornecedores Preferenciais & Canais de Negociação</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddSupplier}
+                  className="flex items-center space-x-1 px-2.5 py-1 text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white rounded-lg transition"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Adicionar Fornecedor</span>
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {formData.preferredSuppliers.map((s) => (
+                  <div
+                    key={s.id}
+                    className="grid grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
+                  >
+                    <div className="col-span-4">
+                      <input
+                        type="text"
+                        value={s.name}
+                        onChange={(e) => handleUpdateSupplier(s.id, 'name', e.target.value)}
+                        className="w-full px-2.5 py-1 bg-slate-50 border rounded-lg focus:bg-white"
+                        placeholder="Nome da empresa / loja"
+                      />
+                    </div>
+                    <div className="col-span-3">
+                      <input
+                        type="text"
+                        value={s.category}
+                        onChange={(e) => handleUpdateSupplier(s.id, 'category', e.target.value)}
+                        className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
+                        placeholder="Categoria (ex: Aço)"
+                      />
+                    </div>
+                    <div className="col-span-2 flex items-center space-x-1">
+                      <input
+                        type="number"
+                        value={s.leadTimeDays}
+                        onChange={(e) => handleUpdateSupplier(s.id, 'leadTimeDays', e.target.value)}
+                        className="w-12 px-1.5 py-1 text-center bg-slate-50 border rounded-lg focus:bg-white font-mono"
+                        min={1}
+                      />
+                      <span className="text-slate-500 text-[10px]">dias</span>
+                    </div>
+                    <div className="col-span-2">
+                      <select
+                        value={s.contactChannel}
+                        onChange={(e) => handleUpdateSupplier(s.id, 'contactChannel', e.target.value as any)}
+                        className="w-full px-1.5 py-1 bg-slate-50 border rounded-lg text-[11px]"
+                      >
+                        <option value="WhatsApp">WhatsApp</option>
+                        <option value="Email">E-mail</option>
+                      </select>
+                    </div>
+                    <div className="col-span-1 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSupplier(s.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Step 8: Revisão & Salvar */}
+        {currentStep === 8 && (
+          <div className="space-y-4">
+            <div className="flex items-center space-x-3 text-emerald-600 mb-2">
+              <CheckCircle2 className="h-6 w-6" />
+              <div>
+                <h3 className="text-lg font-bold text-slate-800">Etapa 8: Revisão Geral & Inicialização</h3>
+                <p className="text-xs text-slate-500">Confira todos os parâmetros cadastrados antes de salvar a nova obra.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
+                <span className="font-bold text-slate-900 block border-b pb-1">Identificação & Localização</span>
+                <div><strong>Obra:</strong> {formData.name} ({formData.code})</div>
+                <div><strong>Proprietário:</strong> {formData.ownerName} ({formData.ownerContact})</div>
+                <div><strong>Resp. Técnico:</strong> {formData.engineerName} - {formData.creaCau}</div>
+                <div><strong>Localização:</strong> {formData.neighborhood}, {formData.city}/{formData.state}</div>
+                <div><strong>Índices:</strong> {formData.referenceIndex} ({formData.taxRegime === 'desonerado' ? 'Desonerado' : 'Não Desonerado'})</div>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
+                <span className="font-bold text-slate-900 block border-b pb-1">Áreas, Orçamento & Prazos</span>
+                <div><strong>Área Construída:</strong> {formData.totalAreaM2} m² (Lote: {formData.lotAreaM2} m² • {formData.floorsCount} pav.)</div>
+                <div><strong>Tipologia:</strong> {formData.typology}</div>
+                <div><strong>Orçamento Previsto:</strong> {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(formData.budget)}</div>
+                <div><strong>Cronograma:</strong> {formData.startDate} até {formData.targetEndDate}</div>
+              </div>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs grid grid-cols-3 gap-3 text-center text-xs">
+              <div className="p-2 bg-slate-50 rounded-lg">
+                <span className="text-[10px] text-slate-500 block">Etapas Construtivas</span>
+                <span className="font-bold text-slate-800 text-sm">{formData.milestones.length} fases</span>
+                <span className="text-[10px] text-emerald-600 block">Total: {totalMilestoneWeight}%</span>
+              </div>
+              <div className="p-2 bg-slate-50 rounded-lg">
+                <span className="text-[10px] text-slate-500 block">Insumos BOM</span>
+                <span className="font-bold text-slate-800 text-sm">{formData.initialMaterials.length} materiais</span>
+                <span className="text-[10px] text-slate-500 block">
+                  {formData.initialMaterials.length === 0 ? 'Em branco (obra inicial)' : 'Estimados com perda'}
+                </span>
+              </div>
+              <div className="p-2 bg-slate-50 rounded-lg">
+                <span className="text-[10px] text-slate-500 block">Efetivo de Campo</span>
+                <span className="font-bold text-slate-800 text-sm">{totalCrewCount} operários</span>
+                <span className="text-[10px] text-slate-500 block">{formData.crewTeam.length} especialidades</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Navigation Footer */}
+      <div className="flex items-center justify-between border-t pt-4">
+        <button
+          onClick={prevStep}
+          disabled={currentStep === 1}
+          className="flex items-center space-x-1.5 px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 transition"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          <span>{t.onboarding.prev}</span>
+        </button>
+
+        {currentStep < 8 ? (
+          <button
+            onClick={nextStep}
+            className="flex items-center space-x-1.5 px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition"
+          >
+            <span>{t.onboarding.next}</span>
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            onClick={() => onComplete(formData)}
+            className="flex items-center space-x-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-md transition transform hover:-translate-y-0.5"
+          >
+            <Rocket className="h-4 w-4" />
+            <span>Criar e Salvar Obra</span>
+          </button>
+        )}
+      </div>
+
+      {/* Embedded Master PDF Viewer Modal */}
+      <PdfViewerModal
+        isOpen={viewerModal.isOpen}
+        onClose={() => setViewerModal((prev) => ({ ...prev, isOpen: false }))}
+        title={viewerModal.title}
+        pdfUrl={viewerModal.pdfUrl}
+        fileName={viewerModal.fileName}
+        totalPages={viewerModal.totalPages}
+        totalSizeFormatted={viewerModal.totalSizeFormatted}
+        sheetNames={viewerModal.sheetNames}
+      />
+
+      {/* Extraction Logs Modal */}
+      {showLogsModal && (
+        <ExtractionLogsModal
+          isOpen={showLogsModal}
+          onClose={() => setShowLogsModal(false)}
+          logs={formData.extractionLogs}
+          projectName={formData.name}
+        />
+      )}
+    </div>
+  );
+};
+

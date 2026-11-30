@@ -1,0 +1,51 @@
+using BuildTrack.Application.BaselinePrices;
+using BuildTrack.Application.Common.Interfaces;
+using BuildTrack.Application.Crews;
+using BuildTrack.Application.Procurement;
+using BuildTrack.Application.Projects;
+using BuildTrack.Application.Reporting;
+using BuildTrack.Application.Scheduling;
+using BuildTrack.Application.SitePhotos;
+using BuildTrack.Infrastructure.Persistence;
+using BuildTrack.Infrastructure.Services.Detector;
+using BuildTrack.Infrastructure.Services.Llm;
+using BuildTrack.Infrastructure.Services.Messaging;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BuildTrack.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("DefaultConnection") 
+            ?? "Host=localhost;Database=buildtrack;Username=postgres;Password=postgres";
+
+        services.AddDbContext<ApplicationDbContext>(options =>
+            options.UseNpgsql(connectionString));
+
+        services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
+
+        // HTTP Clients & External Services
+        services.AddHttpClient<ILlmProvider, OllamaLlmProvider>();
+        services.AddHttpClient<IDetector, YoloDetectorService>();
+
+        // Messaging Channels
+        services.AddScoped<IMessageChannel, EmailMessageChannel>();
+        services.AddScoped<IMessageChannel, WhatsAppMessageChannel>();
+
+        // Application Services & Engines
+        services.AddScoped<IProjectService, ProjectService>();
+        services.AddScoped<IPhotoAnalysisService, PhotoAnalysisService>();
+        services.AddScoped<IBaselinePriceService, BaselinePriceService>();
+        services.AddScoped<IProcurementService, ProcurementService>();
+        services.AddScoped<ICriticalPathService, CriticalPathService>();
+        services.AddScoped<IProcurementLeadTimeService, ProcurementLeadTimeService>();
+        services.AddScoped<ICrewCapacityForecastService, CrewCapacityForecastService>();
+        services.AddScoped<IWeeklyReportGenerator, WeeklyReportGenerator>();
+
+        return services;
+    }
+}
