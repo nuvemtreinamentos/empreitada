@@ -45,22 +45,21 @@ public class SitePhotosController : ControllerBase
     }
 
     [HttpPost("analyze-direct")]
+    [Consumes("multipart/form-data")]
     public async Task<ActionResult<DirectPhotoAnalysisResult>> AnalyzeDirect(
-        [FromForm] IFormFile? file,
-        [FromForm] string? projectName,
-        [FromForm] string? milestoneName,
+        [FromForm] AnalyzeDirectFormRequest form,
         CancellationToken ct)
     {
-        if (file == null || file.Length == 0)
+        if (form.File == null || form.File.Length == 0)
         {
             return BadRequest(new { error = "No image file provided." });
         }
 
         using var ms = new MemoryStream();
-        await file.CopyToAsync(ms, ct);
+        await form.File.CopyToAsync(ms, ct);
         var photoBytes = ms.ToArray();
 
-        var result = await _photoAnalysisService.AnalyzeDirectAsync(photoBytes, projectName, milestoneName, ct);
+        var result = await _photoAnalysisService.AnalyzeDirectAsync(photoBytes, form.ProjectName, form.MilestoneName, ct);
         return Ok(result);
     }
 
@@ -89,6 +88,13 @@ public class SitePhotosController : ControllerBase
 public class DirectAnalysisJsonRequest
 {
     public string? ImageBase64 { get; set; }
+    public string? ProjectName { get; set; }
+    public string? MilestoneName { get; set; }
+}
+
+public class AnalyzeDirectFormRequest
+{
+    public IFormFile? File { get; set; }
     public string? ProjectName { get; set; }
     public string? MilestoneName { get; set; }
 }

@@ -75,23 +75,17 @@ public class BomController : ControllerBase
 
     [HttpPost("/api/bom/extract-from-files")]
     [HttpPost("extract-from-files")]
+    [Consumes("multipart/form-data")]
     public async Task<ActionResult<ExtractedBomResponse>> ExtractFromFiles(
-        [FromForm] string? projectName,
-        [FromForm] string? typology,
-        [FromForm] double? totalAreaM2,
-        [FromForm] int? floorsCount,
-        [FromForm] IFormFile? executiveFile,
-        [FromForm] IFormFile? structuralFile,
-        [FromForm] IFormFile? electricalFile,
-        [FromForm] IFormFile? plumbingFile,
+        [FromForm] ExtractBomFilesFormRequest form,
         CancellationToken ct)
     {
         var request = new ExtractBomDocumentsRequest
         {
-            ProjectName = projectName,
-            Typology = typology,
-            TotalAreaM2 = totalAreaM2,
-            FloorsCount = floorsCount,
+            ProjectName = form.ProjectName,
+            Typology = form.Typology,
+            TotalAreaM2 = form.TotalAreaM2,
+            FloorsCount = form.FloorsCount,
             Documents = new List<DocumentFilePayload>()
         };
 
@@ -110,13 +104,25 @@ public class BomController : ControllerBase
             }
         }
 
-        await AddDoc(executiveFile, "Projeto Executivo / Arquitetônico");
-        await AddDoc(structuralFile, "Projeto Estrutural / Fundações");
-        await AddDoc(electricalFile, "Projeto Elétrico");
-        await AddDoc(plumbingFile, "Projeto Hidrossanitário");
+        await AddDoc(form.ExecutiveFile, "Projeto Executivo / Arquitetônico");
+        await AddDoc(form.StructuralFile, "Projeto Estrutural / Fundações");
+        await AddDoc(form.ElectricalFile, "Projeto Elétrico");
+        await AddDoc(form.PlumbingFile, "Projeto Hidrossanitário");
 
         var results = await _procurementService.ExtractBomFromDocumentsWithLogsAsync(request, ct);
         return Ok(results);
     }
+}
+
+public class ExtractBomFilesFormRequest
+{
+    public string? ProjectName { get; set; }
+    public string? Typology { get; set; }
+    public double? TotalAreaM2 { get; set; }
+    public int? FloorsCount { get; set; }
+    public IFormFile? ExecutiveFile { get; set; }
+    public IFormFile? StructuralFile { get; set; }
+    public IFormFile? ElectricalFile { get; set; }
+    public IFormFile? PlumbingFile { get; set; }
 }
 
