@@ -7,6 +7,7 @@ import { CrewCapacityView } from './components/CrewCapacityView';
 import { ProcurementQueueView } from './components/ProcurementQueueView';
 import { PhotoAnalysisTimelineView } from './components/PhotoAnalysisTimelineView';
 import { MessageApprovalsView } from './components/MessageApprovalsView';
+import { ContractWorkflowView } from './components/ContractWorkflowView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
 import { DocumentExtractionLog } from './types/extractionLogs';
 import {
@@ -46,7 +47,7 @@ const DashboardContent: React.FC = () => {
 
   // By default, selectedProject starts as null so initial load shows only the list of projects
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'photos' | 'approvals'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [showWizard, setShowWizard] = useState(false);
   const [showReport, setShowReport] = useState(false);
 
@@ -282,6 +283,17 @@ const DashboardContent: React.FC = () => {
               <span>{t.nav.approvals}</span>
               <span className="w-2 h-2 rounded-full bg-amber-400" />
             </button>
+            <button
+              onClick={() => setActiveTab('contract')}
+              className={`px-4 py-2 border-b-2 transition flex items-center space-x-1.5 ${
+                activeTab === 'contract' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>{t.nav.contract}</span>
+              <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.2 rounded font-mono font-bold">
+                WhatsApp
+              </span>
+            </button>
           </div>
         )}
       </header>
@@ -461,6 +473,7 @@ const DashboardContent: React.FC = () => {
             {activeTab === 'crews' && <CrewCapacityView project={selectedProject} />}
             {activeTab === 'photos' && <PhotoAnalysisTimelineView project={selectedProject} />}
             {activeTab === 'approvals' && <MessageApprovalsView project={selectedProject} />}
+            {activeTab === 'contract' && <ContractWorkflowView project={selectedProject} />}
           </>
         )}
       </main>

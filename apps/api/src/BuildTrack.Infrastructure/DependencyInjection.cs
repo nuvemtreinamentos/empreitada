@@ -1,11 +1,13 @@
 using BuildTrack.Application.BaselinePrices;
 using BuildTrack.Application.Common.Interfaces;
+using BuildTrack.Application.Contracts;
 using BuildTrack.Application.Crews;
 using BuildTrack.Application.Procurement;
 using BuildTrack.Application.Projects;
 using BuildTrack.Application.Reporting;
 using BuildTrack.Application.Scheduling;
 using BuildTrack.Application.SitePhotos;
+using BuildTrack.Application.Snapshots;
 using BuildTrack.Infrastructure.Persistence;
 using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
@@ -45,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<IProcurementLeadTimeService, ProcurementLeadTimeService>();
         services.AddScoped<ICrewCapacityForecastService, CrewCapacityForecastService>();
         services.AddScoped<IWeeklyReportGenerator, WeeklyReportGenerator>();
+        services.AddSingleton<ISnapshotService, SnapshotService>();
+        services.AddSingleton<IContractService, ContractService>();
 
         return services;
     }

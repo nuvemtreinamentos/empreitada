@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Camera,
   AlertTriangle,
@@ -12,8 +12,14 @@ import {
   Maximize2,
   Minimize2,
   Sparkles,
-  Info
+  Info,
+  History,
+  TrendingUp,
+  Calendar,
+  ArrowRight
 } from 'lucide-react';
+import { SiteSnapshot } from '../types/snapshot';
+import { SnapshotComparatorModal } from './SnapshotComparatorModal';
 
 interface BoundingBox {
   id: string;
@@ -59,6 +65,87 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
   const [showBoundingBoxes, setShowBoundingBoxes] = useState(true);
   const [orientationMode, setOrientationMode] = useState<'horizontal' | 'fill'>('horizontal');
+
+  // Snapshots history and comparator state
+  const projectId = project?.id || 'proj-default';
+  const storageKey = `buildtrack_snapshots_${projectId}`;
+
+  const defaultSnapshots: SiteSnapshot[] = [
+    {
+      id: `${projectId}-snap-1`,
+      projectId: projectId,
+      title: 'Medição Inicial - Fundações e Baldrame',
+      date: '2026-10-15',
+      milestoneName: 'Fundações & Terraplenagem',
+      overallProgressPercent: 20.0,
+      progressDelta: 20.0,
+      photoUrl: 'https://images.unsplash.com/photo-1541888946425-d0fbb18f15f7?auto=format&fit=crop&w=1200&q=80',
+      observations: 'Conclusão da escavação dos baldrames e armação das sapatas isoladas. Concretagem de regularização homologada.',
+      detectedElements: ['Sapata armada', 'Aço CA-50', 'Estacas', 'EPI'],
+      safetyItems: ['Capacete', 'Bota biqueira'],
+      contractorNotes: 'Liberação de 1ª medição física para pagamento da etapa de fundação.',
+      clientApproved: true,
+      createdAt: '2026-10-15T14:30:00Z'
+    },
+    {
+      id: `${projectId}-snap-2`,
+      projectId: projectId,
+      title: 'Medição Intermediária - Pilares e Alvenaria 1º Pavimento',
+      date: '2026-11-05',
+      milestoneName: 'Estrutura & Alvenaria',
+      overallProgressPercent: 42.0,
+      progressDelta: 22.0,
+      photoUrl: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1200&q=80',
+      observations: 'Pilares desformados e início do levantamento da alvenaria estrutural de vedação. Prumo e alinhamento inspecionados.',
+      detectedElements: ['Alvenaria bloco', 'Pilares concretados', 'Fôrmas compensado', 'EPI'],
+      safetyItems: ['Linha de vida', 'Capacete de segurança'],
+      contractorNotes: 'Avanço dentro do cronograma físico. Desembolso da 2ª parcela liberado.',
+      clientApproved: true,
+      createdAt: '2026-11-05T16:00:00Z'
+    },
+    {
+      id: `${projectId}-snap-3`,
+      projectId: projectId,
+      title: 'Medição Vigente - Armadura de Laje e Fôrmas',
+      date: '2026-11-28',
+      milestoneName: 'Laje & Cobertura',
+      overallProgressPercent: project?.progress || 65.0,
+      progressDelta: 23.0,
+      photoUrl: 'https://images.unsplash.com/photo-1590496793929-36417d3117de?auto=format&fit=crop&w=1200&q=80',
+      observations: 'Montagem de escoramento metálico, madeirite e malha de ferro da laje superior. Pronta para concretagem.',
+      detectedElements: ['Malha de aço laje', 'Escoras metálicas', 'Fôrmas madeirite', 'Operários'],
+      safetyItems: ['Guarda-corpo provisório', 'Cinto paraquedista'],
+      contractorNotes: 'Vistoria presencial e com IA aprovada. Medição aguardando assinatura do boletim.',
+      clientApproved: true,
+      createdAt: '2026-11-28T10:15:00Z'
+    }
+  ];
+
+  const [snapshots, setSnapshots] = useState<SiteSnapshot[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return defaultSnapshots;
+  });
+
+  const [isComparatorOpen, setIsComparatorOpen] = useState(false);
+  const [selectedBaselineId, setSelectedBaselineId] = useState<string | undefined>();
+  const [selectedTargetId, setSelectedTargetId] = useState<string | undefined>();
+
+  // Sync snapshots to localStorage when modified
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(snapshots));
+    } catch {
+      // ignore
+    }
+  }, [snapshots, storageKey]);
 
   // Baseline when page first loads, adapting to project name & stage
   const defaultAnalysis: AnalysisResult = {
@@ -283,8 +370,49 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
   const handleApproveAnalysis = () => {
     setIsApproved(true);
+    const newSnapshot: SiteSnapshot = {
+      id: `${projectId}-snap-${Date.now()}`,
+      projectId: projectId,
+      title: `Medição - ${currentResult.stage} (${photoName || 'Foto do Canteiro'})`,
+      date: new Date().toISOString().split('T')[0],
+      milestoneName: currentResult.stage,
+      overallProgressPercent: Number(currentResult.totalProgress.toFixed(1)),
+      progressDelta: Number(currentResult.measuredProgressDelta.toFixed(1)),
+      photoUrl: photoUrl || 'https://images.unsplash.com/photo-1590496793929-36417d3117de?auto=format&fit=crop&w=1200&q=80',
+      observations: `${currentResult.qualityAlert}. Efetivo identificado: ${currentResult.headcountEstimated} operários (${currentResult.workersIdentified.join(', ')}).`,
+      detectedElements: currentResult.boundingBoxes.map((b) => b.label),
+      safetyItems: [currentResult.safetyAlert],
+      contractorNotes: 'Medição homologada pelo engenheiro responsável via inferência IA Qwen3-VL.',
+      clientApproved: true,
+      createdAt: new Date().toISOString()
+    };
+
+    setSnapshots((prev) => [...prev, newSnapshot]);
+
+    // Background sync to .NET API
+    try {
+      fetch('http://localhost:5000/api/snapshots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: projectId,
+          title: newSnapshot.title,
+          milestoneName: newSnapshot.milestoneName,
+          overallProgressPercent: newSnapshot.overallProgressPercent,
+          progressDelta: newSnapshot.progressDelta,
+          photoUrl: newSnapshot.photoUrl,
+          observations: newSnapshot.observations,
+          detectedElements: newSnapshot.detectedElements,
+          safetyItems: newSnapshot.safetyItems,
+          contractorNotes: newSnapshot.contractorNotes
+        })
+      }).catch(() => {});
+    } catch {
+      // ignore
+    }
+
     setApprovalNotice(
-      `Análise confirmada com sucesso pelo Engenheiro! Avanço físico de +${currentResult.measuredProgressDelta}% homologado no cronograma oficial.`
+      `Análise confirmada com sucesso! Avanço físico de +${currentResult.measuredProgressDelta.toFixed(1)}% registrado no histórico de snapshots e sincronizado no cronograma.`
     );
   };
 
@@ -351,6 +479,21 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
           >
             <Sliders className="h-3.5 w-3.5" />
             <span>{showBoundingBoxes ? 'Ocultar Caixas' : 'Exibir Caixas'}</span>
+          </button>
+
+          <button
+            onClick={() => {
+              if (snapshots.length > 1) {
+                setSelectedBaselineId(snapshots[0].id);
+                setSelectedTargetId(snapshots[snapshots.length - 1].id);
+              }
+              setIsComparatorOpen(true);
+            }}
+            className="flex items-center space-x-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold transition shadow-xs"
+            title="Comparar evolução temporal antes e depois das medições"
+          >
+            <TrendingUp className="h-3.5 w-3.5 text-indigo-600" />
+            <span>Comparar Evolução ({snapshots.length})</span>
           </button>
 
           <button
@@ -579,6 +722,146 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
           </div>
         </div>
       </div>
+
+      {/* Snapshot History & Visual Evolution Timeline Section */}
+      <div className="border rounded-2xl p-6 bg-slate-50 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+          <div className="flex items-center space-x-3">
+            <div className="p-2.5 bg-indigo-100 rounded-xl text-indigo-700">
+              <History className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+                Histórico de Medições & Snapshots da Obra
+                <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                  {snapshots.length} registros
+                </span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                Registro cronológico visual de evolução física. Compare qualquer período para auditar avanços e liberar desembolsos.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={() => {
+              if (snapshots.length > 1) {
+                setSelectedBaselineId(snapshots[0].id);
+                setSelectedTargetId(snapshots[snapshots.length - 1].id);
+              }
+              setIsComparatorOpen(true);
+            }}
+            className="flex items-center justify-center space-x-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+          >
+            <TrendingUp className="h-4 w-4" />
+            <span>Abrir Comparador Antes vs. Depois</span>
+          </button>
+        </div>
+
+        {/* Snapshots Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {snapshots.map((snap, idx) => {
+            const isLatest = idx === snapshots.length - 1;
+            return (
+              <div
+                key={snap.id}
+                className={`bg-white rounded-xl border overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col ${
+                  isLatest ? 'border-emerald-300 ring-2 ring-emerald-500/20' : 'border-slate-200'
+                }`}
+              >
+                {/* Image Header with Progress Badge */}
+                <div className="relative aspect-video bg-slate-900 group overflow-hidden">
+                  <img
+                    src={snap.photoUrl}
+                    alt={snap.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  />
+                  <div className="absolute top-2.5 left-2.5 bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center space-x-1 border border-white/10">
+                    <Calendar className="h-3 w-3 text-slate-400" />
+                    <span>{snap.date}</span>
+                  </div>
+                  <div className="absolute top-2.5 right-2.5 bg-emerald-500 text-white text-xs font-black px-2.5 py-0.5 rounded-full shadow-sm">
+                    {snap.overallProgressPercent}%
+                  </div>
+                  <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between">
+                    <span className="bg-slate-950/85 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded backdrop-blur-xs truncate max-w-[80%]">
+                      {snap.milestoneName}
+                    </span>
+                    {snap.progressDelta > 0 && (
+                      <span className="bg-emerald-950/80 text-emerald-400 text-[10px] font-bold px-1.5 py-0.5 rounded border border-emerald-500/30">
+                        +{snap.progressDelta}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Content */}
+                <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between text-xs">
+                  <div>
+                    <h4 className="font-bold text-slate-800 line-clamp-1">{snap.title}</h4>
+                    <p className="text-slate-500 text-[11px] mt-1 line-clamp-2 leading-relaxed">
+                      {snap.observations}
+                    </p>
+                  </div>
+
+                  {/* Detected tags */}
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {snap.detectedElements.slice(0, 3).map((item, i) => (
+                      <span
+                        key={i}
+                        className="px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[9px] font-medium rounded border border-slate-200"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                    {snap.detectedElements.length > 3 && (
+                      <span className="px-1.5 py-0.5 bg-slate-50 text-slate-400 text-[9px] rounded">
+                        +{snap.detectedElements.length - 3}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Actions */}
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between mt-2">
+                    <span className="text-[10px] text-emerald-700 font-semibold flex items-center">
+                      <CheckCircle2 className="h-3 w-3 mr-1 text-emerald-600" />
+                      Homologado
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (idx > 0) {
+                          setSelectedBaselineId(snapshots[idx - 1].id);
+                          setSelectedTargetId(snap.id);
+                        } else if (snapshots.length > 1) {
+                          setSelectedBaselineId(snap.id);
+                          setSelectedTargetId(snapshots[1].id);
+                        } else {
+                          setSelectedBaselineId(snap.id);
+                          setSelectedTargetId(snap.id);
+                        }
+                        setIsComparatorOpen(true);
+                      }}
+                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center"
+                    >
+                      <span>Comparar</span>
+                      <ArrowRight className="h-3 w-3 ml-0.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Snapshot Comparator Modal */}
+      <SnapshotComparatorModal
+        isOpen={isComparatorOpen}
+        onClose={() => setIsComparatorOpen(false)}
+        snapshots={snapshots}
+        initialBaselineId={selectedBaselineId}
+        initialTargetId={selectedTargetId}
+      />
     </div>
   );
 };
