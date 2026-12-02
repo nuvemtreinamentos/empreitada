@@ -31,7 +31,11 @@ public record StructuredPhotoAnalysisLlmOutput(
     List<string> SafetyIssues,
     List<string> QualityIssues,
     List<string> RecommendedActions,
-    decimal ModelConfidence
+    decimal ModelConfidence,
+    string? ScheduleDescription = null,
+    decimal? StageProgressPercent = null,
+    decimal? OverallProgressPercent = null,
+    string? FormattedSummary = null
 );
 
 public record PhotoAnalysisDto(
@@ -48,7 +52,11 @@ public record PhotoAnalysisDto(
     List<string> RecommendedActions,
     decimal ModelConfidence,
     string? ErrorMessage,
-    DateTime? ProcessedAt
+    DateTime? ProcessedAt,
+    string? ScheduleDescription = null,
+    decimal? StageProgressPercent = null,
+    decimal? OverallProgressPercent = null,
+    string? FormattedSummary = null
 );
 
 public record DirectPhotoAnalysisResult(
@@ -64,5 +72,9 @@ public record DirectPhotoAnalysisResult(
     List<string> RecommendedActions,
     decimal ModelConfidence,
     string? ErrorMessage,
-    DateTime ProcessedAt
+    DateTime ProcessedAt,
+    string? ScheduleDescription = null,
+    decimal? StageProgressPercent = null,
+    decimal? OverallProgressPercent = null,
+    string? FormattedSummary = null
 );

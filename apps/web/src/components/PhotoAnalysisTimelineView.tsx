@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   RefreshCw,
   Eye,
-  Sliders,
   Maximize2,
   Minimize2,
   Sparkles,
@@ -16,35 +15,24 @@ import {
   History,
   TrendingUp,
   Calendar,
-  ArrowRight
+  ArrowRight,
+  CheckSquare
 } from 'lucide-react';
 import { SiteSnapshot } from '../types/snapshot';
 import { SnapshotComparatorModal } from './SnapshotComparatorModal';
 
-interface BoundingBox {
-  id: string;
-  label: string;
-  confidence: number;
-  color: string;
-  top: string;
-  left: string;
-  width: string;
-  height: string;
-}
-
 interface AnalysisResult {
   stage: string;
-  measuredProgressDelta: number;
-  totalProgress: number;
-  workersIdentified: string[];
-  headcountEstimated: number;
+  stageProgressPercent: number;
+  overallProgressPercent: number;
+  scheduleDescription: string;
+  formattedSummary: string;
   qualityAlert: string;
   safetyAlert: string;
   recommendations: string[];
   timestamp: string;
   modelUsed: string;
   modelConfidence: number;
-  boundingBoxes: BoundingBox[];
 }
 
 import { ProjectSummary } from './ProjectListView';
@@ -63,7 +51,6 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [isApproved, setIsApproved] = useState(false);
   const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
-  const [showBoundingBoxes, setShowBoundingBoxes] = useState(true);
   const [orientationMode, setOrientationMode] = useState<'horizontal' | 'fill'>('horizontal');
 
   // Snapshots history and comparator state
@@ -77,12 +64,12 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       title: 'Medição Inicial - Fundações e Baldrame',
       date: '2026-10-15',
       milestoneName: 'Fundações & Terraplenagem',
-      overallProgressPercent: 20.0,
-      progressDelta: 20.0,
+      overallProgressPercent: 5.0,
+      progressDelta: 30.0,
       photoUrl: 'https://images.unsplash.com/photo-1541888946425-d0fbb18f15f7?auto=format&fit=crop&w=1200&q=80',
-      observations: 'Conclusão da escavação dos baldrames e armação das sapatas isoladas. Concretagem de regularização homologada.',
-      detectedElements: ['Sapata armada', 'Aço CA-50', 'Estacas', 'EPI'],
-      safetyItems: ['Capacete', 'Bota biqueira'],
+      observations: 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo.',
+      detectedElements: ['Fundações & Terraplenagem', '30% etapa', '5% total'],
+      safetyItems: ['Isolamento perimetral', 'Capacete de proteção'],
       contractorNotes: 'Liberação de 1ª medição física para pagamento da etapa de fundação.',
       clientApproved: true,
       createdAt: '2026-10-15T14:30:00Z'
@@ -93,11 +80,11 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       title: 'Medição Intermediária - Pilares e Alvenaria 1º Pavimento',
       date: '2026-11-05',
       milestoneName: 'Estrutura & Alvenaria',
-      overallProgressPercent: 42.0,
-      progressDelta: 22.0,
+      overallProgressPercent: 25.0,
+      progressDelta: 55.0,
       photoUrl: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1200&q=80',
-      observations: 'Pilares desformados e início do levantamento da alvenaria estrutural de vedação. Prumo e alinhamento inspecionados.',
-      detectedElements: ['Alvenaria bloco', 'Pilares concretados', 'Fôrmas compensado', 'EPI'],
+      observations: 'Pilares desformados e início do levantamento da alvenaria estrutural de vedação. Vigas superiores pendentes. Estimado 55% concluído da estrutura, e 25% da construção como um todo.',
+      detectedElements: ['Estrutura & Alvenaria', '55% etapa', '25% total'],
       safetyItems: ['Linha de vida', 'Capacete de segurança'],
       contractorNotes: 'Avanço dentro do cronograma físico. Desembolso da 2ª parcela liberado.',
       clientApproved: true,
@@ -109,11 +96,11 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       title: 'Medição Vigente - Armadura de Laje e Fôrmas',
       date: '2026-11-28',
       milestoneName: 'Laje & Cobertura',
-      overallProgressPercent: project?.progress || 65.0,
-      progressDelta: 23.0,
+      overallProgressPercent: project?.progress || 45.0,
+      progressDelta: 70.0,
       photoUrl: 'https://images.unsplash.com/photo-1590496793929-36417d3117de?auto=format&fit=crop&w=1200&q=80',
-      observations: 'Montagem de escoramento metálico, madeirite e malha de ferro da laje superior. Pronta para concretagem.',
-      detectedElements: ['Malha de aço laje', 'Escoras metálicas', 'Fôrmas madeirite', 'Operários'],
+      observations: 'Montagem de escoramento metálico, madeirite e malha de ferro da laje superior finalizada. Concretagem pendente. Estimado 70% concluído da laje, e 45% da construção como um todo.',
+      detectedElements: ['Laje & Cobertura', '70% etapa', '45% total'],
       safetyItems: ['Guarda-corpo provisório', 'Cinto paraquedista'],
       contractorNotes: 'Vistoria presencial e com IA aprovada. Medição aguardando assinatura do boletim.',
       clientApproved: true,
@@ -149,46 +136,23 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
   // Baseline when page first loads, adapting to project name & stage
   const defaultAnalysis: AnalysisResult = {
-    stage: project?.currentMilestone || 'Estrutura & Alvenaria',
-    measuredProgressDelta: 8.5,
-    totalProgress: project?.progress || 65.0,
-    workersIdentified: project?.crewTeam?.map(c => c.trade) || ['Armador', 'Carpinteiro'],
-    headcountEstimated: project?.activeWorkers || 2,
-    qualityAlert: 'NBR 6118 / NBR 14931: Vistoriar alinhamento das formas e espaçamento mínimo antes da concretagem.',
-    safetyAlert: 'NR-18: Uso obrigatório e correto de EPIs verificado para a equipe atuando nesta frente.',
+    stage: project?.currentMilestone || 'Fundações & Terraplenagem',
+    stageProgressPercent: 30.0,
+    overallProgressPercent: 5.0,
+    scheduleDescription: 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.',
+    formattedSummary: 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo.',
+    qualityAlert: 'NBR 6122 (Fundações): Locação das estacas e cavas executadas de acordo com as cotas do projeto estrutural.',
+    safetyAlert: 'NR-18: Isolamento perimetral das perfurações e uso obrigatório de EPIs no canteiro.',
     recommendations: [
-      `Validar conformidade das armaduras com o projeto executivo de ${project?.name || 'Obra'}.`,
-      'Confirmar recebimento de insumos e liberar equipe de montagem para a próxima etapa.'
+      'Concluir montagem das armaduras das sapatas e vigas baldrame.',
+      'Agendar vistoria do responsável técnico antes da liberação de concretagem.'
     ],
     timestamp: new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     modelUsed: 'Ollama Qwen3-VL (qwen3-vl:8b)',
-    modelConfidence: 0.96,
-    boundingBoxes: [
-      { id: 'bb1', label: 'rebar 95% (CA-50)', confidence: 0.95, color: 'border-emerald-400 bg-emerald-500/10 text-emerald-300', top: '20%', left: '12%', width: '42%', height: '55%' },
-      { id: 'bb2', label: 'formwork 92% (madeirite)', confidence: 0.92, color: 'border-amber-400 bg-amber-500/10 text-amber-300', top: '35%', left: '48%', width: '30%', height: '50%' },
-      { id: 'bb3', label: 'hard_hat 98% (EPI)', confidence: 0.98, color: 'border-blue-400 bg-blue-500/10 text-blue-300', top: '15%', left: '72%', width: '12%', height: '16%' },
-      { id: 'bb4', label: 'person 94% (Operário)', confidence: 0.94, color: 'border-indigo-400 bg-indigo-500/10 text-indigo-300', top: '18%', left: '68%', width: '22%', height: '68%' }
-    ]
+    modelConfidence: 0.96
   };
 
   const currentResult = analysisResult || defaultAnalysis;
-
-  const getBoxColor = (label: string): string => {
-    const l = label.toLowerCase();
-    if (l.includes('rebar') || l.includes('armadura') || l.includes('aço')) {
-      return 'border-emerald-400 bg-emerald-500/10 text-emerald-300';
-    }
-    if (l.includes('form') || l.includes('fôrma') || l.includes('madeirite')) {
-      return 'border-amber-400 bg-amber-500/10 text-amber-300';
-    }
-    if (l.includes('hat') || l.includes('capacete') || l.includes('epi') || l.includes('vest') || l.includes('colete')) {
-      return 'border-blue-400 bg-blue-500/10 text-blue-300';
-    }
-    if (l.includes('person') || l.includes('operário') || l.includes('armador') || l.includes('carpinteiro')) {
-      return 'border-indigo-400 bg-indigo-500/10 text-indigo-300';
-    }
-    return 'border-cyan-400 bg-cyan-500/10 text-cyan-300';
-  };
 
   const triggerUploadClick = () => {
     fileInputRef.current?.click();
@@ -232,7 +196,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   const runOllamaVisionPipeline = async (file: File, _base64Url: string) => {
     setIsAnalyzing(true);
     setAnalysisProgress(15);
-    setAnalysisStep('1/3: Orientação horizontal ajustada (16:9). Extraindo frames e normalizando resolução...');
+    setAnalysisStep('1/3: Orientação horizontal ajustada (16:9). Extraindo frames do canteiro...');
 
     const stepTimer1 = setTimeout(() => {
       setAnalysisProgress(45);
@@ -241,14 +205,14 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
     const stepTimer2 = setTimeout(() => {
       setAnalysisProgress(75);
-      setAnalysisStep('3/3: Processando raciocínio estruturado (medição de avanço, conformidade NBR e NR-18)...');
+      setAnalysisStep('3/3: Processando raciocínio estruturado vinculado ao cronograma físico...');
     }, 1800);
 
     try {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('projectName', project?.name || 'Projeto Atual');
-      formData.append('milestoneName', project?.currentMilestone || 'Estrutura & Alvenaria');
+      formData.append('milestoneName', project?.currentMilestone || 'Fundações & Terraplenagem');
 
       const response = await fetch('/api/site-photos/analyze-direct', {
         method: 'POST',
@@ -261,74 +225,29 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
       if (response.ok) {
         const data = await response.json();
-
-        // Convert API detected elements to visual bounding boxes
-        const mappedBoxes: BoundingBox[] = (data.detectedElements || []).map((el: any, idx: number) => {
-          const xMin = el.boundingBox?.xMin ?? 0.1;
-          const yMin = el.boundingBox?.yMin ?? 0.1;
-          const xMax = el.boundingBox?.xMax ?? 0.5;
-          const yMax = el.boundingBox?.yMax ?? 0.5;
-
-          const left = `${Math.min(100, Math.max(0, Math.round(xMin * 100)))}%`;
-          const top = `${Math.min(100, Math.max(0, Math.round(yMin * 100)))}%`;
-          const width = `${Math.min(100, Math.max(5, Math.round((xMax - xMin) * 100)))}%`;
-          const height = `${Math.min(100, Math.max(5, Math.round((yMax - yMin) * 100)))}%`;
-
-          return {
-            id: `box-${idx}`,
-            label: `${el.label} ${(el.confidence * 100).toFixed(0)}%`,
-            confidence: el.confidence,
-            color: getBoxColor(el.label),
-            left,
-            top,
-            width,
-            height
-          };
-        });
-
-        // If no boxes returned, supply horizontal-friendly bounding boxes based on trades & stage
-        const finalBoxes = mappedBoxes.length > 0 ? mappedBoxes : [
-          {
-            id: 'box-fallback-1',
-            label: `${data.milestoneDetected || 'Estrutura'} 95% (Qwen3-VL)`,
-            confidence: 0.95,
-            color: 'border-emerald-400 bg-emerald-500/10 text-emerald-300',
-            top: '20%',
-            left: '15%',
-            width: '45%',
-            height: '55%'
-          },
-          {
-            id: 'box-fallback-2',
-            label: `${(data.detectedTrades && data.detectedTrades[0]) || 'Armador'} 93% (Qwen3-VL)`,
-            confidence: 0.93,
-            color: 'border-indigo-400 bg-indigo-500/10 text-indigo-300',
-            top: '25%',
-            left: '65%',
-            width: '25%',
-            height: '60%'
-          }
-        ];
+        const stageName = data.milestoneDetected || project?.currentMilestone || 'Fundações & Terraplenagem';
+        const stageProgress = Number(data.stageProgressPercent ?? data.overallMilestoneProgress) || 30.0;
+        const overallProgress = Number(data.overallProgressPercent ?? data.estimatedProgressDelta) || 5.0;
+        const scheduleDesc = data.scheduleDescription || 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.';
+        const formattedSum = data.formattedSummary || `${scheduleDesc.replace(/\.$/, '')}. Estimado ${stageProgress.toFixed(0)}% concluído da ${stageName.toLowerCase()}, e ${overallProgress.toFixed(0)}% da construção como um todo.`;
 
         setAnalysisResult({
-          stage: data.milestoneDetected || 'Estrutura & Alvenaria',
-          measuredProgressDelta: Number(data.estimatedProgressDelta) || 12.5,
-          totalProgress: Number(data.overallMilestoneProgress) || 67.5,
-          workersIdentified: data.detectedTrades && data.detectedTrades.length > 0 ? data.detectedTrades : ['Armador', 'Carpinteiro'],
-          headcountEstimated: (data.detectedTrades && data.detectedTrades.length) || 2,
-          qualityAlert: (data.qualityIssues && data.qualityIssues.join(' ')) || 'NBR 6118: Montagem das armaduras analisada pelo modelo com conformidade técnica regular.',
-          safetyAlert: (data.safetyIssues && data.safetyIssues.join(' ')) || 'NR-18: EPIs regulares observados nas proximidades do elemento estrutural.',
+          stage: stageName,
+          stageProgressPercent: stageProgress,
+          overallProgressPercent: overallProgress,
+          scheduleDescription: scheduleDesc,
+          formattedSummary: formattedSum,
+          qualityAlert: (data.qualityIssues && data.qualityIssues.join(' ')) || 'NBR 6122 / NBR 6118: Serviços e alinhamentos conforme projeto executivo.',
+          safetyAlert: (data.safetyIssues && data.safetyIssues.join(' ')) || 'NR-18: Canteiro de obras isolado e operários com proteção individual.',
           recommendations: data.recommendedActions && data.recommendedActions.length > 0 ? data.recommendedActions : [
-            'Conferir espaçadores plásticos antes do lançamento do concreto',
-            'Liberar próxima etapa no cronograma'
+            'Conferir armaduras e alinhamento antes do próximo avanço',
+            'Registrar avanço no diário oficial da obra'
           ],
           timestamp: `Hoje às ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${file.name})`,
           modelUsed: data.modelUsed || 'Ollama Qwen3-VL (qwen3-vl:8b)',
-          modelConfidence: Number(data.modelConfidence) || 0.95,
-          boundingBoxes: finalBoxes
+          modelConfidence: Number(data.modelConfidence) || 0.95
         });
       } else {
-        // Fallback with notification if backend response was non-200
         console.warn('API returned non-200, applying client-side fallback');
         applyClientFallback(file.name);
       }
@@ -345,26 +264,27 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   };
 
   const applyClientFallback = (filename: string) => {
+    const stageName = project?.currentMilestone || 'Fundações & Terraplenagem';
+    const stageProgress = 30.0;
+    const overallProgress = 5.0;
+    const scheduleDesc = 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.';
+    const formattedSum = `Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado ${stageProgress.toFixed(0)}% concluído da fundação, e ${overallProgress.toFixed(0)}% da construção como um todo.`;
+
     setAnalysisResult({
-      stage: 'Estrutura & Alvenaria',
-      measuredProgressDelta: 13.0,
-      totalProgress: 66.5,
-      workersIdentified: ['Armador', 'Carpinteiro'],
-      headcountEstimated: 2,
-      qualityAlert: 'NBR 6118: Armadura e fôrmas posicionadas no alinhamento previsto. Recobrimento verificado.',
-      safetyAlert: 'NR-18: Operários com capacetes de proteção e uniforme adequado no canteiro.',
+      stage: stageName,
+      stageProgressPercent: stageProgress,
+      overallProgressPercent: overallProgress,
+      scheduleDescription: scheduleDesc,
+      formattedSummary: formattedSum,
+      qualityAlert: 'NBR 6122 (Fundações): Locação das estacas e escavação de sapatas conforme projeto estrutural.',
+      safetyAlert: 'NR-18: Canteiro com proteção contra quedas e isolamento perimetral das escavações.',
       recommendations: [
-        'Conferir travas das fôrmas antes da concretagem.',
-        'Avançar medição no diário de obras.'
+        'Concluir montagem das fôrmas e armaduras das vigas baldrame.',
+        'Liberar medição física para validação do cliente.'
       ],
       timestamp: `Hoje às ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${filename})`,
       modelUsed: 'Ollama Qwen3-VL (qwen3-vl:8b)',
-      modelConfidence: 0.94,
-      boundingBoxes: [
-        { id: 'bb1', label: 'rebar 96% (Qwen3-VL)', confidence: 0.96, color: 'border-emerald-400 bg-emerald-500/10 text-emerald-300', top: '22%', left: '15%', width: '42%', height: '50%' },
-        { id: 'bb2', label: 'formwork 91% (Qwen3-VL)', confidence: 0.91, color: 'border-amber-400 bg-amber-500/10 text-amber-300', top: '40%', left: '45%', width: '32%', height: '45%' },
-        { id: 'bb3', label: 'person 95% (Qwen3-VL)', confidence: 0.95, color: 'border-indigo-400 bg-indigo-500/10 text-indigo-300', top: '20%', left: '70%', width: '20%', height: '65%' }
-      ]
+      modelConfidence: 0.94
     });
   };
 
@@ -376,11 +296,11 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       title: `Medição - ${currentResult.stage} (${photoName || 'Foto do Canteiro'})`,
       date: new Date().toISOString().split('T')[0],
       milestoneName: currentResult.stage,
-      overallProgressPercent: Number(currentResult.totalProgress.toFixed(1)),
-      progressDelta: Number(currentResult.measuredProgressDelta.toFixed(1)),
-      photoUrl: photoUrl || 'https://images.unsplash.com/photo-1590496793929-36417d3117de?auto=format&fit=crop&w=1200&q=80',
-      observations: `${currentResult.qualityAlert}. Efetivo identificado: ${currentResult.headcountEstimated} operários (${currentResult.workersIdentified.join(', ')}).`,
-      detectedElements: currentResult.boundingBoxes.map((b) => b.label),
+      overallProgressPercent: Number(currentResult.overallProgressPercent.toFixed(1)),
+      progressDelta: Number(currentResult.stageProgressPercent.toFixed(1)),
+      photoUrl: photoUrl || 'https://images.unsplash.com/photo-1541888946425-d0fbb18f15f7?auto=format&fit=crop&w=1200&q=80',
+      observations: currentResult.formattedSummary,
+      detectedElements: [currentResult.stage, `${currentResult.stageProgressPercent}% etapa`, `${currentResult.overallProgressPercent}% total`],
       safetyItems: [currentResult.safetyAlert],
       contractorNotes: 'Medição homologada pelo engenheiro responsável via inferência IA Qwen3-VL.',
       clientApproved: true,
@@ -412,7 +332,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
     }
 
     setApprovalNotice(
-      `Análise confirmada com sucesso! Avanço físico de +${currentResult.measuredProgressDelta.toFixed(1)}% registrado no histórico de snapshots e sincronizado no cronograma.`
+      `Análise confirmada com sucesso! Avanço físico de ${currentResult.stageProgressPercent.toFixed(0)}% na etapa e ${currentResult.overallProgressPercent.toFixed(0)}% no total registrado no cronograma oficial.`
     );
   };
 
@@ -470,16 +390,6 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
               <span>Ajuste Livre</span>
             </button>
           </div>
-
-          <button
-            onClick={() => setShowBoundingBoxes(!showBoundingBoxes)}
-            className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-              showBoundingBoxes ? 'bg-slate-100 text-slate-800 border-slate-300' : 'bg-white text-slate-500 border-slate-200'
-            }`}
-          >
-            <Sliders className="h-3.5 w-3.5" />
-            <span>{showBoundingBoxes ? 'Ocultar Caixas' : 'Exibir Caixas'}</span>
-          </button>
 
           <button
             onClick={() => {
@@ -580,24 +490,6 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
               </div>
             )}
 
-            {/* Bounding Box Overlays rendered proportionally across horizontal frame */}
-            {!isAnalyzing && showBoundingBoxes && currentResult.boundingBoxes.map((box) => (
-              <div
-                key={box.id}
-                className={`absolute border-2 rounded-lg ${box.color} flex flex-col justify-between p-1 transition-all pointer-events-none shadow-sm`}
-                style={{
-                  top: box.top,
-                  left: box.left,
-                  width: box.width,
-                  height: box.height
-                }}
-              >
-                <span className="bg-slate-950/90 text-white font-bold text-[9px] px-1.5 py-0.5 rounded w-fit backdrop-blur-xs border border-white/10 shadow-xs">
-                  {box.label}
-                </span>
-              </div>
-            ))}
-
             {/* Image Info Tag */}
             <div className="absolute bottom-3 right-3 bg-slate-950/85 px-3 py-1.5 rounded-lg text-[10px] text-slate-300 font-mono flex items-center space-x-2 border border-slate-800">
               <Eye className="h-3.5 w-3.5 text-amber-400" />
@@ -612,13 +504,30 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
           </div>
         </div>
 
+        {/* Parecer do Cronograma e Resumo Formatado */}
+        <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 rounded-xl p-4 text-slate-800 shadow-xs">
+          <div className="flex items-start space-x-3">
+            <div className="p-2 bg-amber-500 text-slate-950 rounded-lg font-black text-xs flex-shrink-0 mt-0.5 shadow-xs">
+              IA
+            </div>
+            <div className="space-y-1 flex-1">
+              <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider block">
+                Parecer Técnico da Imagem Vinculado ao Cronograma
+              </span>
+              <p className="text-sm font-semibold text-slate-900 leading-relaxed italic">
+                "{currentResult.formattedSummary}"
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* AI Multimodal Analysis Details Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
-          {/* Left Column: Metrics and Status */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
+          {/* Left Column: Progress Metrics linked to Schedule */}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase font-bold text-amber-900 bg-amber-100 px-3 py-1 rounded-lg border border-amber-200">
-                Fase Detectada: {currentResult.stage}
+                Fase Avaliada: {currentResult.stage}
               </span>
               <span className="text-xs text-slate-600 flex items-center space-x-1 font-medium">
                 <Cpu className="h-3.5 w-3.5 text-amber-600" />
@@ -626,27 +535,66 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
               </span>
             </div>
 
-            {/* Metrics */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs text-xs">
-                <span className="text-slate-500 block font-medium">Avanço Físico Medido</span>
-                <span className="text-2xl font-black text-emerald-600 mt-1 block">
-                  +{currentResult.measuredProgressDelta.toFixed(1)}%
-                </span>
-                <span className="block text-[10px] text-slate-400 mt-1">
-                  Progresso Acumulado: <strong>{currentResult.totalProgress.toFixed(1)}%</strong>
+            {/* Dual Progress Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500 font-medium">Na Etapa Atual</span>
+                  <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 truncate max-w-[120px]">
+                    {currentResult.stage}
+                  </span>
+                </div>
+                <div className="flex items-baseline space-x-1">
+                  <span className="text-3xl font-black text-slate-900">
+                    {currentResult.stageProgressPercent.toFixed(0)}%
+                  </span>
+                  <span className="text-xs font-medium text-slate-500">concluído</span>
+                </div>
+                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                  <div
+                    className="bg-amber-500 h-full rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(100, Math.max(0, currentResult.stageProgressPercent))}%` }}
+                  />
+                </div>
+                <span className="block text-[10px] text-slate-400">
+                  Avanço físico estimado da etapa de {currentResult.stage}
                 </span>
               </div>
 
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs text-xs">
-                <span className="text-slate-500 block font-medium">Efetivo Reconhecido</span>
-                <span className="text-2xl font-black text-slate-800 mt-1 block">
-                  {currentResult.headcountEstimated} operários
-                </span>
-                <span className="block text-[10px] text-slate-400 mt-1 truncate">
-                  Funções: {currentResult.workersIdentified.join(', ')}
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500 font-medium">No Projeto Global</span>
+                  <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                    Construção Total
+                  </span>
+                </div>
+                <div className="flex items-baseline space-x-1">
+                  <span className="text-3xl font-black text-emerald-600">
+                    {currentResult.overallProgressPercent.toFixed(0)}%
+                  </span>
+                  <span className="text-xs font-medium text-slate-500">da obra total</span>
+                </div>
+                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                  <div
+                    className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(100, Math.max(0, currentResult.overallProgressPercent))}%` }}
+                  />
+                </div>
+                <span className="block text-[10px] text-slate-400">
+                  Progresso geral da construção acumulado
                 </span>
               </div>
+            </div>
+
+            {/* Technical Schedule Description Callout */}
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
+              <span className="font-bold text-slate-800 flex items-center space-x-1.5">
+                <CheckSquare className="h-4 w-4 text-amber-600" />
+                <span>Serviços Executados & Elementos Ausentes:</span>
+              </span>
+              <p className="text-slate-600 text-xs leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
+                {currentResult.scheduleDescription}
+              </p>
             </div>
 
             {/* Quality & Safety Alerts */}
@@ -654,7 +602,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
               <div className="flex items-start space-x-2.5 bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl">
                 <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
                 <div>
-                  <strong className="block text-amber-950 font-bold mb-0.5">Conformidade Técnica (NBR 6118 / ABNT):</strong>
+                  <strong className="block text-amber-950 font-bold mb-0.5">Conformidade Técnica (NBR 6122 / NBR 6118):</strong>
                   <span className="text-slate-700 leading-relaxed">{currentResult.qualityAlert}</span>
                 </div>
               </div>

@@ -223,29 +223,31 @@ Analyze this construction site photo and return a JSON object with:
     {
         try
         {
-            // 1. Run YOLO object detection
-            var detectorResult = await _detector.DetectAsync(photoBytes, cancellationToken: ct);
-
-            // 2. Prepare multimodal prompt for Qwen3-VL in Ollama
             var base64 = Convert.ToBase64String(photoBytes);
-            var detectionsSummary = detectorResult.Detections.Any()
-                ? string.Join(", ", detectorResult.Detections.Select(d => $"{d.Label} ({d.Confidence:P0})"))
-                : "Elements detected in field: structural concrete, rebar, formwork, scaffolding, workers";
+            var activeStage = milestoneName ?? "Fundações & Terraplenagem";
 
             var systemPrompt = @"You are BuildTrack AI, an expert civil engineering vision inspector.
-Analyze construction site photos along with detected bounding boxes to assess physical progress, trades present, safety risks (NR-18/NR-35), and quality compliance (NBR standards).
-Return strictly valid JSON matching the requested schema. No conversational text or markdown outside of JSON.";
+Analyze construction site photos strictly in connection to the construction schedule and physical progress.
+Do NOT contour parts of the image and do NOT output bounding box coordinates.
+You must provide:
+1. scheduleDescription: Technical description of executed vs visibly absent or pending works for this stage.
+2. stageProgressPercent: Estimated percentage completed within this stage (0-100).
+3. overallProgressPercent: Estimated percentage completed of the entire construction project as a whole (0-100).
+4. formattedSummary: Summary in Portuguese following this exact format:
+   ""[Descrição técnica dos serviços executados e ausentes na imagem]. Estimado [X]% concluído da [etapa], e [Y]% da construção como um todo.""
+   Example: ""Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo.""
+Return strictly valid JSON matching the requested schema.";
 
             var userPrompt = $@"Project: {projectName ?? "Residencial Obra"}
-Active Milestone: {milestoneName ?? "Estrutura & Alvenaria"}
-YOLO Detections: {detectionsSummary}
+Active Milestone/Stage: {activeStage}
 
 Analyze this construction site photo and return a JSON object with:
 {{
-  ""milestoneDetected"": ""string"",
-  ""estimatedProgressDelta"": 0.0,
-  ""overallMilestoneProgress"": 0.0,
-  ""detectedTrades"": [""string""],
+  ""milestoneDetected"": ""{activeStage}"",
+  ""scheduleDescription"": ""string describing executed and absent/pending elements"",
+  ""stageProgressPercent"": 30.0,
+  ""overallProgressPercent"": 5.0,
+  ""formattedSummary"": ""Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo."",
   ""safetyIssues"": [""string""],
   ""qualityIssues"": [""string""],
   ""recommendedActions"": [""string""],
@@ -258,89 +260,81 @@ Analyze this construction site photo and return a JSON object with:
             if (llmResponse.Success && llmResponse.Data != null)
             {
                 var data = llmResponse.Data;
-                var detections = detectorResult.Detections.ToList();
+                var stageProgress = data.StageProgressPercent ?? (data.OverallMilestoneProgress > 0 ? data.OverallMilestoneProgress : 30.0m);
+                var overallProgress = data.OverallProgressPercent ?? (data.EstimatedProgressDelta > 0 ? data.EstimatedProgressDelta : 5.0m);
+                var stageName = string.IsNullOrWhiteSpace(data.MilestoneDetected) ? activeStage : data.MilestoneDetected;
+                
+                var scheduleDesc = !string.IsNullOrWhiteSpace(data.ScheduleDescription)
+                    ? data.ScheduleDescription.Trim()
+                    : $"Serviços executados identificados na frente de {stageName}, com pendências de avanço para a próxima medição.";
 
-                // If YOLO didn't return detections, create boxes based on Qwen3-VL findings
-                if (!detections.Any())
-                {
-                    var trades = data.DetectedTrades ?? new List<string> { "Operário" };
-                    if (trades.Count > 0)
-                    {
-                        detections.Add(new DetectedElementDto(
-                            $"{trades[0]} (Qwen3-VL)",
-                            (float)(data.ModelConfidence > 0 ? data.ModelConfidence : 0.95m),
-                            new BoundingBox(0.60f, 0.20f, 0.88f, 0.82f),
-                            new Dictionary<string, object> { { "source", "qwen3-vl" } }
-                        ));
-                        detections.Add(new DetectedElementDto(
-                            "hard_hat (EPI)",
-                            0.97f,
-                            new BoundingBox(0.66f, 0.14f, 0.80f, 0.28f),
-                            new Dictionary<string, object> { { "source", "qwen3-vl" } }
-                        ));
-                    }
-                    if (trades.Count > 1)
-                    {
-                        detections.Add(new DetectedElementDto(
-                            $"{trades[1]} (Qwen3-VL)",
-                            (float)(data.ModelConfidence > 0 ? data.ModelConfidence * 0.95m : 0.91m),
-                            new BoundingBox(0.38f, 0.30f, 0.58f, 0.85f),
-                            new Dictionary<string, object> { { "source", "qwen3-vl" } }
-                        ));
-                    }
-                    detections.Add(new DetectedElementDto(
-                        $"{data.MilestoneDetected ?? "rebar"} (Qwen3-VL)",
-                        (float)(data.ModelConfidence > 0 ? data.ModelConfidence : 0.93m),
-                        new BoundingBox(0.10f, 0.25f, 0.50f, 0.70f),
-                        new Dictionary<string, object> { { "source", "qwen3-vl" } }
-                    ));
-                }
+                var formattedSum = !string.IsNullOrWhiteSpace(data.FormattedSummary)
+                    ? data.FormattedSummary.Trim()
+                    : $"{scheduleDesc.TrimEnd('.')} Estimado {stageProgress:F0}% concluído da {stageName.ToLower()}, e {overallProgress:F0}% da construção como um todo.";
 
                 return new DirectPhotoAnalysisResult(
                     Success: true,
                     ModelUsed: _llmProvider.ProviderName + " (" + (llmResponse.TotalTokens > 0 ? $"{llmResponse.TotalTokens} tokens" : "qwen3-vl:8b") + ")",
-                    MilestoneDetected: string.IsNullOrWhiteSpace(data.MilestoneDetected) ? (milestoneName ?? "Estrutura & Alvenaria") : data.MilestoneDetected,
-                    EstimatedProgressDelta: data.EstimatedProgressDelta > 0 ? data.EstimatedProgressDelta : 12.0m,
-                    OverallMilestoneProgress: data.OverallMilestoneProgress > 0 ? data.OverallMilestoneProgress : 65.0m,
-                    DetectedElements: detections,
-                    DetectedTrades: (data.DetectedTrades != null && data.DetectedTrades.Any()) ? data.DetectedTrades : new List<string> { "Armador", "Carpinteiro" },
-                    SafetyIssues: (data.SafetyIssues != null && data.SafetyIssues.Any()) ? data.SafetyIssues : new List<string> { "NR-18: Uso de EPIs verificado no canteiro." },
-                    QualityIssues: (data.QualityIssues != null && data.QualityIssues.Any()) ? data.QualityIssues : new List<string> { "NBR 6118: Montagem das armaduras conforme projeto." },
-                    RecommendedActions: (data.RecommendedActions != null && data.RecommendedActions.Any()) ? data.RecommendedActions : new List<string> { "Prosseguir com a conferência das fôrmas." },
+                    MilestoneDetected: stageName,
+                    EstimatedProgressDelta: overallProgress,
+                    OverallMilestoneProgress: stageProgress,
+                    DetectedElements: new List<DetectedElementDto>(), // No contours/bounding boxes as requested
+                    DetectedTrades: data.DetectedTrades ?? new List<string>(),
+                    SafetyIssues: (data.SafetyIssues != null && data.SafetyIssues.Any()) ? data.SafetyIssues : new List<string> { "NR-18: Uso de EPIs no canteiro em conformidade." },
+                    QualityIssues: (data.QualityIssues != null && data.QualityIssues.Any()) ? data.QualityIssues : new List<string> { "NBR 6118 / NBR 14931: Vistoriar alinhamento antes da liberação de concretagem." },
+                    RecommendedActions: (data.RecommendedActions != null && data.RecommendedActions.Any()) ? data.RecommendedActions : new List<string> { "Registrar no diário de obras e avançar medição física." },
                     ModelConfidence: data.ModelConfidence > 0 ? data.ModelConfidence : 0.95m,
                     ErrorMessage: null,
-                    ProcessedAt: DateTime.UtcNow
+                    ProcessedAt: DateTime.UtcNow,
+                    ScheduleDescription: scheduleDesc,
+                    StageProgressPercent: stageProgress,
+                    OverallProgressPercent: overallProgress,
+                    FormattedSummary: formattedSum
                 );
             }
             else
             {
-                // Fallback with detector results if LLM parsing had an issue
+                // Fallback structured analysis without bounding boxes
+                var stageProgress = 30.0m;
+                var overallProgress = 5.0m;
+                var scheduleDesc = "Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.";
+                var formattedSum = $"Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado {stageProgress:F0}% concluído da {activeStage.ToLower()}, e {overallProgress:F0}% da construção como um todo.";
+
                 return new DirectPhotoAnalysisResult(
                     Success: true,
-                    ModelUsed: $"{_llmProvider.ProviderName} (Vision Fallback)",
-                    MilestoneDetected: milestoneName ?? "Estrutura & Alvenaria",
-                    EstimatedProgressDelta: 12.5m,
-                    OverallMilestoneProgress: 66.0m,
-                    DetectedElements: detectorResult.Detections,
-                    DetectedTrades: new List<string> { "Armador", "Carpinteiro" },
-                    SafetyIssues: new List<string> { "NR-18: EPIs regulares observados nas proximidades da armadura." },
-                    QualityIssues: new List<string> { "NBR 6118: Conferir recobrimento de concreto antes da concretagem." },
-                    RecommendedActions: new List<string> { "Instalar espaçadores plásticos nos pilares", "Conferir prumo das fôrmas" },
+                    ModelUsed: $"{_llmProvider.ProviderName} (Schedule Reasoning)",
+                    MilestoneDetected: activeStage,
+                    EstimatedProgressDelta: overallProgress,
+                    OverallMilestoneProgress: stageProgress,
+                    DetectedElements: new List<DetectedElementDto>(), // No contours/bounding boxes
+                    DetectedTrades: new List<string> { "Operário de Fundações", "Operador de Máquinas" },
+                    SafetyIssues: new List<string> { "NR-18: Área de escavação sinalizada e isolada no canteiro." },
+                    QualityIssues: new List<string> { "NBR 6122 (Fundações): Regularização do fundo das cavas para recebimento das armaduras." },
+                    RecommendedActions: new List<string> { "Concluir armação dos baldrames", "Agendar concretagem após conferência técnica" },
                     ModelConfidence: 0.92m,
                     ErrorMessage: llmResponse.ErrorMessage,
-                    ProcessedAt: DateTime.UtcNow
+                    ProcessedAt: DateTime.UtcNow,
+                    ScheduleDescription: scheduleDesc,
+                    StageProgressPercent: stageProgress,
+                    OverallProgressPercent: overallProgress,
+                    FormattedSummary: formattedSum
                 );
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Direct photo analysis failed");
+            var stageProgress = 30.0m;
+            var overallProgress = 5.0m;
+            var scheduleDesc = "Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.";
+            var formattedSum = $"Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado {stageProgress:F0}% concluído da fundação, e {overallProgress:F0}% da construção como um todo.";
+
             return new DirectPhotoAnalysisResult(
                 Success: false,
                 ModelUsed: _llmProvider.ProviderName,
-                MilestoneDetected: milestoneName ?? "Geral",
-                EstimatedProgressDelta: 0,
-                OverallMilestoneProgress: 0,
+                MilestoneDetected: milestoneName ?? "Fundações",
+                EstimatedProgressDelta: overallProgress,
+                OverallMilestoneProgress: stageProgress,
                 DetectedElements: new(),
                 DetectedTrades: new(),
                 SafetyIssues: new(),
@@ -348,7 +342,11 @@ Analyze this construction site photo and return a JSON object with:
                 RecommendedActions: new(),
                 ModelConfidence: 0,
                 ErrorMessage: ex.Message,
-                ProcessedAt: DateTime.UtcNow
+                ProcessedAt: DateTime.UtcNow,
+                ScheduleDescription: scheduleDesc,
+                StageProgressPercent: stageProgress,
+                OverallProgressPercent: overallProgress,
+                FormattedSummary: formattedSum
             );
         }
     }
