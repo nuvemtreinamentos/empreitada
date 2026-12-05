@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { ProjectListView, ProjectSummary } from './components/ProjectListView';
-import { OnboardingWizard, WizardFormData, BomItem } from './components/OnboardingWizard';
+import { OnboardingWizard, WizardFormData, BomItem, MilestoneItem } from './components/OnboardingWizard';
 import { GanttView } from './components/GanttView';
 import { CrewCapacityView } from './components/CrewCapacityView';
 import { ProcurementQueueView } from './components/ProcurementQueueView';
@@ -149,6 +149,45 @@ const DashboardContent: React.FC = () => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error('Failed to update project materials:', e);
+    }
+  };
+
+  const handleUpdateProjectMilestones = (
+    projectId: string,
+    updatedMilestones: MilestoneItem[],
+    newProgress: number,
+    currentMilestone: string
+  ) => {
+    const updated = projects.map((p) => {
+      if (p.id === projectId) {
+        return {
+          ...p,
+          milestones: updatedMilestones,
+          progress: Number(newProgress.toFixed(1)),
+          currentMilestone: currentMilestone || p.currentMilestone,
+          status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : p.status) as ProjectSummary['status']
+        };
+      }
+      return p;
+    });
+    setProjects(updated);
+    if (selectedProject?.id === projectId) {
+      setSelectedProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              milestones: updatedMilestones,
+              progress: Number(newProgress.toFixed(1)),
+              currentMilestone: currentMilestone || prev.currentMilestone,
+              status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : prev.status) as ProjectSummary['status']
+            }
+          : null
+      );
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to update project milestones:', e);
     }
   };
 
@@ -449,7 +488,10 @@ const DashboardContent: React.FC = () => {
 
                 {/* Split Quick Previews */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <GanttView project={selectedProject} />
+                  <GanttView
+                    project={selectedProject}
+                    onUpdateMilestones={(mils, prog, cur) => handleUpdateProjectMilestones(selectedProject.id, mils, prog, cur)}
+                  />
                   <PhotoAnalysisTimelineView project={selectedProject} />
                 </div>
 
@@ -463,7 +505,12 @@ const DashboardContent: React.FC = () => {
               </div>
             )}
 
-            {activeTab === 'gantt' && <GanttView project={selectedProject} />}
+            {activeTab === 'gantt' && (
+              <GanttView
+                project={selectedProject}
+                onUpdateMilestones={(mils, prog, cur) => handleUpdateProjectMilestones(selectedProject.id, mils, prog, cur)}
+              />
+            )}
             {activeTab === 'procurement' && (
               <ProcurementQueueView
                 project={selectedProject}

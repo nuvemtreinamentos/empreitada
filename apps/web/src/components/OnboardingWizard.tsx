@@ -70,6 +70,11 @@ export interface MilestoneItem {
   id: string;
   name: string;
   weight: number;
+  status?: 'pending' | 'in_progress' | 'completed';
+  progressPercent?: number;
+  durationDays?: number;
+  startDate?: string;
+  targetEndDate?: string;
 }
 
 export interface BomItem {
