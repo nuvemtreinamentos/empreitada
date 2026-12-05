@@ -20,6 +20,7 @@ import {
 
 import { BomItem, MilestoneItem, CrewItem, SupplierItem } from './OnboardingWizard';
 import { DocumentExtractionLog } from '../types/extractionLogs';
+import { calculateExecutedProgress } from '../utils/projectProgress';
 
 export interface ProjectSummary {
   id: string;
@@ -237,7 +238,10 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {filteredProjects.map((project) => (
+        {filteredProjects.map((project) => {
+          const executedProgress = calculateExecutedProgress(project.milestones, project.progress);
+
+          return (
           <div
             key={project.id}
             onClick={() => onSelectProject(project)}
@@ -287,7 +291,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                     <span>{t.projects.progress}</span>
                   </span>
                   <span className="font-black text-slate-900 text-sm">
-                    {project.progress.toFixed(1)}%
+                    {executedProgress.toFixed(1)}%
                   </span>
                 </div>
                 <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
@@ -295,11 +299,11 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                     className={`h-full rounded-full transition-all duration-500 ${
                       project.status === 'at_risk'
                         ? 'bg-rose-500'
-                        : project.progress > 70
+                        : executedProgress > 70
                         ? 'bg-emerald-500'
                         : 'bg-amber-500'
                     }`}
-                    style={{ width: `${project.progress}%` }}
+                    style={{ width: `${executedProgress}%` }}
                   />
                 </div>
               </div>
@@ -377,7 +381,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
               </div>
             </div>
           </div>
-        ))}
+        );
+        })}
       </div>
       )}
     </div>

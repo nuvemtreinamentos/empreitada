@@ -73,16 +73,16 @@ export const GanttView: React.FC<GanttViewProps> = ({
       return project.milestones;
     }
     return [
-      { id: 'm1', name: '1. Canteiro & Terraplenagem', weight: 5, durationDays: 15, status: 'completed', progressPercent: 100 },
-      { id: 'm2', name: '2. Fundações & Baldrame', weight: 15, durationDays: 35, status: 'completed', progressPercent: 100 },
-      { id: 'm3', name: '3. Estrutura de Concreto Armado', weight: 25, durationDays: 60, status: 'in_progress', progressPercent: project?.progress || 50 },
+      { id: 'm1', name: '1. Canteiro & Terraplenagem', weight: 5, durationDays: 15, status: 'pending', progressPercent: 0 },
+      { id: 'm2', name: '2. Fundações & Baldrame', weight: 15, durationDays: 35, status: 'pending', progressPercent: 0 },
+      { id: 'm3', name: '3. Estrutura de Concreto Armado', weight: 25, durationDays: 60, status: 'pending', progressPercent: 0 },
       { id: 'm4', name: '4. Alvenaria de Vedação', weight: 15, durationDays: 30, status: 'pending', progressPercent: 0 },
       { id: 'm5', name: '5. Cobertura & Calhas', weight: 10, durationDays: 22, status: 'pending', progressPercent: 0 },
       { id: 'm6', name: '6. Instalações Hidráulicas & Elétricas', weight: 10, durationDays: 30, status: 'pending', progressPercent: 0 },
       { id: 'm7', name: '7. Revestimentos & Pisos', weight: 12, durationDays: 40, status: 'pending', progressPercent: 0 },
       { id: 'm8', name: '8. Pintura & Entrega Final', weight: 8, durationDays: 25, status: 'pending', progressPercent: 0 }
     ];
-  }, [project?.milestones, project?.progress]);
+  }, [project?.milestones]);
 
   // Local state for interactive editing of milestones
   const [localMilestones, setLocalMilestones] = useState<MilestoneItem[]>(rawMilestones);
@@ -134,25 +134,16 @@ export const GanttView: React.FC<GanttViewProps> = ({
 
       // User Confirmed Executed Progress:
       // Status can be: 'pending' (0%), 'in_progress' (user set), or 'completed' (100%)
-      let status: 'pending' | 'in_progress' | 'completed' = m.status || 'pending';
-      let executedPercent = m.progressPercent !== undefined ? m.progressPercent : 0;
+      const status: 'pending' | 'in_progress' | 'completed' = m.status || 'pending';
+      let executedPercent = 0;
 
-      if (m.status === 'completed') {
+      if (status === 'completed') {
         executedPercent = 100;
-      } else if (m.status === 'pending') {
-        executedPercent = 0;
-      } else if (m.status === 'in_progress') {
-        executedPercent = m.progressPercent !== undefined ? m.progressPercent : 50;
+      } else if (status === 'in_progress') {
+        executedPercent = m.progressPercent !== undefined && m.progressPercent > 0 ? m.progressPercent : 50;
       } else {
-        // Fallback deduction from project progress if not yet explicitly marked
-        const projProg = project?.progress ?? 0;
-        if (projProg >= 100) {
-          status = 'completed';
-          executedPercent = 100;
-        } else if (projProg > 0 && idx === 0) {
-          status = 'in_progress';
-          executedPercent = projProg;
-        }
+        // status is 'pending'
+        executedPercent = 0;
       }
 
       const deviation = executedPercent - plannedPercent;
@@ -295,34 +286,35 @@ export const GanttView: React.FC<GanttViewProps> = ({
                 className="p-2 rounded-lg border border-slate-100 bg-slate-50/70 hover:bg-slate-50 transition space-y-1.5"
               >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-800 truncate pr-2 max-w-[190px] sm:max-w-[240px]">
+                  <span className="font-semibold text-slate-800 truncate pr-2 max-w-[200px] sm:max-w-[260px]">
                     {m.name}
                   </span>
-                  <div className="flex items-center space-x-2 flex-shrink-0 text-[11px]">
-                    <span className="font-mono text-indigo-700 font-medium">
-                      Plan: {m.plannedPercent}%
-                    </span>
-                    <span className="text-slate-300">|</span>
-                    <span className="font-mono text-emerald-700 font-bold">
-                      Exec: {m.executedPercent}%
-                    </span>
-                    <span
-                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
-                        m.status === 'completed'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : m.status === 'in_progress'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {m.status === 'completed' ? 'OK' : m.status === 'in_progress' ? 'Andamento' : 'Pendente'}
-                    </span>
-                  </div>
+                  <span
+                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase flex-shrink-0 ${
+                      m.status === 'completed'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : m.status === 'in_progress'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {m.status === 'completed' ? 'OK' : m.status === 'in_progress' ? 'Andamento' : 'Pendente'}
+                  </span>
                 </div>
 
-                {/* Dual Mini Progress Bars */}
-                <div className="grid grid-cols-2 gap-2">
+                {/* Stacked Progress Bars: Planejado above, Executado below */}
+                <div className="space-y-1.5 pt-0.5">
+                  {/* Top Bar: Planejado */}
                   <div className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-indigo-800 font-medium flex items-center space-x-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
+                        <span>Planejado</span>
+                      </span>
+                      <span className="font-mono text-indigo-700 font-bold">
+                        {m.plannedPercent}%
+                      </span>
+                    </div>
                     <div className="h-1.5 w-full bg-indigo-100 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-indigo-600 rounded-full transition-all duration-300"
@@ -330,7 +322,18 @@ export const GanttView: React.FC<GanttViewProps> = ({
                       />
                     </div>
                   </div>
+
+                  {/* Bottom Bar: Executado */}
                   <div className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-emerald-800 font-medium flex items-center space-x-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                        <span>Executado</span>
+                      </span>
+                      <span className="font-mono text-emerald-700 font-bold">
+                        {m.executedPercent}%
+                      </span>
+                    </div>
                     <div className="h-1.5 w-full bg-emerald-100 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${

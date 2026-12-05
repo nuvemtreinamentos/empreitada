@@ -10,6 +10,7 @@ import { MessageApprovalsView } from './components/MessageApprovalsView';
 import { ContractWorkflowView } from './components/ContractWorkflowView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
 import { DocumentExtractionLog } from './types/extractionLogs';
+import { calculateExecutedProgress } from './utils/projectProgress';
 import {
   Building2,
   Users,
@@ -405,24 +406,29 @@ const DashboardContent: React.FC = () => {
 
                 {/* Metric Summary Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-500 uppercase">{t.overallProgress}</span>
-                      <TrendingUp className="h-4 w-4 text-emerald-500" />
-                    </div>
-                    <div className="mt-2 text-2xl font-black text-slate-800">
-                      {selectedProject.progress.toFixed(1)}%
-                    </div>
-                    <div className="mt-2 w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                      <div
-                        className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
-                        style={{ width: `${selectedProject.progress}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Meta do mês: {(selectedProject.progress + 5).toFixed(0)}% (+12% esta semana)
-                    </span>
-                  </div>
+                  {(() => {
+                    const overallExecuted = calculateExecutedProgress(selectedProject.milestones, selectedProject.progress);
+                    return (
+                      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-500 uppercase">{t.overallProgress}</span>
+                          <TrendingUp className="h-4 w-4 text-emerald-500" />
+                        </div>
+                        <div className="mt-2 text-2xl font-black text-slate-800">
+                          {overallExecuted.toFixed(1)}%
+                        </div>
+                        <div className="mt-2 w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                          <div
+                            className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
+                            style={{ width: `${overallExecuted}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-slate-400 mt-1 block">
+                          Avanço Físico Real Executado (Confirmado pelo Usuário)
+                        </span>
+                      </div>
+                    );
+                  })()}
 
                   <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                     <div className="flex items-center justify-between">
@@ -490,6 +496,7 @@ const DashboardContent: React.FC = () => {
                     project={selectedProject}
                     compact={true}
                     onViewFullSchedule={() => setActiveTab('gantt')}
+                    onUpdateMilestones={(mils, prog, cur) => handleUpdateProjectMilestones(selectedProject.id, mils, prog, cur)}
                   />
                   <PhotoAnalysisTimelineView
                     project={selectedProject}

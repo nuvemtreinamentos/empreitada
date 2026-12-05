@@ -103,13 +103,21 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
   const availableWorkers = workers.filter((w) => w.status === 'available');
   const allocatedWorkers = workers.filter((w) => w.status === 'allocated');
 
-  const filteredWorkers = workers.filter((w) => {
-    const matchesStatus = filterStatus === 'all' || w.status === filterStatus;
-    const matchesSearch =
-      w.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      w.role.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesStatus && matchesSearch;
-  });
+  const filteredWorkers = workers
+    .filter((w) => {
+      const matchesStatus = filterStatus === 'all' || w.status === filterStatus;
+      const matchesSearch =
+        w.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        w.role.toLowerCase().includes(searchTerm.toLowerCase());
+      return matchesStatus && matchesSearch;
+    })
+    .sort((a, b) => {
+      if (filterStatus === 'all') {
+        if (a.status === 'available' && b.status !== 'available') return -1;
+        if (a.status !== 'available' && b.status === 'available') return 1;
+      }
+      return 0;
+    });
 
   // COMPACT MODE FOR PROJECT OVERVIEW
   if (compact) {
@@ -158,48 +166,92 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
           </span>
         </div>
 
-        {/* Compact List: Available Workers */}
-        <div className="space-y-2 flex-1">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-            Prontos para Início Imediato:
-          </span>
+        {/* Lists Container: Disponíveis above, Alocados below */}
+        <div className="space-y-4 flex-1">
+          {/* Section 1: Disponíveis / Parados */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+              <span className="flex items-center space-x-1.5 text-emerald-800">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span>Disponíveis para Início Imediato ({availableWorkers.length})</span>
+              </span>
+            </div>
 
-          {availableWorkers.length > 0 ? (
-            <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
-              {availableWorkers.map((w) => (
-                <div
-                  key={w.id}
-                  className="p-2.5 bg-slate-50 hover:bg-slate-100/80 rounded-lg border border-slate-200/70 flex items-center justify-between text-xs transition"
-                >
-                  <div className="flex items-center space-x-2 truncate">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                    <span className="font-bold text-slate-800 truncate">{w.name}</span>
-                    <span className="text-slate-400">•</span>
-                    <span className="text-slate-600 font-medium">{w.role}</span>
-                  </div>
-
-                  <button
-                    onClick={() => toggleWorkerStatus(w.id)}
-                    className="flex-shrink-0 ml-2 px-2 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 hover:border-emerald-300 rounded text-[10px] font-bold transition shadow-2xs"
-                    title="Alocar na obra"
+            {availableWorkers.length > 0 ? (
+              <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
+                {availableWorkers.map((w) => (
+                  <div
+                    key={w.id}
+                    className="p-2 bg-emerald-50/40 hover:bg-emerald-50/80 rounded-lg border border-emerald-200/70 flex items-center justify-between text-xs transition"
                   >
-                    Alocar na Obra
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center space-x-2 truncate">
+                      <span className="font-bold text-slate-800 truncate">{w.name}</span>
+                      <span className="text-slate-400">•</span>
+                      <span className="text-slate-600 font-medium">{w.role}</span>
+                    </div>
+
+                    <button
+                      onClick={() => toggleWorkerStatus(w.id)}
+                      className="flex-shrink-0 ml-2 px-2 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 rounded text-[10px] font-bold transition shadow-2xs"
+                      title="Alocar na obra"
+                    >
+                      Alocar na Obra
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-center text-xs text-slate-500">
+                Todos os profissionais estão alocados em obras no momento.
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Alocados na Obra (Abaixo dos Disponíveis) */}
+          <div className="space-y-1.5 pt-2 border-t border-slate-100">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+              <span className="flex items-center space-x-1.5 text-blue-800">
+                <span className="w-2 h-2 rounded-full bg-blue-500" />
+                <span>Alocados Atualmente na Obra ({allocatedWorkers.length})</span>
+              </span>
             </div>
-          ) : (
-            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-center text-xs text-slate-500">
-              Todos os profissionais estão alocados em obras no momento.
-            </div>
-          )}
+
+            {allocatedWorkers.length > 0 ? (
+              <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
+                {allocatedWorkers.map((w) => (
+                  <div
+                    key={w.id}
+                    className="p-2 bg-slate-50 hover:bg-slate-100/80 rounded-lg border border-slate-200 flex items-center justify-between text-xs transition"
+                  >
+                    <div className="flex items-center space-x-2 truncate">
+                      <span className="font-bold text-slate-800 truncate">{w.name}</span>
+                      <span className="text-slate-400">•</span>
+                      <span className="text-slate-600 font-medium">{w.role}</span>
+                    </div>
+
+                    <button
+                      onClick={() => toggleWorkerStatus(w.id)}
+                      className="flex-shrink-0 ml-2 px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 rounded text-[10px] font-semibold transition shadow-2xs"
+                      title="Liberar para status disponível"
+                    >
+                      Liberar (Disponível)
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-center text-xs text-slate-500">
+                Nenhum profissional alocado no momento.
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Footer info: Allocated Workers Count */}
+        {/* Footer info: Total Workers Count */}
         <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
           <span className="flex items-center space-x-1">
             <Briefcase className="h-3.5 w-3.5 text-slate-400" />
-            <span>Alocados no canteiro: <strong>{allocatedWorkers.length} profissionais</strong></span>
+            <span>Alocados: <strong>{allocatedWorkers.length}</strong> • Livres: <strong>{availableWorkers.length}</strong></span>
           </span>
           <span className="text-[11px] font-medium text-slate-400">
             Total: {workers.length} cadastrados
