@@ -15,7 +15,8 @@ import {
   SlidersHorizontal,
   Home,
   Layers,
-  Trash2
+  Trash2,
+  Truck
 } from 'lucide-react';
 
 import { BomItem, MilestoneItem, CrewItem, SupplierItem } from './OnboardingWizard';
@@ -50,6 +51,7 @@ export interface ProjectSummary {
 interface ProjectListViewProps {
   onSelectProject: (project: ProjectSummary) => void;
   onNewProject: () => void;
+  onOpenSuppliers?: () => void;
   projects?: ProjectSummary[];
   onDeleteProject?: (projectId: string) => void;
 }
@@ -59,6 +61,7 @@ export const INITIAL_PROJECTS: ProjectSummary[] = [];
 export const ProjectListView: React.FC<ProjectListViewProps> = ({
   onSelectProject,
   onNewProject,
+  onOpenSuppliers,
   projects = [],
   onDeleteProject
 }) => {
@@ -135,7 +138,18 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             </p>
           </div>
 
-          <div>
+          <div className="flex items-center space-x-3">
+            {onOpenSuppliers && (
+              <button
+                type="button"
+                onClick={onOpenSuppliers}
+                className="flex items-center space-x-2 px-5 py-3 bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 hover:border-amber-400/60 font-bold rounded-xl shadow-md transition transform hover:-translate-y-0.5"
+              >
+                <Truck className="h-5 w-5 text-amber-400" />
+                <span>{t.projects.suppliers || 'Fornecedores'}</span>
+              </button>
+            )}
+
             <button
               onClick={onNewProject}
               className="flex items-center space-x-2 px-5 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl shadow-lg transition transform hover:-translate-y-0.5"

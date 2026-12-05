@@ -8,6 +8,7 @@ import { ProcurementQueueView } from './components/ProcurementQueueView';
 import { PhotoAnalysisTimelineView } from './components/PhotoAnalysisTimelineView';
 import { MessageApprovalsView } from './components/MessageApprovalsView';
 import { ContractWorkflowView } from './components/ContractWorkflowView';
+import { SuppliersManagementView } from './components/SuppliersManagementView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
 import { DocumentExtractionLog } from './types/extractionLogs';
 import { calculateExecutedProgress } from './utils/projectProgress';
@@ -22,7 +23,8 @@ import {
   Clock,
   ArrowLeft,
   Layers,
-  MapPin
+  MapPin,
+  Truck
 } from 'lucide-react';
 
 const STORAGE_KEY = 'buildtrack_projects';
@@ -50,15 +52,18 @@ const DashboardContent: React.FC = () => {
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [showWizard, setShowWizard] = useState(false);
+  const [showSuppliers, setShowSuppliers] = useState(false);
   const [showReport, setShowReport] = useState(false);
 
   const handleSelectProject = (project: ProjectSummary) => {
     setSelectedProject(project);
+    setShowSuppliers(false);
     setActiveTab('dashboard');
   };
 
   const handleBackToProjects = () => {
     setSelectedProject(null);
+    setShowSuppliers(false);
     setActiveTab('dashboard');
   };
 
@@ -345,12 +350,20 @@ const DashboardContent: React.FC = () => {
             onComplete={handleCreateProject}
             onCancel={() => setShowWizard(false)}
           />
+        ) : showSuppliers ? (
+          <SuppliersManagementView
+            projects={projects}
+            onBack={() => setShowSuppliers(false)}
+            onUpdateProjectMaterials={(projId, mats) => handleUpdateProjectMaterials(projId, mats)}
+            initialProjectId={selectedProject?.id}
+          />
         ) : !selectedProject ? (
           /* Initial Load: Only Project List View */
           <ProjectListView
             projects={projects}
             onSelectProject={handleSelectProject}
             onNewProject={() => setShowWizard(true)}
+            onOpenSuppliers={() => setShowSuppliers(true)}
             onDeleteProject={handleDeleteProject}
           />
         ) : (
@@ -392,6 +405,15 @@ const DashboardContent: React.FC = () => {
                   </div>
 
                   <div className="flex items-center space-x-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowSuppliers(true)}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold transition shadow-2xs"
+                      title="Gerenciar fornecedores e cotações"
+                    >
+                      <Truck className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Fornecedores</span>
+                    </button>
                     <span className="text-xs text-slate-500 font-mono">
                       Ref: <strong>{selectedProject.indexReference}</strong>
                     </span>
