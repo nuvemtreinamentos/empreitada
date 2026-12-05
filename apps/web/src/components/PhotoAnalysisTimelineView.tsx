@@ -39,9 +39,15 @@ import { ProjectSummary } from './ProjectListView';
 
 interface PhotoAnalysisTimelineViewProps {
   project?: ProjectSummary | null;
+  compact?: boolean;
+  onViewFullPhotos?: () => void;
 }
 
-export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps> = ({ project }) => {
+export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps> = ({
+  project,
+  compact = false,
+  onViewFullPhotos
+}) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState<string | null>(null);
@@ -153,6 +159,121 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   };
 
   const currentResult = analysisResult || defaultAnalysis;
+
+  if (compact) {
+    const latestSnapshot = snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
+    const displayPhoto = photoUrl || latestSnapshot?.photoUrl;
+    const stageName = latestSnapshot?.milestoneName || currentResult.stage;
+    const stageProgress = latestSnapshot ? latestSnapshot.progressDelta : currentResult.stageProgressPercent;
+    const overallProgress = latestSnapshot ? latestSnapshot.overallProgressPercent : currentResult.overallProgressPercent;
+    const summaryText = latestSnapshot?.observations || currentResult.formattedSummary;
+    const photoDate = latestSnapshot?.date || (currentResult.timestamp ? currentResult.timestamp.split(' ')[0] : 'Recente');
+
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between space-y-4">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center space-x-2">
+            <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
+              <Camera className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">Última Inspeção Visual</h3>
+              <p className="text-[11px] text-slate-400">Medição física e parecer da obra</p>
+            </div>
+          </div>
+
+          {onViewFullPhotos && (
+            <button
+              onClick={onViewFullPhotos}
+              className="text-xs font-bold text-amber-600 hover:text-amber-800 hover:underline flex items-center space-x-1"
+            >
+              <span>Ver histórico e enviar fotos</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        {/* Content */}
+        {displayPhoto ? (
+          <div className="space-y-3.5 flex-1 flex flex-col justify-between">
+            {/* Image (Widescreen 16:9, clean, no boxes, no buttons) */}
+            <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-2xs">
+              <img
+                src={displayPhoto}
+                alt="Última foto da inspeção do canteiro"
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute top-2.5 left-2.5 bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center space-x-1 border border-white/10">
+                <Calendar className="h-3 w-3 text-slate-400" />
+                <span>{photoDate}</span>
+              </div>
+              <div className="absolute top-2.5 right-2.5 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs">
+                {stageName}
+              </div>
+            </div>
+
+            {/* Analysis Text (Parecer Técnico da Obra) */}
+            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                Parecer Técnico da Obra
+              </span>
+              <p className="text-xs text-slate-700 leading-relaxed font-medium italic">
+                "{summaryText}"
+              </p>
+            </div>
+
+            {/* Stage and Overall Progress Metrics */}
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="p-2.5 bg-amber-50/60 rounded-lg border border-amber-200/60">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-amber-800 font-semibold truncate max-w-[110px]">
+                    {stageName}
+                  </span>
+                  <span className="font-bold text-amber-900 font-mono">
+                    {stageProgress.toFixed(0)}%
+                  </span>
+                </div>
+                <div className="w-full bg-amber-200/60 h-1.5 rounded-full overflow-hidden mt-1.5">
+                  <div
+                    className="bg-amber-500 h-full rounded-full"
+                    style={{ width: `${Math.min(100, Math.max(0, stageProgress))}%` }}
+                  />
+                </div>
+                <span className="text-[9px] text-amber-700/80 mt-1 block">Avanço da etapa</span>
+              </div>
+
+              <div className="p-2.5 bg-emerald-50/60 rounded-lg border border-emerald-200/60">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-emerald-800 font-semibold">Construção Total</span>
+                  <span className="font-bold text-emerald-900 font-mono">
+                    {overallProgress.toFixed(0)}%
+                  </span>
+                </div>
+                <div className="w-full bg-emerald-200/60 h-1.5 rounded-full overflow-hidden mt-1.5">
+                  <div
+                    className="bg-emerald-500 h-full rounded-full"
+                    style={{ width: `${Math.min(100, Math.max(0, overallProgress))}%` }}
+                  />
+                </div>
+                <span className="text-[9px] text-emerald-700/80 mt-1 block">Progresso geral da obra</span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-8 text-center text-slate-400 space-y-2 flex-1">
+            <div className="p-3 bg-slate-100 rounded-xl">
+              <Camera className="h-8 w-8 text-slate-400" />
+            </div>
+            <span className="text-xs font-semibold text-slate-600">Nenhuma inspeção registrada</span>
+            <p className="text-[11px] text-slate-400 max-w-xs">
+              Acesse a aba de Fotos para registrar a primeira medição fotográfica da obra.
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   const triggerUploadClick = () => {
     fileInputRef.current?.click();

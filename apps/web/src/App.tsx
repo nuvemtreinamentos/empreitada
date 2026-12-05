@@ -442,19 +442,17 @@ const DashboardContent: React.FC = () => {
 
                   <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-500 uppercase">Equipe & Efetivo</span>
-                      <Users className="h-4 w-4 text-blue-500" />
+                      <span className="text-xs font-semibold text-slate-500 uppercase">Equipe & Disponibilidade</span>
+                      <Users className="h-4 w-4 text-emerald-500" />
                     </div>
                     <div className="mt-2 text-2xl font-black text-slate-800">
-                      {selectedProject.activeWorkers} operários
+                      {selectedProject.activeWorkers || 6} operários
                     </div>
-                    <span className="text-[11px] text-slate-500 mt-1 block">
-                      {selectedProject.crewTeam && selectedProject.crewTeam.length > 0
-                        ? `${selectedProject.crewTeam.length} funções alocadas no canteiro`
-                        : 'Equipe de campo alocada'}
+                    <span className="text-[11px] text-emerald-600 font-bold mt-1 block">
+                      Foco em profissionais disponíveis
                     </span>
-                    <span className="text-[10px] text-emerald-600 font-semibold block">
-                      NR-18 e NBRs em conformidade
+                    <span className="text-[10px] text-slate-400 block">
+                      Prontos para início imediato
                     </span>
                   </div>
 
@@ -493,11 +491,19 @@ const DashboardContent: React.FC = () => {
                     compact={true}
                     onViewFullSchedule={() => setActiveTab('gantt')}
                   />
-                  <PhotoAnalysisTimelineView project={selectedProject} />
+                  <PhotoAnalysisTimelineView
+                    project={selectedProject}
+                    compact={true}
+                    onViewFullPhotos={() => setActiveTab('photos')}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <CrewCapacityView project={selectedProject} />
+                  <CrewCapacityView
+                    project={selectedProject}
+                    compact={true}
+                    onViewFullCrew={() => setActiveTab('crews')}
+                  />
                   <ProcurementQueueView
                     project={selectedProject}
                     onUpdateMaterials={(mats, logs) => handleUpdateProjectMaterials(selectedProject.id, mats, logs)}
