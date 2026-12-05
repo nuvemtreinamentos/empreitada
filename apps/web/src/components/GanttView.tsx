@@ -8,7 +8,8 @@ import {
   Sliders,
   TrendingUp,
   TrendingDown,
-  Check
+  Check,
+  ArrowRight
 } from 'lucide-react';
 import { ProjectSummary } from './ProjectListView';
 import { MilestoneItem } from './OnboardingWizard';
@@ -20,6 +21,8 @@ export interface GanttViewProps {
     overallExecutedProgress: number,
     currentMilestone: string
   ) => void;
+  compact?: boolean;
+  onViewFullSchedule?: () => void;
 }
 
 interface EnrichedMilestone {
@@ -58,7 +61,12 @@ function formatDateBr(d: Date): string {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-export const GanttView: React.FC<GanttViewProps> = ({ project, onUpdateMilestones }) => {
+export const GanttView: React.FC<GanttViewProps> = ({
+  project,
+  onUpdateMilestones,
+  compact = false,
+  onViewFullSchedule
+}) => {
   // Base raw milestones from project or default standard template
   const rawMilestones: MilestoneItem[] = useMemo(() => {
     if (project?.milestones && project.milestones.length > 0) {
@@ -247,6 +255,129 @@ export const GanttView: React.FC<GanttViewProps> = ({ project, onUpdateMilestone
     if (filterMode === 'delayed') return m.deviation < 0;
     return true;
   });
+
+  // Compact Overview Mode (Small, clean card without buttons or dates)
+  if (compact) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-3.5">
+        {/* Compact Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <div className="flex items-center space-x-2">
+              <h3 className="text-sm font-bold text-slate-800">Cronograma da Obra</h3>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                Resumo
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Planejado: <strong className="text-indigo-700">{overallPlannedProgress.toFixed(0)}%</strong> • Executado:{' '}
+              <strong className="text-emerald-700">{overallExecutedProgress.toFixed(0)}%</strong>
+            </p>
+          </div>
+
+          {onViewFullSchedule && (
+            <button
+              onClick={onViewFullSchedule}
+              className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center space-x-1 group transition"
+            >
+              <span>Ver cronograma completo</span>
+              <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition" />
+            </button>
+          )}
+        </div>
+
+        {/* Compact List of Stages: Stage name, % Planejado, % Executado (No update buttons, no dates) */}
+        <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
+          {enrichedMilestones.map((m) => {
+            return (
+              <div
+                key={m.id}
+                className="p-2 rounded-lg border border-slate-100 bg-slate-50/70 hover:bg-slate-50 transition space-y-1.5"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-800 truncate pr-2 max-w-[190px] sm:max-w-[240px]">
+                    {m.name}
+                  </span>
+                  <div className="flex items-center space-x-2 flex-shrink-0 text-[11px]">
+                    <span className="font-mono text-indigo-700 font-medium">
+                      Plan: {m.plannedPercent}%
+                    </span>
+                    <span className="text-slate-300">|</span>
+                    <span className="font-mono text-emerald-700 font-bold">
+                      Exec: {m.executedPercent}%
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
+                        m.status === 'completed'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : m.status === 'in_progress'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {m.status === 'completed' ? 'OK' : m.status === 'in_progress' ? 'Andamento' : 'Pendente'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Dual Mini Progress Bars */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-0.5">
+                    <div className="h-1.5 w-full bg-indigo-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                        style={{ width: `${m.plannedPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="h-1.5 w-full bg-emerald-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          m.status === 'completed' ? 'bg-emerald-600' : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${m.executedPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Compact Footer with Legend and Deviation */}
+        <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+          <div className="flex items-center space-x-3">
+            <span className="flex items-center space-x-1">
+              <span className="w-2 h-2 rounded-full bg-indigo-600" />
+              <span>Planejado</span>
+            </span>
+            <span className="flex items-center space-x-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span>Executado</span>
+            </span>
+          </div>
+
+          <span
+            className={`font-semibold ${
+              overallDeviation >= 2
+                ? 'text-blue-700'
+                : overallDeviation <= -2
+                ? 'text-rose-700'
+                : 'text-emerald-700'
+            }`}
+          >
+            {overallDeviation >= 2
+              ? `Adiantado (+${overallDeviation.toFixed(1)}%)`
+              : overallDeviation <= -2
+              ? `Atrasado (${overallDeviation.toFixed(1)}%)`
+              : 'No Prazo'}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-6">

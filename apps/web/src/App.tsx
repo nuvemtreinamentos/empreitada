@@ -490,7 +490,8 @@ const DashboardContent: React.FC = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <GanttView
                     project={selectedProject}
-                    onUpdateMilestones={(mils, prog, cur) => handleUpdateProjectMilestones(selectedProject.id, mils, prog, cur)}
+                    compact={true}
+                    onViewFullSchedule={() => setActiveTab('gantt')}
                   />
                   <PhotoAnalysisTimelineView project={selectedProject} />
                 </div>
