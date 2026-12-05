@@ -10,7 +10,9 @@ import {
   X,
   Save,
   CheckCircle2,
-  Terminal
+  Terminal,
+  ArrowRight,
+  Clock
 } from 'lucide-react';
 import { BomItem, SupplierItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
@@ -21,11 +23,15 @@ import { DocumentExtractionLog } from '../types/extractionLogs';
 interface ProcurementQueueViewProps {
   project?: ProjectSummary | null;
   onUpdateMaterials?: (materials: BomItem[], logs?: DocumentExtractionLog[]) => void;
+  compact?: boolean;
+  onViewFullProcurement?: () => void;
 }
 
 export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   project,
-  onUpdateMaterials
+  onUpdateMaterials,
+  compact = false,
+  onViewFullProcurement
 }) => {
   const materials: BomItem[] = project?.materials || [];
   const suppliers: SupplierItem[] = project?.preferredSuppliers || [];
@@ -97,6 +103,208 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
       effectiveQty: Math.round(qty * wasteMultiplier * 10) / 10
     };
   };
+
+  // Determine current and next stages for predictive procurement
+  const milestones = project?.milestones || [];
+  let activeIndex = 0;
+  if (milestones.length > 0) {
+    const foundIndex = milestones.findIndex(
+      (m) => m.status === 'in_progress' || (m.progressPercent !== undefined && m.progressPercent > 0 && m.progressPercent < 100)
+    );
+    if (foundIndex >= 0) {
+      activeIndex = foundIndex;
+    } else {
+      const pendingIndex = milestones.findIndex((m) => m.status !== 'completed' && (m.progressPercent || 0) < 100);
+      activeIndex = pendingIndex >= 0 ? pendingIndex : 0;
+    }
+  }
+
+  const currentMilestoneName = project?.currentMilestone || (milestones[activeIndex]?.name ?? 'Fundações & Terraplenagem');
+  const currentStage = milestones[activeIndex] || {
+    id: 'current',
+    name: currentMilestoneName,
+    progressPercent: Math.round(project?.progress || 30),
+    status: 'in_progress'
+  };
+
+  const nextStage = activeIndex < milestones.length - 1 ? milestones[activeIndex + 1] : null;
+  const stageProgress = currentStage.progressPercent ?? Math.round(project?.progress || 30);
+
+  // If current stage is in the final stretch (>= 75% or completed), focus on next stage!
+  const isFinalStretch = stageProgress >= 75 || currentStage.status === 'completed';
+  const targetStage = isFinalStretch && nextStage ? nextStage : currentStage;
+  const isUpcomingReminder = isFinalStretch && nextStage !== null;
+
+  // Filter or prioritize materials matching the target stage
+  const getRelevantMaterialsForStage = (stageName: string, allMaterials: BomItem[]): BomItem[] => {
+    if (allMaterials.length === 0) return [];
+
+    const sName = stageName.toLowerCase();
+    const stageKeywords: Record<string, string[]> = {
+      preliminares: ['canteiro', 'locação', 'tapume', 'placa', 'barracão', 'lona'],
+      fundação: ['fundação', 'terraplenagem', 'estaca', 'sapata', 'baldrame', 'escavação', 'concreto', 'cimento', 'areia', 'brita', 'aço', 'ferro', 'forma', 'madeira'],
+      fundações: ['fundação', 'terraplenagem', 'estaca', 'sapata', 'baldrame', 'escavação', 'concreto', 'cimento', 'areia', 'brita', 'aço', 'ferro', 'forma', 'madeira'],
+      estrutura: ['estrutura', 'alvenaria', 'bloco', 'tijolo', 'viga', 'pilar', 'laje', 'concreto', 'argamassa', 'cimento', 'areia', 'aço', 'ferro', 'escora', 'madeirite'],
+      hidráulica: ['hidráulica', 'tubo', 'conexão', 'cano', 'pvc', 'esgoto', 'água', 'ralo', 'registro', 'caixa', 'sifão'],
+      elétrica: ['elétrica', 'fio', 'cabo', 'interruptor', 'tomada', 'eletroduto', 'disjuntor', 'quadro', 'condulete', 'luminária', 'lâmpada'],
+      acabamento: ['acabamento', 'revestimento', 'piso', 'porcelanato', 'cerâmica', 'azulejo', 'rejunte', 'gesso', 'tinta', 'massa', 'selador', 'argamassa'],
+      esquadrias: ['esquadria', 'porta', 'janela', 'vidro', 'batente', 'fechadura', 'dobradiça', 'alumínio'],
+      paisagismo: ['paisagismo', 'planta', 'palmeira', 'grama', 'árvore', 'muda', 'terra vegetal', 'adubo', 'vegetação'],
+      cobertura: ['telha', 'cobertura', 'telhado', 'madeiramento', 'rufo', 'calha', 'impermeabilização']
+    };
+
+    let matchedKeywords: string[] = [];
+    for (const [key, words] of Object.entries(stageKeywords)) {
+      if (sName.includes(key)) {
+        matchedKeywords = [...matchedKeywords, ...words];
+      }
+    }
+
+    if (matchedKeywords.length > 0) {
+      const matched = allMaterials.filter((m) => {
+        const text = `${m.name} ${m.category || ''} ${m.sourceProject || ''}`.toLowerCase();
+        return matchedKeywords.some((kw) => text.includes(kw));
+      });
+      if (matched.length > 0) {
+        return matched;
+      }
+    }
+
+    // Fallback: take a prioritized subset
+    const sliceStart = Math.min(activeIndex * 4, Math.max(0, allMaterials.length - 6));
+    return allMaterials.slice(sliceStart, sliceStart + 6);
+  };
+
+  const prioritizedMaterials = getRelevantMaterialsForStage(targetStage.name, materials);
+
+  // COMPACT MODE FOR PROJECT OVERVIEW
+  if (compact) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between space-y-4">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center space-x-2">
+            <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
+              <Package className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">Previsão de Materiais</h3>
+              <p className="text-[11px] text-slate-400">Insumos para as etapas da obra</p>
+            </div>
+          </div>
+
+          {onViewFullProcurement && (
+            <button
+              onClick={onViewFullProcurement}
+              className="text-xs font-bold text-amber-600 hover:text-amber-800 hover:underline flex items-center space-x-1"
+            >
+              <span>Ver todos os materiais e gerenciar compras</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        {/* Stage Context Banner: Demanda Imediata vs Antecipação de Compras */}
+        <div
+          className={`p-3 rounded-xl border flex items-start space-x-3 ${
+            isUpcomingReminder
+              ? 'bg-indigo-50/80 border-indigo-200/80 text-indigo-900'
+              : 'bg-amber-50/80 border-amber-200/80 text-amber-900'
+          }`}
+        >
+          <div
+            className={`p-1.5 rounded-lg flex-shrink-0 mt-0.5 ${
+              isUpcomingReminder ? 'bg-indigo-500 text-white' : 'bg-amber-500 text-slate-950'
+            }`}
+          >
+            {isUpcomingReminder ? <Clock className="h-4 w-4" /> : <Package className="h-4 w-4" />}
+          </div>
+
+          <div className="space-y-0.5 flex-1 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-xs">
+                {isUpcomingReminder
+                  ? `Antecipação de Compras — Próxima Etapa: ${targetStage.name}`
+                  : `Demanda Imediata — Etapa Atual: ${targetStage.name}`}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  isUpcomingReminder
+                    ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                    : 'bg-amber-100 text-amber-800 border border-amber-200'
+                }`}
+              >
+                {isUpcomingReminder ? 'Próxima Etapa' : `Etapa Atual (${stageProgress}%)`}
+              </span>
+            </div>
+
+            <p className="text-[11px] opacity-90 leading-relaxed">
+              {isUpcomingReminder
+                ? `A etapa atual (${currentStage.name}) atingiu ${stageProgress}% de execução. Adquira os insumos da próxima fase com antecedência para evitar pausas no canteiro.`
+                : `Insumos prioritários para a execução dos serviços em andamento na obra (${stageProgress}% concluído).`}
+            </p>
+          </div>
+        </div>
+
+        {/* Prioritized Materials Table / List - Clean, no buttons */}
+        <div className="space-y-2 flex-1">
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            Insumos Necessários ({prioritizedMaterials.length}):
+          </span>
+
+          {prioritizedMaterials.length > 0 ? (
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px]">
+                    <th className="p-2.5 font-semibold">Insumo / Especificação</th>
+                    <th className="p-2.5 font-semibold">Categoria</th>
+                    <th className="p-2.5 font-semibold text-right">Qtd Estimada</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {prioritizedMaterials.map((mat, idx) => (
+                    <tr key={mat.id || idx} className="hover:bg-slate-50/80 transition">
+                      <td className="p-2.5 font-semibold text-slate-800">
+                        <div>{mat.name}</div>
+                        {mat.sourceProject && (
+                          <span className="text-[10px] text-slate-400 font-normal">
+                            Ref: {mat.sourceProject}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-2.5 text-slate-600">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">
+                          {mat.category || 'Geral'}
+                        </span>
+                      </td>
+                      <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                        {mat.quantity} {mat.unit}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-center text-xs text-slate-500">
+              Nenhum insumo extraído ainda para esta obra.
+            </div>
+          )}
+        </div>
+
+        {/* Footer info: Total materials in project */}
+        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span>
+            Exibindo <strong>{prioritizedMaterials.length} insumos prioritários</strong>
+          </span>
+          <span className="text-[11px] text-slate-400 font-medium">
+            Total da obra: {materials.length} itens cadastrados
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   const handleGenerateQuoteDraft = (itemName: string, supplierName: string) => {
     setDraftSuccess(`Mensagem de cotação para "${itemName}" gerada para ${supplierName} e enviada para a fila de aprovação!`);

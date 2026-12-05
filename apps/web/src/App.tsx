@@ -506,6 +506,8 @@ const DashboardContent: React.FC = () => {
                   />
                   <ProcurementQueueView
                     project={selectedProject}
+                    compact={true}
+                    onViewFullProcurement={() => setActiveTab('procurement')}
                     onUpdateMaterials={(mats, logs) => handleUpdateProjectMaterials(selectedProject.id, mats, logs)}
                   />
                 </div>
