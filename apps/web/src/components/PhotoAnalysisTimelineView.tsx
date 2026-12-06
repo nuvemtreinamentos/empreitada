@@ -63,63 +63,20 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   const projectId = project?.id || 'proj-default';
   const storageKey = `buildtrack_snapshots_${projectId}`;
 
-  const defaultSnapshots: SiteSnapshot[] = [
-    {
-      id: `${projectId}-snap-1`,
-      projectId: projectId,
-      title: 'Medição Inicial - Fundações e Baldrame',
-      date: '2026-10-15',
-      milestoneName: 'Fundações & Terraplenagem',
-      overallProgressPercent: 5.0,
-      progressDelta: 30.0,
-      photoUrl: 'https://images.unsplash.com/photo-1541888946425-d0fbb18f15f7?auto=format&fit=crop&w=1200&q=80',
-      observations: 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo.',
-      detectedElements: ['Fundações & Terraplenagem', '30% etapa', '5% total'],
-      safetyItems: ['Isolamento perimetral', 'Capacete de proteção'],
-      contractorNotes: 'Liberação de 1ª medição física para pagamento da etapa de fundação.',
-      clientApproved: true,
-      createdAt: '2026-10-15T14:30:00Z'
-    },
-    {
-      id: `${projectId}-snap-2`,
-      projectId: projectId,
-      title: 'Medição Intermediária - Pilares e Alvenaria 1º Pavimento',
-      date: '2026-11-05',
-      milestoneName: 'Estrutura & Alvenaria',
-      overallProgressPercent: 25.0,
-      progressDelta: 55.0,
-      photoUrl: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1200&q=80',
-      observations: 'Pilares desformados e início do levantamento da alvenaria estrutural de vedação. Vigas superiores pendentes. Estimado 55% concluído da estrutura, e 25% da construção como um todo.',
-      detectedElements: ['Estrutura & Alvenaria', '55% etapa', '25% total'],
-      safetyItems: ['Linha de vida', 'Capacete de segurança'],
-      contractorNotes: 'Avanço dentro do cronograma físico. Desembolso da 2ª parcela liberado.',
-      clientApproved: true,
-      createdAt: '2026-11-05T16:00:00Z'
-    },
-    {
-      id: `${projectId}-snap-3`,
-      projectId: projectId,
-      title: 'Medição Vigente - Armadura de Laje e Fôrmas',
-      date: '2026-11-28',
-      milestoneName: 'Laje & Cobertura',
-      overallProgressPercent: project?.progress || 45.0,
-      progressDelta: 70.0,
-      photoUrl: 'https://images.unsplash.com/photo-1590496793929-36417d3117de?auto=format&fit=crop&w=1200&q=80',
-      observations: 'Montagem de escoramento metálico, madeirite e malha de ferro da laje superior finalizada. Concretagem pendente. Estimado 70% concluído da laje, e 45% da construção como um todo.',
-      detectedElements: ['Laje & Cobertura', '70% etapa', '45% total'],
-      safetyItems: ['Guarda-corpo provisório', 'Cinto paraquedista'],
-      contractorNotes: 'Vistoria presencial e com IA aprovada. Medição aguardando assinatura do boletim.',
-      clientApproved: true,
-      createdAt: '2026-11-28T10:15:00Z'
-    }
-  ];
+  // Zero mock snapshots by default
+  const defaultSnapshots: SiteSnapshot[] = [];
 
   const [snapshots, setSnapshots] = useState<SiteSnapshot[]>(() => {
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          // Purge legacy mock unsplash photos
+          return parsed.filter(
+            (s: SiteSnapshot) => s.photoUrl && !s.photoUrl.includes('images.unsplash.com')
+          );
+        }
       }
     } catch {
       // ignore
@@ -140,34 +97,17 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
     }
   }, [snapshots, storageKey]);
 
-  // Baseline when page first loads, adapting to project name & stage
-  const defaultAnalysis: AnalysisResult = {
-    stage: project?.currentMilestone || 'Fundações & Terraplenagem',
-    stageProgressPercent: 30.0,
-    overallProgressPercent: 5.0,
-    scheduleDescription: 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.',
-    formattedSummary: 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo.',
-    qualityAlert: 'NBR 6122 (Fundações): Locação das estacas e cavas executadas de acordo com as cotas do projeto estrutural.',
-    safetyAlert: 'NR-18: Isolamento perimetral das perfurações e uso obrigatório de EPIs no canteiro.',
-    recommendations: [
-      'Concluir montagem das armaduras das sapatas e vigas baldrame.',
-      'Agendar vistoria do responsável técnico antes da liberação de concretagem.'
-    ],
-    timestamp: new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-    modelUsed: 'Ollama Qwen3-VL (qwen3-vl:8b)',
-    modelConfidence: 0.96
-  };
-
-  const currentResult = analysisResult || defaultAnalysis;
+  // Real analysis result only - no fake default mock analysis
+  const currentResult = analysisResult;
 
   if (compact) {
     const latestSnapshot = snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
     const displayPhoto = photoUrl || latestSnapshot?.photoUrl;
-    const stageName = latestSnapshot?.milestoneName || currentResult.stage;
-    const stageProgress = latestSnapshot ? latestSnapshot.progressDelta : currentResult.stageProgressPercent;
-    const overallProgress = latestSnapshot ? latestSnapshot.overallProgressPercent : currentResult.overallProgressPercent;
-    const summaryText = latestSnapshot?.observations || currentResult.formattedSummary;
-    const photoDate = latestSnapshot?.date || (currentResult.timestamp ? currentResult.timestamp.split(' ')[0] : 'Recente');
+    const stageName = latestSnapshot?.milestoneName || currentResult?.stage || project?.currentMilestone || 'Etapa Atual';
+    const stageProgress = latestSnapshot ? latestSnapshot.progressDelta : (currentResult?.stageProgressPercent ?? 0);
+    const overallProgress = latestSnapshot ? latestSnapshot.overallProgressPercent : (currentResult?.overallProgressPercent ?? project?.progress ?? 0);
+    const summaryText = latestSnapshot?.observations || currentResult?.formattedSummary || '';
+    const photoDate = latestSnapshot?.date || (currentResult?.timestamp ? currentResult.timestamp.split(' ')[0] : 'Recente');
 
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between space-y-4">
@@ -188,7 +128,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
               onClick={onViewFullPhotos}
               className="text-xs font-bold text-amber-600 hover:text-amber-800 hover:underline flex items-center space-x-1"
             >
-              <span>Ver histórico e enviar fotos</span>
+              <span>{displayPhoto ? 'Ver histórico e enviar fotos' : 'Enviar fotos'}</span>
               <ArrowRight className="h-3 w-3" />
             </button>
           )}
@@ -214,14 +154,16 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
             </div>
 
             {/* Analysis Text (Parecer Técnico da Obra) */}
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                Parecer Técnico da Obra
-              </span>
-              <p className="text-xs text-slate-700 leading-relaxed font-medium italic">
-                "{summaryText}"
-              </p>
-            </div>
+            {summaryText && (
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                  Parecer Técnico da Obra
+                </span>
+                <p className="text-xs text-slate-700 leading-relaxed font-medium italic">
+                  "{summaryText}"
+                </p>
+              </div>
+            )}
 
             {/* Stage and Overall Progress Metrics */}
             <div className="grid grid-cols-2 gap-3 pt-1">
@@ -261,14 +203,27 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-8 text-center text-slate-400 space-y-2 flex-1">
-            <div className="p-3 bg-slate-100 rounded-xl">
+          <div className="flex flex-col items-center justify-center py-8 text-center text-slate-500 space-y-3 flex-1">
+            <div className="p-3.5 bg-slate-100 rounded-xl border border-slate-200">
               <Camera className="h-8 w-8 text-slate-400" />
             </div>
-            <span className="text-xs font-semibold text-slate-600">Nenhuma inspeção registrada</span>
-            <p className="text-[11px] text-slate-400 max-w-xs">
-              Acesse a aba de Fotos para registrar a primeira medição fotográfica da obra.
-            </p>
+            <div className="space-y-1">
+              <span className="text-xs font-bold text-slate-700 block">
+                Nenhuma inspeção fotográfica registrada
+              </span>
+              <p className="text-[11px] text-slate-500 max-w-xs leading-relaxed">
+                Envie fotos da obra para análise visual e acompanhamento do avanço físico com IA.
+              </p>
+            </div>
+            {onViewFullPhotos && (
+              <button
+                type="button"
+                onClick={onViewFullPhotos}
+                className="mt-1 px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs transition cursor-pointer"
+              >
+                + Enviar Fotos da Obra
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -410,6 +365,10 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   };
 
   const handleApproveAnalysis = () => {
+    if (!currentResult || !photoUrl) {
+      alert('Carregue e analise uma foto real da obra antes de aprovar a medição.');
+      return;
+    }
     setIsApproved(true);
     const newSnapshot: SiteSnapshot = {
       id: `${projectId}-snap-${Date.now()}`,
@@ -419,7 +378,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       milestoneName: currentResult.stage,
       overallProgressPercent: Number(currentResult.overallProgressPercent.toFixed(1)),
       progressDelta: Number(currentResult.stageProgressPercent.toFixed(1)),
-      photoUrl: photoUrl || 'https://images.unsplash.com/photo-1541888946425-d0fbb18f15f7?auto=format&fit=crop&w=1200&q=80',
+      photoUrl: photoUrl,
       observations: currentResult.formattedSummary,
       detectedElements: [currentResult.stage, `${currentResult.stageProgressPercent}% etapa`, `${currentResult.overallProgressPercent}% total`],
       safetyItems: [currentResult.safetyAlert],
@@ -614,7 +573,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
             {/* Image Info Tag */}
             <div className="absolute bottom-3 right-3 bg-slate-950/85 px-3 py-1.5 rounded-lg text-[10px] text-slate-300 font-mono flex items-center space-x-2 border border-slate-800">
               <Eye className="h-3.5 w-3.5 text-amber-400" />
-              <span>{photoName ? `Arquivo: ${photoName}` : currentResult.timestamp}</span>
+              <span>{photoName ? `Arquivo: ${photoName}` : (currentResult ? currentResult.timestamp : 'Aguardando foto')}</span>
             </div>
 
             {/* Orientation Badge in Viewer */}
@@ -625,171 +584,187 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
           </div>
         </div>
 
-        {/* Parecer do Cronograma e Resumo Formatado */}
-        <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 rounded-xl p-4 text-slate-800 shadow-xs">
-          <div className="flex items-start space-x-3">
-            <div className="p-2 bg-amber-500 text-slate-950 rounded-lg font-black text-xs flex-shrink-0 mt-0.5 shadow-xs">
-              IA
+        {!currentResult && !isAnalyzing ? (
+          <div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+            <div className="p-3 bg-amber-50 rounded-full w-12 h-12 flex items-center justify-center mx-auto text-amber-600">
+              <Camera className="h-6 w-6" />
             </div>
-            <div className="space-y-1 flex-1">
-              <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider block">
-                Parecer Técnico da Imagem Vinculado ao Cronograma
-              </span>
-              <p className="text-sm font-semibold text-slate-900 leading-relaxed italic">
-                "{currentResult.formattedSummary}"
-              </p>
-            </div>
+            <h4 className="text-sm font-bold text-slate-800">
+              Aguardando envio de foto do canteiro
+            </h4>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              Clique em <strong>Enviar Foto para Análise</strong> para carregar uma imagem real da obra e processar o avanço físico com IA.
+            </p>
           </div>
-        </div>
-
-        {/* AI Multimodal Analysis Details Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
-          {/* Left Column: Progress Metrics linked to Schedule */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs uppercase font-bold text-amber-900 bg-amber-100 px-3 py-1 rounded-lg border border-amber-200">
-                Fase Avaliada: {currentResult.stage}
-              </span>
-              <span className="text-xs text-slate-600 flex items-center space-x-1 font-medium">
-                <Cpu className="h-3.5 w-3.5 text-amber-600" />
-                <span>{currentResult.modelUsed}</span>
-              </span>
+        ) : currentResult && (
+          <>
+            {/* Parecer do Cronograma e Resumo Formatado */}
+            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 rounded-xl p-4 text-slate-800 shadow-xs">
+              <div className="flex items-start space-x-3">
+                <div className="p-2 bg-amber-500 text-slate-950 rounded-lg font-black text-xs flex-shrink-0 mt-0.5 shadow-xs">
+                  IA
+                </div>
+                <div className="space-y-1 flex-1">
+                  <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider block">
+                    Parecer Técnico da Imagem Vinculado ao Cronograma
+                  </span>
+                  <p className="text-sm font-semibold text-slate-900 leading-relaxed italic">
+                    "{currentResult.formattedSummary}"
+                  </p>
+                </div>
+              </div>
             </div>
 
-            {/* Dual Progress Metrics */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500 font-medium">Na Etapa Atual</span>
-                  <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 truncate max-w-[120px]">
-                    {currentResult.stage}
+            {/* AI Multimodal Analysis Details Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
+              {/* Left Column: Progress Metrics linked to Schedule */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs uppercase font-bold text-amber-900 bg-amber-100 px-3 py-1 rounded-lg border border-amber-200">
+                    Fase Avaliada: {currentResult.stage}
+                  </span>
+                  <span className="text-xs text-slate-600 flex items-center space-x-1 font-medium">
+                    <Cpu className="h-3.5 w-3.5 text-amber-600" />
+                    <span>{currentResult.modelUsed}</span>
                   </span>
                 </div>
-                <div className="flex items-baseline space-x-1">
-                  <span className="text-3xl font-black text-slate-900">
-                    {currentResult.stageProgressPercent.toFixed(0)}%
+
+                {/* Dual Progress Metrics */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-500 font-medium">Na Etapa Atual</span>
+                      <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 truncate max-w-[120px]">
+                        {currentResult.stage}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline space-x-1">
+                      <span className="text-3xl font-black text-slate-900">
+                        {currentResult.stageProgressPercent.toFixed(0)}%
+                      </span>
+                      <span className="text-xs font-medium text-slate-500">concluído</span>
+                    </div>
+                    <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                      <div
+                        className="bg-amber-500 h-full rounded-full transition-all duration-500"
+                        style={{ width: `${Math.min(100, Math.max(0, currentResult.stageProgressPercent))}%` }}
+                      />
+                    </div>
+                    <span className="block text-[10px] text-slate-400">
+                      Avanço físico estimado da etapa de {currentResult.stage}
+                    </span>
+                  </div>
+
+                  <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-500 font-medium">No Projeto Global</span>
+                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                        Construção Total
+                      </span>
+                    </div>
+                    <div className="flex items-baseline space-x-1">
+                      <span className="text-3xl font-black text-emerald-600">
+                        {currentResult.overallProgressPercent.toFixed(0)}%
+                      </span>
+                      <span className="text-xs font-medium text-slate-500">da obra total</span>
+                    </div>
+                    <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                      <div
+                        className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                        style={{ width: `${Math.min(100, Math.max(0, currentResult.overallProgressPercent))}%` }}
+                      />
+                    </div>
+                    <span className="block text-[10px] text-slate-400">
+                      Progresso geral da construção acumulado
+                    </span>
+                  </div>
+                </div>
+
+                {/* Technical Schedule Description Callout */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
+                  <span className="font-bold text-slate-800 flex items-center space-x-1.5">
+                    <CheckSquare className="h-4 w-4 text-amber-600" />
+                    <span>Serviços Executados & Elementos Ausentes:</span>
                   </span>
-                  <span className="text-xs font-medium text-slate-500">concluído</span>
+                  <p className="text-slate-600 text-xs leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
+                    {currentResult.scheduleDescription}
+                  </p>
                 </div>
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-amber-500 h-full rounded-full transition-all duration-500"
-                    style={{ width: `${Math.min(100, Math.max(0, currentResult.stageProgressPercent))}%` }}
-                  />
-                </div>
-                <span className="block text-[10px] text-slate-400">
-                  Avanço físico estimado da etapa de {currentResult.stage}
-                </span>
-              </div>
 
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500 font-medium">No Projeto Global</span>
-                  <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                    Construção Total
-                  </span>
-                </div>
-                <div className="flex items-baseline space-x-1">
-                  <span className="text-3xl font-black text-emerald-600">
-                    {currentResult.overallProgressPercent.toFixed(0)}%
-                  </span>
-                  <span className="text-xs font-medium text-slate-500">da obra total</span>
-                </div>
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                    style={{ width: `${Math.min(100, Math.max(0, currentResult.overallProgressPercent))}%` }}
-                  />
-                </div>
-                <span className="block text-[10px] text-slate-400">
-                  Progresso geral da construção acumulado
-                </span>
-              </div>
-            </div>
+                {/* Quality & Safety Alerts */}
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-start space-x-2.5 bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="block text-amber-950 font-bold mb-0.5">Conformidade Técnica (NBR 6122 / NBR 6118):</strong>
+                      <span className="text-slate-700 leading-relaxed">{currentResult.qualityAlert}</span>
+                    </div>
+                  </div>
 
-            {/* Technical Schedule Description Callout */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
-              <span className="font-bold text-slate-800 flex items-center space-x-1.5">
-                <CheckSquare className="h-4 w-4 text-amber-600" />
-                <span>Serviços Executados & Elementos Ausentes:</span>
-              </span>
-              <p className="text-slate-600 text-xs leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
-                {currentResult.scheduleDescription}
-              </p>
-            </div>
-
-            {/* Quality & Safety Alerts */}
-            <div className="space-y-2 text-xs">
-              <div className="flex items-start space-x-2.5 bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl">
-                <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
-                <div>
-                  <strong className="block text-amber-950 font-bold mb-0.5">Conformidade Técnica (NBR 6122 / NBR 6118):</strong>
-                  <span className="text-slate-700 leading-relaxed">{currentResult.qualityAlert}</span>
+                  <div className="flex items-start space-x-2.5 bg-emerald-50 border border-emerald-200 text-emerald-900 p-3.5 rounded-xl">
+                    <ShieldCheck className="h-4 w-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="block text-emerald-950 font-bold mb-0.5">Segurança do Trabalho (NR-18 / NR-35):</strong>
+                      <span className="text-slate-700 leading-relaxed">{currentResult.safetyAlert}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-start space-x-2.5 bg-emerald-50 border border-emerald-200 text-emerald-900 p-3.5 rounded-xl">
-                <ShieldCheck className="h-4 w-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                <div>
-                  <strong className="block text-emerald-950 font-bold mb-0.5">Segurança do Trabalho (NR-18 / NR-35):</strong>
-                  <span className="text-slate-700 leading-relaxed">{currentResult.safetyAlert}</span>
+              {/* Right Column: Recommendations and Human Approval */}
+              <div className="space-y-4 flex flex-col justify-between">
+                {/* Immediate Recommendations */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs text-xs space-y-2 flex-1">
+                  <div className="flex items-center space-x-1.5 font-bold text-slate-800">
+                    <Info className="h-4 w-4 text-amber-600" />
+                    <span>Recomendações Técnicas Geradas pelo Qwen3-VL:</span>
+                  </div>
+                  <ul className="list-disc pl-5 space-y-1.5 text-slate-600 text-[11px] leading-relaxed">
+                    {currentResult.recommendations.map((rec, idx) => (
+                      <li key={idx}>{rec}</li>
+                    ))}
+                  </ul>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                    <span>Grau de Confiança do Modelo:</span>
+                    <span className="font-bold font-mono text-emerald-600">
+                      {(currentResult.modelConfidence * 100).toFixed(0)}%
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </div>
-          </div>
 
-          {/* Right Column: Recommendations and Human Approval */}
-          <div className="space-y-4 flex flex-col justify-between">
-            {/* Immediate Recommendations */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs text-xs space-y-2 flex-1">
-              <div className="flex items-center space-x-1.5 font-bold text-slate-800">
-                <Info className="h-4 w-4 text-amber-600" />
-                <span>Recomendações Técnicas Geradas pelo Qwen3-VL:</span>
-              </div>
-              <ul className="list-disc pl-5 space-y-1.5 text-slate-600 text-[11px] leading-relaxed">
-                {currentResult.recommendations.map((rec, idx) => (
-                  <li key={idx}>{rec}</li>
-                ))}
-              </ul>
+                {/* Human-in-the-Loop Approval Action */}
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-500">Auditoria Humana (Engenheiro):</span>
+                    <span
+                      className={`font-bold px-2 py-0.5 rounded text-[11px] ${
+                        isApproved
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {isApproved ? 'Homologada pelo Responsável' : 'Aguardando Validação'}
+                    </span>
+                  </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                <span>Grau de Confiança do Modelo:</span>
-                <span className="font-bold font-mono text-emerald-600">
-                  {(currentResult.modelConfidence * 100).toFixed(0)}%
-                </span>
+                  <button
+                    onClick={handleApproveAnalysis}
+                    disabled={isApproved || isAnalyzing}
+                    className={`w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold shadow-sm transition ${
+                      isApproved
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    <span>{isApproved ? 'Análise Homologada no Cronograma' : 'Confirmar Análise & Atualizar Avanço Físico'}</span>
+                  </button>
+                </div>
               </div>
             </div>
-
-            {/* Human-in-the-Loop Approval Action */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500">Auditoria Humana (Engenheiro):</span>
-                <span
-                  className={`font-bold px-2 py-0.5 rounded text-[11px] ${
-                    isApproved
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {isApproved ? 'Homologada pelo Responsável' : 'Aguardando Validação'}
-                </span>
-              </div>
-
-              <button
-                onClick={handleApproveAnalysis}
-                disabled={isApproved || isAnalyzing}
-                className={`w-full flex items-center justify-center space-x-2 py-2.5 rounded-xl text-xs font-bold shadow-sm transition ${
-                  isApproved
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'
-                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                }`}
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>{isApproved ? 'Análise Homologada no Cronograma' : 'Confirmar Análise & Atualizar Avanço Físico'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+          </>
+        )}
       </div>
 
       {/* Snapshot History & Visual Evolution Timeline Section */}
@@ -827,100 +802,119 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
           </button>
         </div>
 
-        {/* Snapshots Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {snapshots.map((snap, idx) => {
-            const isLatest = idx === snapshots.length - 1;
-            return (
-              <div
-                key={snap.id}
-                className={`bg-white rounded-xl border overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col ${
-                  isLatest ? 'border-emerald-300 ring-2 ring-emerald-500/20' : 'border-slate-200'
-                }`}
-              >
-                {/* Image Header with Progress Badge */}
-                <div className="relative aspect-video bg-slate-900 group overflow-hidden">
-                  <img
-                    src={snap.photoUrl}
-                    alt={snap.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                  />
-                  <div className="absolute top-2.5 left-2.5 bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center space-x-1 border border-white/10">
-                    <Calendar className="h-3 w-3 text-slate-400" />
-                    <span>{snap.date}</span>
-                  </div>
-                  <div className="absolute top-2.5 right-2.5 bg-emerald-500 text-white text-xs font-black px-2.5 py-0.5 rounded-full shadow-sm">
-                    {snap.overallProgressPercent}%
-                  </div>
-                  <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between">
-                    <span className="bg-slate-950/85 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded backdrop-blur-xs truncate max-w-[80%]">
-                      {snap.milestoneName}
-                    </span>
-                    {snap.progressDelta > 0 && (
-                      <span className="bg-emerald-950/80 text-emerald-400 text-[10px] font-bold px-1.5 py-0.5 rounded border border-emerald-500/30">
-                        +{snap.progressDelta}%
+        {/* Snapshots Cards Grid or Empty State */}
+        {snapshots.length === 0 ? (
+          <div className="bg-white rounded-xl border-2 border-dashed border-slate-200 p-10 text-center space-y-3">
+            <Camera className="h-10 w-10 text-slate-300 mx-auto" />
+            <div className="space-y-1">
+              <h4 className="text-sm font-bold text-slate-700">Nenhuma medição fotográfica registrada ainda</h4>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Carregue fotos reais da obra no campo acima para analisar o progresso com IA e registrar medições no histórico oficial.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={triggerUploadClick}
+              className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition cursor-pointer"
+            >
+              + Enviar Primeira Foto
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {snapshots.map((snap, idx) => {
+              const isLatest = idx === snapshots.length - 1;
+              return (
+                <div
+                  key={snap.id}
+                  className={`bg-white rounded-xl border overflow-hidden shadow-2xs hover:shadow-md transition-all flex flex-col ${
+                    isLatest ? 'border-emerald-300 ring-2 ring-emerald-500/20' : 'border-slate-200'
+                  }`}
+                >
+                  {/* Image Header with Progress Badge */}
+                  <div className="relative aspect-video bg-slate-900 group overflow-hidden">
+                    <img
+                      src={snap.photoUrl}
+                      alt={snap.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                    <div className="absolute top-2.5 left-2.5 bg-slate-950/80 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center space-x-1 border border-white/10">
+                      <Calendar className="h-3 w-3 text-slate-400" />
+                      <span>{snap.date}</span>
+                    </div>
+                    <div className="absolute top-2.5 right-2.5 bg-emerald-500 text-white text-xs font-black px-2.5 py-0.5 rounded-full shadow-sm">
+                      {snap.overallProgressPercent}%
+                    </div>
+                    <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between">
+                      <span className="bg-slate-950/85 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded backdrop-blur-xs truncate max-w-[80%]">
+                        {snap.milestoneName}
                       </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Content */}
-                <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between text-xs">
-                  <div>
-                    <h4 className="font-bold text-slate-800 line-clamp-1">{snap.title}</h4>
-                    <p className="text-slate-500 text-[11px] mt-1 line-clamp-2 leading-relaxed">
-                      {snap.observations}
-                    </p>
+                      {snap.progressDelta > 0 && (
+                        <span className="bg-emerald-950/80 text-emerald-400 text-[10px] font-bold px-1.5 py-0.5 rounded border border-emerald-500/30">
+                          +{snap.progressDelta}%
+                        </span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Detected tags */}
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {snap.detectedElements.slice(0, 3).map((item, i) => (
-                      <span
-                        key={i}
-                        className="px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[9px] font-medium rounded border border-slate-200"
+                  {/* Content */}
+                  <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between text-xs">
+                    <div>
+                      <h4 className="font-bold text-slate-800 line-clamp-1">{snap.title}</h4>
+                      <p className="text-slate-500 text-[11px] mt-1 line-clamp-2 leading-relaxed">
+                        {snap.observations}
+                      </p>
+                    </div>
+
+                    {/* Detected tags */}
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {snap.detectedElements.slice(0, 3).map((item, i) => (
+                        <span
+                          key={i}
+                          className="px-1.5 py-0.5 bg-slate-100 text-slate-600 text-[9px] font-medium rounded border border-slate-200"
+                        >
+                          {item}
+                        </span>
+                      ))}
+                      {snap.detectedElements.length > 3 && (
+                        <span className="px-1.5 py-0.5 bg-slate-50 text-slate-400 text-[9px] rounded">
+                          +{snap.detectedElements.length - 3}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between mt-2">
+                      <span className="text-[10px] text-emerald-700 font-semibold flex items-center">
+                        <CheckCircle2 className="h-3 w-3 mr-1 text-emerald-600" />
+                        Homologado
+                      </span>
+                      <button
+                        onClick={() => {
+                          if (idx > 0) {
+                            setSelectedBaselineId(snapshots[idx - 1].id);
+                            setSelectedTargetId(snap.id);
+                          } else if (snapshots.length > 1) {
+                            setSelectedBaselineId(snap.id);
+                            setSelectedTargetId(snapshots[1].id);
+                          } else {
+                            setSelectedBaselineId(snap.id);
+                            setSelectedTargetId(snap.id);
+                          }
+                          setIsComparatorOpen(true);
+                        }}
+                        className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center"
                       >
-                        {item}
-                      </span>
-                    ))}
-                    {snap.detectedElements.length > 3 && (
-                      <span className="px-1.5 py-0.5 bg-slate-50 text-slate-400 text-[9px] rounded">
-                        +{snap.detectedElements.length - 3}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between mt-2">
-                    <span className="text-[10px] text-emerald-700 font-semibold flex items-center">
-                      <CheckCircle2 className="h-3 w-3 mr-1 text-emerald-600" />
-                      Homologado
-                    </span>
-                    <button
-                      onClick={() => {
-                        if (idx > 0) {
-                          setSelectedBaselineId(snapshots[idx - 1].id);
-                          setSelectedTargetId(snap.id);
-                        } else if (snapshots.length > 1) {
-                          setSelectedBaselineId(snap.id);
-                          setSelectedTargetId(snapshots[1].id);
-                        } else {
-                          setSelectedBaselineId(snap.id);
-                          setSelectedTargetId(snap.id);
-                        }
-                        setIsComparatorOpen(true);
-                      }}
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline flex items-center"
-                    >
-                      <span>Comparar</span>
-                      <ArrowRight className="h-3 w-3 ml-0.5" />
-                    </button>
+                        <span>Comparar</span>
+                        <ArrowRight className="h-3 w-3 ml-0.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Snapshot Comparator Modal */}

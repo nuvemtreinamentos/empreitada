@@ -11,8 +11,19 @@ export interface Supplier {
   paymentTerms: string;
   city?: string;
   state?: string;
+  neighborhood?: string;
+  address?: string;
+  distanceKm?: number;
+  specialties?: string[];
   notes?: string;
   rating?: number;
+}
+
+export interface DiscoveredSupplier extends Supplier {
+  distanceKm: number;
+  address?: string;
+  neighborhood?: string;
+  specialties?: string[];
 }
 
 export interface QuotedMaterialItem {

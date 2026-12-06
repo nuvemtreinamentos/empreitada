@@ -10,7 +10,7 @@ public class SnapshotService : ISnapshotService
     {
         if (!_store.TryGetValue(projectId, out var list))
         {
-            list = GenerateInitialSnapshots(projectId);
+            list = new List<ProjectSnapshotDto>();
             _store.TryAdd(projectId, list);
         }
 
@@ -117,61 +117,5 @@ public class SnapshotService : ISnapshotService
             AdvancedMilestones: advancedMilestones,
             SummaryNotes: summary
         );
-    }
-
-    private static List<ProjectSnapshotDto> GenerateInitialSnapshots(Guid projectId)
-    {
-        var now = DateTime.UtcNow;
-        return new List<ProjectSnapshotDto>
-        {
-            new(
-                Id: Guid.NewGuid(),
-                ProjectId: projectId,
-                Title: "Medição Inicial - Canteiro e Terraplenagem",
-                Date: now.AddDays(-60),
-                MilestoneName: "1. Canteiro & Terraplenagem",
-                OverallProgressPercent: 5.0m,
-                ProgressDelta: 5.0m,
-                PhotoUrl: "https://images.unsplash.com/photo-1541888946425-d0fbb18086f6?auto=format&fit=crop&w=1200&q=80",
-                Observations: "Canteiro de obras montado, ligação de água e energia provisórias instaladas, terraplenagem concluída com rampa de acesso.",
-                DetectedElements: new List<string> { "Terraplenagem", "Tapume", "Container" },
-                SafetyItems: new List<string> { "Placas de Sinalização", "Extintor PQS" },
-                ContractorNotes: "Serviços preliminares aprovados pela fiscalização municipal.",
-                ClientApproved: true,
-                CreatedAt: now.AddDays(-60)
-            ),
-            new(
-                Id: Guid.NewGuid(),
-                ProjectId: projectId,
-                Title: "Medição 02 - Conclusão de Fundações e Baldrame",
-                Date: now.AddDays(-40),
-                MilestoneName: "2. Fundações & Baldrame",
-                OverallProgressPercent: 20.0m,
-                ProgressDelta: 15.0m,
-                PhotoUrl: "https://images.unsplash.com/photo-1590381105924-c72589b9ef3f?auto=format&fit=crop&w=1200&q=80",
-                Observations: "Estacas perfuradas e concretadas, blocos de coroamento e vigas baldrame desformadas com impermeabilização asfáltica.",
-                DetectedElements: new List<string> { "Vigas Baldrame", "Armaduras de Aço CA-50", "Concreto Fck 30MPa" },
-                SafetyItems: new List<string> { "Uso de Botina e Luvas", "Proteção de Pontas de Vergalhão" },
-                ContractorNotes: "Ensaio de corpos de prova atingiu 32.4 MPa aos 28 dias.",
-                ClientApproved: true,
-                CreatedAt: now.AddDays(-40)
-            ),
-            new(
-                Id: Guid.NewGuid(),
-                ProjectId: projectId,
-                Title: "Medição 03 - Pilares e Primeira Laje",
-                Date: now.AddDays(-15),
-                MilestoneName: "3. Estrutura de Concreto Armado",
-                OverallProgressPercent: 42.0m,
-                ProgressDelta: 22.0m,
-                PhotoUrl: "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1200&q=80",
-                Observations: "Pilares do térreo concretados, escoramento metálico montado, armação da laje nervurada e tubulações elétricas embutidas.",
-                DetectedElements: new List<string> { "Pilares Concretados", "Escoramento Metálico", "Laje com Malha de Aço" },
-                SafetyItems: new List<string> { "Guarda-corpo Provisório", "Linha de Vida NR-35", "Capacete" },
-                ContractorNotes: "Concretagem da laje realizada com bomba lança sem intercorrências.",
-                ClientApproved: true,
-                CreatedAt: now.AddDays(-15)
-            )
-        };
     }
 }

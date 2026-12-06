@@ -16,12 +16,15 @@ import {
   Home,
   Layers,
   Trash2,
-  Truck
+  Truck,
+  DollarSign
 } from 'lucide-react';
 
 import { BomItem, MilestoneItem, CrewItem, SupplierItem } from './OnboardingWizard';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { calculateExecutedProgress } from '../utils/projectProgress';
+import { ContractorPricingSettingsModal } from './ContractorPricingSettingsModal';
+import { getStoredContractorPricingSettings } from '../types/contractorPricing';
 
 export interface ProjectSummary {
   id: string;
@@ -68,6 +71,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'planning' | 'at_risk'>('all');
+  const [isPricingModalOpen, setIsPricingModalOpen] = useState(false);
+  const pricingSettings = getStoredContractorPricingSettings();
 
   const filteredProjects = projects.filter((proj) => {
     const matchesSearch =
@@ -139,6 +144,19 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
           </div>
 
           <div className="flex items-center space-x-3">
+            <button
+              type="button"
+              onClick={() => setIsPricingModalOpen(true)}
+              className="flex items-center space-x-2 px-4 py-3 bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 hover:border-indigo-400 font-bold rounded-xl shadow-md transition transform hover:-translate-y-0.5 cursor-pointer"
+              title="Configuração global obrigatória de regime de contratação, mão de obra e fluxo de pagamento"
+            >
+              <DollarSign className="h-5 w-5 text-indigo-400" />
+              <span>Precificação & Pagamento</span>
+              {!pricingSettings.isConfigured && (
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              )}
+            </button>
+
             {onOpenSuppliers && (
               <button
                 type="button"
@@ -399,6 +417,12 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
         })}
       </div>
       )}
+
+      {/* Contractor Pricing Settings Modal */}
+      <ContractorPricingSettingsModal
+        isOpen={isPricingModalOpen}
+        onClose={() => setIsPricingModalOpen(false)}
+      />
     </div>
   );
 };

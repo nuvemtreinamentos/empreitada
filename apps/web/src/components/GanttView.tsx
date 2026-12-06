@@ -9,10 +9,15 @@ import {
   TrendingUp,
   TrendingDown,
   Check,
-  ArrowRight
+  ArrowRight,
+  DollarSign
 } from 'lucide-react';
 import { ProjectSummary } from './ProjectListView';
 import { MilestoneItem } from './OnboardingWizard';
+import {
+  getStoredContractorPricingSettings,
+  calculateProjectFinancialBreakdown
+} from '../types/contractorPricing';
 
 export interface GanttViewProps {
   project?: ProjectSummary | null;
@@ -193,6 +198,20 @@ export const GanttView: React.FC<GanttViewProps> = ({
   const overallDeviation = useMemo(() => {
     return Number((overallExecutedProgress - overallPlannedProgress).toFixed(1));
   }, [overallExecutedProgress, overallPlannedProgress]);
+
+  // Synchronized Contractor Pricing & Payment Flow
+  const pricingSettings = useMemo(() => getStoredContractorPricingSettings(), []);
+  const financialBreakdown = useMemo(() => {
+    return calculateProjectFinancialBreakdown(project?.areaSqm, project?.materials, pricingSettings);
+  }, [project?.areaSqm, project?.materials, pricingSettings]);
+
+  const contractTotalValue = pricingSettings.contractingRegime === 'labor_only'
+    ? financialBreakdown.laborAmount
+    : financialBreakdown.totalConstructionAmount;
+
+  const formatBRL = (val: number) => {
+    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(val || 0);
+  };
 
   // Handlers for user confirmation on stages
   const handleUpdateStageStatus = (
@@ -576,6 +595,54 @@ export const GanttView: React.FC<GanttViewProps> = ({
         </div>
       </div>
 
+      {/* Synchronized Physical-Financial Schedule Banner */}
+      <div className="p-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-xl shadow-xs border border-indigo-900/60 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-indigo-800/80 pb-2.5">
+          <div className="flex items-center space-x-2">
+            <DollarSign className="h-4 w-4 text-amber-400" />
+            <h3 className="font-bold text-xs uppercase tracking-wider text-amber-300">
+              Desembolsos Financeiros Sincronizados ({financialBreakdown.regimeLabel})
+            </h3>
+          </div>
+          <span className="text-[11px] text-indigo-200">
+            {pricingSettings.paymentFlow.downPaymentPercent}% Sinal + {pricingSettings.paymentFlow.milestonePaymentPercent}% Medições + {pricingSettings.paymentFlow.retentionGuaranteePercent}% Retenção ({financialBreakdown.paymentFlowFrequencyLabel})
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="bg-white/10 p-2.5 rounded-lg border border-white/10">
+            <span className="text-[10px] text-indigo-300 block uppercase">
+              {pricingSettings.contractingRegime === 'labor_only' ? 'Mão de Obra Contratada' : 'Valor Total Empreitada'}
+            </span>
+            <span className="text-sm font-extrabold text-white font-mono">{formatBRL(contractTotalValue)}</span>
+          </div>
+
+          <div className="bg-white/10 p-2.5 rounded-lg border border-white/10">
+            <span className="text-[10px] text-indigo-300 block uppercase">Liberado por Execução</span>
+            <span className="text-sm font-extrabold text-emerald-300 font-mono">
+              {formatBRL(contractTotalValue * (overallExecutedProgress / 100))}
+            </span>
+            <span className="text-[9px] text-slate-300 block mt-0.5">{overallExecutedProgress.toFixed(1)}% executado</span>
+          </div>
+
+          <div className="bg-white/10 p-2.5 rounded-lg border border-white/10">
+            <span className="text-[10px] text-indigo-300 block uppercase">A Liberar (Saldo)</span>
+            <span className="text-sm font-extrabold text-amber-300 font-mono">
+              {formatBRL(Math.max(0, contractTotalValue * (1 - overallExecutedProgress / 100)))}
+            </span>
+            <span className="text-[9px] text-slate-300 block mt-0.5">{(100 - overallExecutedProgress).toFixed(1)}% pendente</span>
+          </div>
+
+          <div className="bg-white/10 p-2.5 rounded-lg border border-white/10">
+            <span className="text-[10px] text-indigo-300 block uppercase">Retenção de Garantia</span>
+            <span className="text-sm font-extrabold text-indigo-200 font-mono">
+              {formatBRL(contractTotalValue * (pricingSettings.paymentFlow.retentionGuaranteePercent / 100))}
+            </span>
+            <span className="text-[9px] text-slate-300 block mt-0.5">Habite-se / Chaves</span>
+          </div>
+        </div>
+      </div>
+
       {simulatedSlipDays > 0 && (
         <div className="flex items-center space-x-3 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 shadow-xs">
           <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0" />
@@ -679,7 +746,7 @@ export const GanttView: React.FC<GanttViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center space-x-3 text-xs text-slate-500">
+                  <div className="flex items-center space-x-3 text-xs text-slate-500 flex-wrap gap-y-1">
                     <span>
                       Duração: <strong>{m.durationDays} dias</strong>
                     </span>
@@ -691,6 +758,15 @@ export const GanttView: React.FC<GanttViewProps> = ({
                     <span>•</span>
                     <span>
                       Peso no Orçamento: <strong>{m.weight}%</strong>
+                    </span>
+                    <span>•</span>
+                    <span className="text-indigo-900 font-semibold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 text-[11px]">
+                      Parcela: <strong>{formatBRL((m.weight / totalWeight) * contractTotalValue * (pricingSettings.paymentFlow.milestonePaymentPercent / 100))}</strong>
+                      {m.executedPercent > 0 && (
+                        <span className="text-emerald-700 ml-1">
+                          (Liberado: {formatBRL((m.weight / totalWeight) * contractTotalValue * (pricingSettings.paymentFlow.milestonePaymentPercent / 100) * (m.executedPercent / 100))})
+                        </span>
+                      )}
                     </span>
                   </div>
                 </div>

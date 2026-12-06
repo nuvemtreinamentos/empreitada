@@ -148,11 +148,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       { id: 'c4', trade: 'Armador', count: 1, hourlyRate: 31 },
       { id: 'c5', trade: 'Eletricista / Encanador', count: 1, hourlyRate: 35 }
     ] as CrewItem[],
-    preferredSuppliers: [
-      { id: 's1', name: 'AçoForte Distribuidora', category: 'Aço & Fôrmas', leadTimeDays: 3, contactChannel: 'WhatsApp', contact: '(19) 98111-2233' },
-      { id: 's2', name: 'Supermix Concreto', category: 'Concreto Usinado', leadTimeDays: 2, contactChannel: 'WhatsApp', contact: '(19) 98777-4455' },
-      { id: 's3', name: 'Comercial Esperança Materiais', category: 'Alvenaria & Cimento', leadTimeDays: 1, contactChannel: 'Email', contact: 'vendas@esperanca.com.br' }
-    ] as SupplierItem[]
+    preferredSuppliers: [] as SupplierItem[]
   });
 
   // Project documents state with multi-PDF merge support for Step 6
@@ -1866,7 +1862,17 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               </div>
 
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {formData.preferredSuppliers.map((s) => (
+                {formData.preferredSuppliers.length === 0 ? (
+                  <div className="p-4 text-center bg-slate-50 border border-dashed border-slate-200 rounded-xl space-y-1">
+                    <p className="text-xs text-slate-500">
+                      Nenhum fornecedor adicionado nesta etapa.
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Você pode adicionar parceiros manualmente aqui ou usar a <strong>Busca Automática por Região</strong> após criar a obra.
+                    </p>
+                  </div>
+                ) : (
+                  formData.preferredSuppliers.map((s) => (
                   <div
                     key={s.id}
                     className="grid grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
@@ -1919,7 +1925,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                       </button>
                     </div>
                   </div>
-                ))}
+                ))
+              )}
               </div>
             </div>
           </div>

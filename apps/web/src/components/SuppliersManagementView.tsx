@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { ProjectSummary } from './ProjectListView';
 import { BomItem } from './OnboardingWizard';
 import { Supplier, ProjectQuotation, QuotedMaterialItem } from '../types/supplier';
+import { SupplierDiscoveryModal } from './SupplierDiscoveryModal';
 import {
   Truck,
   PlusCircle,
@@ -23,7 +24,8 @@ import {
   X,
   MessageSquare,
   MapPin,
-  Layers
+  Layers,
+  Sparkles
 } from 'lucide-react';
 
 interface SuppliersManagementViewProps {
@@ -36,104 +38,8 @@ interface SuppliersManagementViewProps {
 const SUPPLIERS_STORAGE_KEY = 'buildtrack_suppliers_catalog';
 const QUOTATIONS_STORAGE_KEY = 'buildtrack_project_quotations';
 
-const DEFAULT_SUPPLIERS: Supplier[] = [
-  {
-    id: 'sup-1',
-    name: 'Distribuidora Cimentão & Agregados Ltda',
-    tradeName: 'Cimentão Express',
-    cnpj: '12.345.678/0001-90',
-    category: 'Materiais Básicos / Cimento & Areia',
-    contactChannel: 'WhatsApp',
-    contact: '(11) 98765-4321',
-    contactPerson: 'Carlos Eduardo (Vendas)',
-    leadTimeDays: 2,
-    paymentTerms: '28 DDL ou À vista com 3% desc.',
-    city: 'São Paulo',
-    state: 'SP',
-    rating: 4.8,
-    notes: 'Entrega rápida com caminhão betoneira e caçamba.'
-  },
-  {
-    id: 'sup-2',
-    name: 'Aço Forte Estruturas e Armações S/A',
-    tradeName: 'Aço Forte SP',
-    cnpj: '23.456.789/0001-01',
-    category: 'Aço & Armações',
-    contactChannel: 'WhatsApp',
-    contact: '(11) 97654-3210',
-    contactPerson: 'Renata Lima (Corporativo)',
-    leadTimeDays: 4,
-    paymentTerms: 'Boleto 14/28 dias ou Finame',
-    city: 'Guarulhos',
-    state: 'SP',
-    rating: 4.9,
-    notes: 'Corte e dobra sob medida conforme projeto estrutural.'
-  },
-  {
-    id: 'sup-3',
-    name: 'Volta Grande Materiais Elétricos Ltda',
-    tradeName: 'Volta Grande Elétrica',
-    cnpj: '34.567.890/0001-12',
-    category: 'Elétrica & Iluminação',
-    contactChannel: 'WhatsApp',
-    contact: '(11) 99123-4567',
-    contactPerson: 'Marcos Vinicius',
-    leadTimeDays: 2,
-    paymentTerms: '30 DDL faturado',
-    city: 'São Paulo',
-    state: 'SP',
-    rating: 4.7,
-    notes: 'Cabos homologados Inmetro, quadros montados e disjuntores.'
-  },
-  {
-    id: 'sup-4',
-    name: 'HidroSão Tubos e Conexões Comerciais',
-    tradeName: 'HidroSão Distribuição',
-    cnpj: '45.678.901/0001-23',
-    category: 'Hidrossanitário',
-    contactChannel: 'WhatsApp',
-    contact: '(11) 98111-2233',
-    contactPerson: 'Fernanda Rocha',
-    leadTimeDays: 3,
-    paymentTerms: 'À vista 5% desc. ou 30 DDL',
-    city: 'Campinas',
-    state: 'SP',
-    rating: 4.6,
-    notes: 'Tubulação Tigre/Amanco e louças sanitárias Deca.'
-  },
-  {
-    id: 'sup-5',
-    name: 'Porto Pisos & Revestimentos Cerâmicos',
-    tradeName: 'Porto Revestimentos',
-    cnpj: '56.789.012/0001-34',
-    category: 'Acabamentos & Revestimentos',
-    contactChannel: 'Email',
-    contact: 'orcamentos@portorevestimentos.com.br',
-    contactPerson: 'Juliana Mendes',
-    leadTimeDays: 7,
-    paymentTerms: 'Entrada 30% + 3x no boleto',
-    city: 'São Paulo',
-    state: 'SP',
-    rating: 4.5,
-    notes: 'Porcelanatos retificados grandes formatos e argamassas AC-III.'
-  },
-  {
-    id: 'sup-6',
-    name: 'Madeireira Pinheiro Vigamentos e Tábuas',
-    tradeName: 'Pinheiro Madeiras',
-    cnpj: '67.890.123/0001-45',
-    category: 'Madeiras & Formas',
-    contactChannel: 'WhatsApp',
-    contact: '(11) 97222-3344',
-    contactPerson: 'Sebastião Pinheiro',
-    leadTimeDays: 3,
-    paymentTerms: 'Boleto 21 dias',
-    city: 'Osasco',
-    state: 'SP',
-    rating: 4.4,
-    notes: 'Compensado resinado para formas, pontaletes e tábuas de pinus.'
-  }
-];
+// Initial supplier list is completely empty - no mocks!
+const DEFAULT_SUPPLIERS: Supplier[] = [];
 
 const SUPPLIER_CATEGORIES = [
   'Todos',
@@ -156,19 +62,37 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   // Active sub-tab
   const [activeTab, setActiveTab] = useState<'catalog' | 'request' | 'comparison'>('catalog');
 
-  // Persistence: Suppliers Catalog
+  // Persistence: Suppliers Catalog (Zero mocks by default, filtering legacy static IDs)
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
     try {
       const saved = localStorage.getItem(SUPPLIERS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          // Purge legacy mock IDs (sup-1 to sup-6)
+          const nonMocks = parsed.filter(
+            (s: any) => !['sup-1', 'sup-2', 'sup-3', 'sup-4', 'sup-5', 'sup-6'].includes(s?.id)
+          );
+          return nonMocks;
+        }
       }
     } catch (e) {
       console.warn('Failed to parse suppliers from localStorage:', e);
     }
     return DEFAULT_SUPPLIERS;
   });
+
+  // State: Automatic Supplier Discovery Modal
+  const [discoveryModalOpen, setDiscoveryModalOpen] = useState(false);
+
+  const handleImportDiscoveredSuppliers = (newSuppliers: Supplier[]) => {
+    // Avoid duplicate names
+    const existingNames = new Set(suppliers.map(s => s.name.trim().toLowerCase()));
+    const toAdd = newSuppliers.filter(ns => !existingNames.has(ns.name.trim().toLowerCase()));
+    const updated = [...toAdd, ...suppliers];
+    saveSuppliers(updated);
+    alert(`${toAdd.length} fornecedor(es) importado(s) com sucesso para o catálogo!`);
+  };
 
   // Persistence: Project Quotations
   const [quotations, setQuotations] = useState<ProjectQuotation[]>(() => {
@@ -613,10 +537,18 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
             </p>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDiscoveryModalOpen(true)}
+              className="flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs shadow-md transition transform hover:-translate-y-0.5 cursor-pointer"
+            >
+              <Sparkles className="h-4 w-4 text-amber-300 animate-pulse" />
+              <span>Buscar Fornecedores Automaticamente</span>
+            </button>
             <button
               onClick={handleOpenAddSupplier}
-              className="flex items-center space-x-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-md transition transform hover:-translate-y-0.5"
+              className="flex items-center space-x-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-md transition transform hover:-translate-y-0.5 cursor-pointer"
             >
               <PlusCircle className="h-4 w-4" />
               <span>+ Novo Fornecedor</span>
@@ -715,18 +647,38 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
 
           {/* Suppliers Grid */}
           {filteredSuppliers.length === 0 ? (
-            <div className="bg-white rounded-2xl border-2 border-dashed border-slate-200 p-12 text-center space-y-3">
-              <Truck className="h-10 w-10 text-slate-300 mx-auto" />
-              <h3 className="text-base font-bold text-slate-800">Nenhum fornecedor encontrado</h3>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Tente alterar os termos de busca ou clique no botão abaixo para cadastrar um novo fornecedor.
-              </p>
-              <button
-                onClick={handleOpenAddSupplier}
-                className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition"
-              >
-                + Cadastrar Fornecedor
-              </button>
+            <div className="bg-white rounded-2xl border-2 border-dashed border-slate-200 p-12 text-center space-y-4">
+              <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto border border-indigo-100">
+                <Truck className="h-8 w-8 text-indigo-600" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-800">
+                  {suppliers.length === 0 ? 'Nenhum fornecedor cadastrado ainda' : 'Nenhum fornecedor encontrado para os filtros'}
+                </h3>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  {suppliers.length === 0
+                    ? 'Você pode buscar automaticamente empresas, distribuidores e fábricas no raio de interesse da sua obra, ou cadastrar contatos manualmente.'
+                    : 'Tente alterar os termos de busca ou selecionar outra categoria.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDiscoveryModalOpen(true)}
+                  className="flex items-center space-x-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-sm transition cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                  <span>Buscar Fornecedores Automaticamente</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenAddSupplier}
+                  className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs border border-slate-200 transition cursor-pointer"
+                >
+                  + Cadastrar Manualmente
+                </button>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1688,6 +1640,17 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
           </div>
         </div>
       )}
+
+      {/* ========================================================= */}
+      {/* MODAL: BUSCA AUTOMÁTICA DE FORNECEDORES POR REGIÃO         */}
+      {/* ========================================================= */}
+      <SupplierDiscoveryModal
+        isOpen={discoveryModalOpen}
+        onClose={() => setDiscoveryModalOpen(false)}
+        onImportSuppliers={handleImportDiscoveredSuppliers}
+        projects={projects}
+        selectedProjectId={selectedProjectId}
+      />
     </div>
   );
 };

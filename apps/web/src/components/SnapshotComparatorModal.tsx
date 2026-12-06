@@ -17,7 +17,58 @@ export const SnapshotComparatorModal: React.FC<SnapshotComparatorModalProps> = (
   initialBaselineId,
   initialTargetId
 }) => {
-  if (!isOpen || snapshots.length === 0) return null;
+  if (!isOpen) return null;
+
+  // Informative notice when fewer than 2 snapshots exist
+  if (snapshots.length < 2) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fadeIn">
+        <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 overflow-hidden flex flex-col">
+          <div className="px-6 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="p-2 bg-indigo-500/20 rounded-lg border border-indigo-400/30">
+                <TrendingUp className="h-5 w-5 text-indigo-400" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white">Comparador Visual de Evolução</h2>
+                <p className="text-xs text-slate-300">Medição física antes vs. depois</p>
+              </div>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="p-8 text-center space-y-4">
+            <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+              <Clock className="h-8 w-8 text-amber-600" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900">
+                São necessárias ao menos 2 medições fotográficas
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
+                Para comparar a evolução física da obra e analisar o avanço entre etapas, é necessário ter pelo menos duas fotos registradas no histórico.
+                {snapshots.length === 1 ? ' Você possui 1 foto registrada. Envie mais uma foto para habilitar o comparador.' : ' Nenhuma foto foi registrada ainda.'}
+              </p>
+            </div>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-sm"
+              >
+                Entendi, voltar para fotos
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Default to first (older) and last (newer) if available
   const [baselineId, setBaselineId] = useState<string>(

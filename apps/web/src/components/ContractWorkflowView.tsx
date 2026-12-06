@@ -16,10 +16,18 @@ import {
   Building,
   User,
   RefreshCw,
-  X
+  X,
+  Sliders,
+  AlertCircle
 } from 'lucide-react';
 import { ProjectSummary } from './ProjectListView';
 import { ContractData, ContractScheduleItem } from '../types/contract';
+import {
+  ContractorPricingSettings,
+  getStoredContractorPricingSettings,
+  calculateProjectFinancialBreakdown
+} from '../types/contractorPricing';
+import { ContractorPricingSettingsModal } from './ContractorPricingSettingsModal';
 
 interface ContractWorkflowViewProps {
   project: ProjectSummary;
@@ -28,26 +36,34 @@ interface ContractWorkflowViewProps {
 export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ project }) => {
   const storageKey = `buildtrack_contract_${project.id}`;
 
-  // Calculate standard physical-financial schedule
-  const totalBudget = project.budgetTotal || 500000;
+  const [pricingSettings, setPricingSettings] = useState<ContractorPricingSettings>(getStoredContractorPricingSettings);
+  const [isPricingModalOpen, setIsPricingModalOpen] = useState(false);
+  const [isMandatoryBlock, setIsMandatoryBlock] = useState(false);
+
+  // Financial breakdown calculation
+  const breakdown = calculateProjectFinancialBreakdown(project.areaSqm, project.materials, pricingSettings);
+  const contractTotalValue = pricingSettings.contractingRegime === 'labor_only' ? breakdown.laborAmount : breakdown.totalConstructionAmount;
+
+  // Dynamically compute physical-financial schedule based on configured payment flow
+  const { downPaymentPercent, milestonePaymentPercent, retentionGuaranteePercent } = pricingSettings.paymentFlow;
   const standardSchedule: ContractScheduleItem[] = [
     {
       id: 'sch-1',
       order: 1,
-      stageName: '1. Canteiro de Obras & Mobilização',
-      physicalProgressPercent: 5.0,
-      disbursementAmount: totalBudget * 0.05,
-      accumulatedPercentage: 5.0,
+      stageName: '1. Sinal / Mobilização do Canteiro & Projetos',
+      physicalProgressPercent: downPaymentPercent,
+      disbursementAmount: contractTotalValue * (downPaymentPercent / 100),
+      accumulatedPercentage: downPaymentPercent,
       expectedCompletionDays: 15,
-      measurementCriteria: 'Instalação de tapumes, barracão, água e luz provisórias homologadas.'
+      measurementCriteria: 'Assinatura bilateral do contrato, instalação de tapumes, barracão e alvará de construção.'
     },
     {
       id: 'sch-2',
       order: 2,
       stageName: '2. Fundações Profundas & Baldrames',
-      physicalProgressPercent: 15.0,
-      disbursementAmount: totalBudget * 0.15,
-      accumulatedPercentage: 20.0,
+      physicalProgressPercent: +(milestonePaymentPercent * 0.20).toFixed(1),
+      disbursementAmount: contractTotalValue * (milestonePaymentPercent * 0.20 / 100),
+      accumulatedPercentage: +(downPaymentPercent + milestonePaymentPercent * 0.20).toFixed(1),
       expectedCompletionDays: 35,
       measurementCriteria: 'Conclusão de estacas, blocos de coroamento e vigas baldrame impermeabilizadas.'
     },
@@ -55,19 +71,19 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
       id: 'sch-3',
       order: 3,
       stageName: '3. Estrutura de Concreto Armado & Alvenaria',
-      physicalProgressPercent: 25.0,
-      disbursementAmount: totalBudget * 0.25,
-      accumulatedPercentage: 45.0,
+      physicalProgressPercent: +(milestonePaymentPercent * 0.35).toFixed(1),
+      disbursementAmount: contractTotalValue * (milestonePaymentPercent * 0.35 / 100),
+      accumulatedPercentage: +(downPaymentPercent + milestonePaymentPercent * 0.55).toFixed(1),
       expectedCompletionDays: 70,
-      measurementCriteria: 'Pilares, vigas, lajes maciças/treliçadas e alvenaria estrutural de vedação executada.'
+      measurementCriteria: 'Pilares, vigas, lajes maciças/treliçadas e alvenaria estrutural ou de vedação executada.'
     },
     {
       id: 'sch-4',
       order: 4,
       stageName: '4. Cobertura & Instalações Embutidas (MEP)',
-      physicalProgressPercent: 20.0,
-      disbursementAmount: totalBudget * 0.20,
-      accumulatedPercentage: 65.0,
+      physicalProgressPercent: +(milestonePaymentPercent * 0.25).toFixed(1),
+      disbursementAmount: contractTotalValue * (milestonePaymentPercent * 0.25 / 100),
+      accumulatedPercentage: +(downPaymentPercent + milestonePaymentPercent * 0.80).toFixed(1),
       expectedCompletionDays: 105,
       measurementCriteria: 'Telhado estanque, tubulações de esgoto/água e eletrodutos instalados na alvenaria.'
     },
@@ -75,21 +91,21 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
       id: 'sch-5',
       order: 5,
       stageName: '5. Revestimentos, Esquadrias & Pisos',
-      physicalProgressPercent: 25.0,
-      disbursementAmount: totalBudget * 0.25,
-      accumulatedPercentage: 90.0,
+      physicalProgressPercent: +(milestonePaymentPercent * 0.20).toFixed(1),
+      disbursementAmount: contractTotalValue * (milestonePaymentPercent * 0.20 / 100),
+      accumulatedPercentage: +(downPaymentPercent + milestonePaymentPercent).toFixed(1),
       expectedCompletionDays: 150,
       measurementCriteria: 'Chapisco, reboco, assentamento cerâmico/porcelanato e fixação de portas e janelas.'
     },
     {
       id: 'sch-6',
       order: 6,
-      stageName: '6. Pintura, Louças & Entrega das Chaves',
-      physicalProgressPercent: 10.0,
-      disbursementAmount: totalBudget * 0.10,
+      stageName: '6. Retenção de Garantia (Habite-se & Chaves)',
+      physicalProgressPercent: retentionGuaranteePercent,
+      disbursementAmount: contractTotalValue * (retentionGuaranteePercent / 100),
       accumulatedPercentage: 100.0,
       expectedCompletionDays: 180,
-      measurementCriteria: 'Pintura final acrílica, louças sanitárias, luminárias e vistoria de entrega (Habite-se).'
+      measurementCriteria: 'Pintura final acrílica, louças sanitárias, luminárias, vistoria final de entrega e habite-se.'
     }
   ];
 
@@ -109,7 +125,7 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
     typology: project.typology || 'Residencial Unifamiliar Alto Padrão',
     totalAreaM2: project.areaSqm || 240,
     floorsCount: 2,
-    totalValue: totalBudget,
+    totalValue: contractTotalValue,
     status: 'Draft',
     physicalFinancialSchedule: standardSchedule,
     contractHtml: '',
@@ -129,6 +145,85 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
     }
     return defaultContract;
   });
+
+  // When pricing settings change, keep contract value & schedule in sync if still in draft
+  const handlePricingSettingsSaved = (newSettings: ContractorPricingSettings) => {
+    setPricingSettings(newSettings);
+    const newBreakdown = calculateProjectFinancialBreakdown(project.areaSqm, project.materials, newSettings);
+    const newTotal = newSettings.contractingRegime === 'labor_only' ? newBreakdown.laborAmount : newBreakdown.totalConstructionAmount;
+    const { downPaymentPercent: dp, milestonePaymentPercent: mp, retentionGuaranteePercent: rp } = newSettings.paymentFlow;
+
+    const updatedSchedule: ContractScheduleItem[] = [
+      {
+        id: 'sch-1',
+        order: 1,
+        stageName: '1. Sinal / Mobilização do Canteiro & Projetos',
+        physicalProgressPercent: dp,
+        disbursementAmount: newTotal * (dp / 100),
+        accumulatedPercentage: dp,
+        expectedCompletionDays: 15,
+        measurementCriteria: 'Assinatura bilateral do contrato, instalação de tapumes, barracão e alvará de construção.'
+      },
+      {
+        id: 'sch-2',
+        order: 2,
+        stageName: '2. Fundações Profundas & Baldrames',
+        physicalProgressPercent: +(mp * 0.20).toFixed(1),
+        disbursementAmount: newTotal * (mp * 0.20 / 100),
+        accumulatedPercentage: +(dp + mp * 0.20).toFixed(1),
+        expectedCompletionDays: 35,
+        measurementCriteria: 'Conclusão de estacas, blocos de coroamento e vigas baldrame impermeabilizadas.'
+      },
+      {
+        id: 'sch-3',
+        order: 3,
+        stageName: '3. Estrutura de Concreto Armado & Alvenaria',
+        physicalProgressPercent: +(mp * 0.35).toFixed(1),
+        disbursementAmount: newTotal * (mp * 0.35 / 100),
+        accumulatedPercentage: +(dp + mp * 0.55).toFixed(1),
+        expectedCompletionDays: 70,
+        measurementCriteria: 'Pilares, vigas, lajes maciças/treliçadas e alvenaria estrutural ou de vedação executada.'
+      },
+      {
+        id: 'sch-4',
+        order: 4,
+        stageName: '4. Cobertura & Instalações Embutidas (MEP)',
+        physicalProgressPercent: +(mp * 0.25).toFixed(1),
+        disbursementAmount: newTotal * (mp * 0.25 / 100),
+        accumulatedPercentage: +(dp + mp * 0.80).toFixed(1),
+        expectedCompletionDays: 105,
+        measurementCriteria: 'Telhado estanque, tubulações de esgoto/água e eletrodutos instalados na alvenaria.'
+      },
+      {
+        id: 'sch-5',
+        order: 5,
+        stageName: '5. Revestimentos, Esquadrias & Pisos',
+        physicalProgressPercent: +(mp * 0.20).toFixed(1),
+        disbursementAmount: newTotal * (mp * 0.20 / 100),
+        accumulatedPercentage: +(dp + mp).toFixed(1),
+        expectedCompletionDays: 150,
+        measurementCriteria: 'Chapisco, reboco, assentamento cerâmico/porcelanato e fixação de portas e janelas.'
+      },
+      {
+        id: 'sch-6',
+        order: 6,
+        stageName: '6. Retenção de Garantia (Habite-se & Chaves)',
+        physicalProgressPercent: rp,
+        disbursementAmount: newTotal * (rp / 100),
+        accumulatedPercentage: 100.0,
+        expectedCompletionDays: 180,
+        measurementCriteria: 'Pintura final acrílica, louças sanitárias, luminárias, vistoria final de entrega e habite-se.'
+      }
+    ];
+
+    setContract(prev => ({
+      ...prev,
+      totalValue: newTotal,
+      physicalFinancialSchedule: updatedSchedule,
+      updatedAt: new Date().toISOString()
+    }));
+    setSuccessBanner('Política de precificação atualizada! Valores e cronograma recalculados com sucesso.');
+  };
 
   const [activeStep, setActiveStep] = useState<number>(() => {
     if (contract.status === 'Draft') return 1;
@@ -165,6 +260,12 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
 
   // Handle Step 1 -> Step 2: Generate Official Draft & Advance to Contractor Gov.BR
   const handleGenerateDraft = () => {
+    if (!pricingSettings.isConfigured) {
+      setIsMandatoryBlock(true);
+      setIsPricingModalOpen(true);
+      return;
+    }
+
     setIsUploading(true);
     setTimeout(() => {
       const updated: ContractData = {
@@ -263,8 +364,23 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
 
           <div className="flex items-center space-x-2">
             <button
+              onClick={() => {
+                setIsMandatoryBlock(false);
+                setIsPricingModalOpen(true);
+              }}
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition border border-indigo-200 shadow-2xs cursor-pointer"
+              title="Ajustar regime de contratação, base de mão de obra e fluxo de pagamento"
+            >
+              <Sliders className="h-4 w-4 text-indigo-600" />
+              <span>Precificação & Pagamento</span>
+              {!pricingSettings.isConfigured && (
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              )}
+            </button>
+
+            <button
               onClick={() => setShowPreviewModal(true)}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition border border-slate-300 shadow-2xs"
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition border border-slate-300 shadow-2xs cursor-pointer"
             >
               <Eye className="h-4 w-4 text-slate-500" />
               <span>Ver Minuta Completa</span>
@@ -300,6 +416,30 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
               className="text-emerald-700 hover:text-emerald-900"
             >
               <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Mandatory Warning Banner if Pricing/Payment Settings are not yet configured */}
+        {!pricingSettings.isConfigured && (
+          <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-fadeIn">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <strong className="font-bold text-sm text-amber-950 block">
+                  Configuração Obrigatória de Precificação e Pagamento Pendente
+                </strong>
+                Para emitir a minuta jurídica formal e iniciar as assinaturas, defina o regime de contratação (Somente Mão de Obra vs. Empreitada Global) e o fluxo de pagamento sugerido.
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                setIsMandatoryBlock(true);
+                setIsPricingModalOpen(true);
+              }}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-xs shrink-0 cursor-pointer shadow-xs"
+            >
+              Configurar Política Agora
             </button>
           </div>
         )}
@@ -477,8 +617,74 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
               <strong className="text-indigo-950 font-bold">180 dias corridos</strong>
             </div>
             <div>
-              <span className="text-slate-500 block">Valor Global da Empreitada:</span>
+              <span className="text-slate-500 block">
+                {pricingSettings.contractingRegime === 'labor_only' ? 'Mão de Obra Contratada:' : 'Valor Global da Empreitada:'}
+              </span>
               <strong className="text-emerald-700 font-extrabold text-sm">{formatBRL(contract.totalValue)}</strong>
+            </div>
+          </div>
+
+          {/* MANDATORY CONTRACTOR PRICING & PAYMENT BREAKDOWN */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-indigo-600" />
+                <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">
+                  Regime Contratual: {breakdown.regimeLabel}
+                </span>
+              </div>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-800">
+                {pricingSettings.laborPricingBasis === 'per_m2'
+                  ? `${formatBRL(pricingSettings.laborRatePerM2)}/m² construído`
+                  : 'Valor Global Fechado de Mão de Obra'}
+              </span>
+            </div>
+
+            {pricingSettings.contractingRegime === 'labor_only' ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="bg-white p-3 rounded-lg border border-indigo-200 shadow-2xs">
+                  <span className="text-[10px] text-indigo-600 block uppercase font-bold">1. Mão de Obra Contratada</span>
+                  <span className="text-base font-extrabold text-indigo-950 font-mono">{formatBRL(breakdown.laborAmount)}</span>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">Remuneração da empreiteira</span>
+                </div>
+                <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-2xs">
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold">2. Previsão de Custo dos Materiais</span>
+                  <span className="text-base font-extrabold text-slate-800 font-mono">{formatBRL(breakdown.materialsAmount)}</span>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">Comprados pelo cliente ({breakdown.materialsSourceLabel})</span>
+                </div>
+                <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-300 shadow-2xs">
+                  <span className="text-[10px] text-emerald-700 block uppercase font-bold">3. Custo Total Estimado da Obra</span>
+                  <span className="text-base font-extrabold text-emerald-800 font-mono">{formatBRL(breakdown.totalConstructionAmount)}</span>
+                  <span className="text-[10px] text-emerald-700 block mt-0.5">Mão de Obra + Materiais</span>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="bg-white p-3 rounded-lg border border-indigo-200 shadow-2xs">
+                  <span className="text-[10px] text-indigo-600 block uppercase font-bold">Mão de Obra da Execução</span>
+                  <span className="text-base font-extrabold text-indigo-950 font-mono">{formatBRL(breakdown.laborAmount)}</span>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">Serviços técnicos e operacionais</span>
+                </div>
+                <div className="bg-white p-3 rounded-lg border border-slate-200 shadow-2xs">
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold">Materiais & Insumos</span>
+                  <span className="text-base font-extrabold text-slate-800 font-mono">{formatBRL(breakdown.materialsAmount)}</span>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">Fornecidos pela empreiteira</span>
+                </div>
+                <div className="bg-emerald-50/60 p-3 rounded-lg border border-emerald-300 shadow-2xs">
+                  <span className="text-[10px] text-emerald-700 block uppercase font-bold">Valor Global da Empreitada</span>
+                  <span className="text-base font-extrabold text-emerald-800 font-mono">{formatBRL(breakdown.totalConstructionAmount)}</span>
+                  <span className="text-[10px] text-emerald-700 block mt-0.5">Valor total do contrato</span>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-600 gap-2">
+              <div>
+                <strong>Fluxo de Pagamento:</strong> Sinal de {pricingSettings.paymentFlow.downPaymentPercent}% + {pricingSettings.paymentFlow.milestonePaymentPercent}% Medições + {pricingSettings.paymentFlow.retentionGuaranteePercent}% Retenção
+              </div>
+              <div>
+                <strong>Medições:</strong> {breakdown.paymentFlowFrequencyLabel} | <strong>Prazo:</strong> {pricingSettings.paymentFlow.paymentDaysAfterMeasurement} dias úteis após medição homologada
+              </div>
             </div>
           </div>
 
@@ -526,7 +732,9 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
                     </tr>
                   ))}
                   <tr className="bg-slate-100/70 font-black text-slate-900 border-t-2 border-slate-300">
-                    <td colSpan={2} className="py-3 px-3">TOTAL DA EMPREITADA GLOBAL</td>
+                    <td colSpan={2} className="py-3 px-3 uppercase">
+                      {pricingSettings.contractingRegime === 'labor_only' ? 'TOTAL DA MÃO DE OBRA CONTRATADA' : 'TOTAL DA EMPREITADA GLOBAL'}
+                    </td>
                     <td className="py-3 px-3 text-center text-indigo-800">100%</td>
                     <td className="py-3 px-3 text-right text-emerald-700 text-sm">{formatBRL(contract.totalValue)}</td>
                     <td className="py-3 px-3 text-center">100%</td>
@@ -943,7 +1151,9 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
             <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs text-slate-700 leading-relaxed bg-slate-50 font-serif">
               <div className="text-center border-b pb-4">
                 <h2 className="text-base font-bold text-slate-900 uppercase">
-                  INSTRUMENTO PARTICULAR DE CONTRATO DE EMPREITADA GLOBAL DE CONSTRUÇÃO CIVIL
+                  {pricingSettings.contractingRegime === 'labor_only'
+                    ? 'INSTRUMENTO PARTICULAR DE CONTRATO DE EMPREITADA DE LAVOR (SOMENTE MÃO DE OBRA)'
+                    : 'INSTRUMENTO PARTICULAR DE CONTRATO DE EMPREITADA GLOBAL (MÃO DE OBRA E MATERIAIS)'}
                 </h2>
                 <p className="text-[11px] text-slate-500 mt-1">
                   Regido pelos Arts. 610 a 626 da Lei Federal nº 10.406/2002 (Código Civil Brasileiro)
@@ -964,26 +1174,50 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
                 <div>
                   <h4 className="font-bold text-slate-900 uppercase">CLÁUSULA PRIMEIRA - DO OBJETO E ESPECIFICAÇÕES TÉCNICAS:</h4>
                   <p className="mt-1">
-                    O presente contrato tem por objeto a execução, em regime de empreitada global, das obras de construção civil da residência unifamiliar localizada em <strong>{contract.projectAddress}</strong>, compreendendo área total construída de <strong>{contract.totalAreaM2} m²</strong> em <strong>{contract.floorsCount} pavimentos</strong>, em estrita observância aos projetos executivos, estruturais, elétricos e hidrossanitários aprovados.
+                    O presente contrato tem por objeto a execução, em regime de <strong>{breakdown.regimeLabel}</strong>, das obras de construção civil da residência unifamiliar localizada em <strong>{contract.projectAddress}</strong>, compreendendo área total construída de <strong>{contract.totalAreaM2} m²</strong> em <strong>{contract.floorsCount} pavimentos</strong>, em estrita observância aos projetos executivos, memoriais descritivos, projetos estruturais, elétricos e hidrossanitários homologados.
                   </p>
                 </div>
 
                 <div>
-                  <h4 className="font-bold text-slate-900 uppercase">CLÁUSULA SEGUNDA - DO PREÇO E FORMA DE PAGAMENTO (CRONOGRAMA FÍSICO-FINANCEIRO):</h4>
-                  <p className="mt-1">
-                    Pela execução integral dos serviços objeto deste contrato, a CONTRATANTE pagará à CONTRATADA o valor global e irreajustável de <strong>{formatBRL(contract.totalValue)}</strong>, desembolsado parceladamente de acordo com o seguinte cronograma físico-financeiro vinculado a vistorias e medições homologadas:
-                  </p>
-                  <ul className="list-disc pl-5 mt-2 space-y-1">
+                  <h4 className="font-bold text-slate-900 uppercase">CLÁUSULA SEGUNDA - DO PREÇO, REGIME E PREVISÃO DE MATERIAIS:</h4>
+                  {pricingSettings.contractingRegime === 'labor_only' ? (
+                    <div className="space-y-2 mt-1">
+                      <p>
+                        Pela execução integral dos serviços técnicos e operacionais de mão de obra objeto deste contrato, a CONTRATANTE pagará à CONTRATADA o valor global e irreajustável de <strong>{formatBRL(breakdown.laborAmount)}</strong> ({pricingSettings.laborPricingBasis === 'per_m2' ? `${formatBRL(pricingSettings.laborRatePerM2)} por metro quadrado construído` : 'ajustado em valor fechado global'}).
+                      </p>
+                      <p className="p-3 bg-blue-50/70 border border-blue-200 rounded-lg text-blue-950 font-sans">
+                        <strong>PARÁGRAFO PRIMEIRO - DA PREVISÃO DOS MATERIAIS (REGRA DE TRANSPARÊNCIA):</strong> Por se tratar de empreitada exclusivamente de mão de obra (lavor), fica expressamente ajustado que todos os materiais e insumos necessários à execução da obra serão adquiridos diretamente pela CONTRATANTE. Estima-se para fins referenciais e de transparência o custo total de materiais em <strong>{formatBRL(breakdown.materialsAmount)}</strong> ({breakdown.materialsSourceLabel}), perfazendo um custo total estimado da edificação de <strong>{formatBRL(breakdown.totalConstructionAmount)}</strong>.
+                      </p>
+                      <p>
+                        <strong>PARÁGRAFO SEGUNDO - DO FLUXO DE DESEMBOLSO:</strong> O pagamento da mão de obra dar-se-á conforme as medições periódicas ({breakdown.paymentFlowFrequencyLabel}) descritas no cronograma a seguir, com sinal de {pricingSettings.paymentFlow.downPaymentPercent}%, parcelas por avanço físico de {pricingSettings.paymentFlow.milestonePaymentPercent}% e retenção técnica de garantia de {pricingSettings.paymentFlow.retentionGuaranteePercent}%:
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 mt-1">
+                      <p>
+                        Pela execução integral da obra sob regime de empreitada global com fornecimento de materiais e mão de obra, a CONTRATANTE pagará à CONTRATADA o valor global de <strong>{formatBRL(breakdown.totalConstructionAmount)}</strong> (sendo <strong>{formatBRL(breakdown.laborAmount)}</strong> referentes à mão de obra e <strong>{formatBRL(breakdown.materialsAmount)}</strong> aos materiais e insumos da construção), desembolsado parceladamente de acordo com o seguinte cronograma físico-financeiro:
+                      </p>
+                    </div>
+                  )}
+
+                  <ul className="list-disc pl-5 mt-3 space-y-1">
                     {contract.physicalFinancialSchedule.map((s) => (
                       <li key={s.id}>
-                        <strong>{s.stageName}:</strong> {formatBRL(s.disbursementAmount)} ({s.physicalProgressPercent}% do valor global) - Critério de liberação: {s.measurementCriteria}
+                        <strong>{s.stageName}:</strong> {formatBRL(s.disbursementAmount)} ({s.physicalProgressPercent}% do valor contratado) - Critério de liberação: {s.measurementCriteria}
                       </li>
                     ))}
                   </ul>
                 </div>
 
                 <div>
-                  <h4 className="font-bold text-slate-900 uppercase">CLÁUSULA TERCEIRA - DA ASSINATURA ELETRÔNICA E EFICÁCIA JURÍDICA:</h4>
+                  <h4 className="font-bold text-slate-900 uppercase">CLÁUSULA TERCEIRA - DA PERIODICIDADE E PRAZO DAS MEDIÇÕES:</h4>
+                  <p className="mt-1">
+                    As medições físicas serão realizadas com periodicidade <strong>{breakdown.paymentFlowFrequencyLabel}</strong> mediante relatório de avanço físico e vistoria fotográfica com inteligência artificial BuildTrack. Homologada a medição por ambas as partes, a CONTRATANTE efetuará o pagamento da parcela correspondente no prazo improrrogável de até <strong>{pricingSettings.paymentFlow.paymentDaysAfterMeasurement} dias úteis</strong>.
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="font-bold text-slate-900 uppercase">CLÁUSULA QUARTA - DA ASSINATURA ELETRÔNICA E EFICÁCIA JURÍDICA:</h4>
                   <p className="mt-1">
                     As partes acordam expressamente na utilização de assinatura eletrônica avançada fornecida pela plataforma do Governo Federal (Gov.BR - ITI), nos termos da Lei Federal nº 14.063/2020 e Medida Provisória nº 2.200-2/2001, reconhecendo mútua e expressamente a autenticidade, integridade e plena eficácia jurídica deste instrumento em formato digital.
                   </p>
@@ -1005,6 +1239,17 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
           </div>
         </div>
       )}
+
+      {/* Contractor Pricing Settings Modal */}
+      <ContractorPricingSettingsModal
+        isOpen={isPricingModalOpen}
+        onClose={() => {
+          setIsPricingModalOpen(false);
+          setIsMandatoryBlock(false);
+        }}
+        onSaved={handlePricingSettingsSaved}
+        isMandatoryBlock={isMandatoryBlock}
+      />
     </div>
   );
 };
