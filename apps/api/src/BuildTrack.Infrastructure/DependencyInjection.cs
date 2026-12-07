@@ -33,6 +33,11 @@ public static class DependencyInjection
         // HTTP Clients & External Services
         services.AddHttpClient<ILlmProvider, OllamaLlmProvider>();
         services.AddHttpClient<IDetector, YoloDetectorService>();
+        services.AddHttpClient("HousingScraper")
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AutomaticDecompression = System.Net.DecompressionMethods.All
+            });
 
         // Messaging Channels
         services.AddScoped<IMessageChannel, EmailMessageChannel>();

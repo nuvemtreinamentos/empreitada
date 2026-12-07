@@ -38,8 +38,23 @@ export interface WorkerHousingViewProps {
 
 export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project }) => {
   const projectId = project?.id || 'proj-default';
-  const projectLocation = project?.location || 'Rua Herbert Frazer, 963, Campinas, SP';
-  const { city, state } = extractCityAndState(projectLocation);
+  const initialProjectLocation = project?.location || 'Rua Herbert Frazer, 963, Campinas, SP';
+
+  // Editable reference location state
+  const [referenceLocation, setReferenceLocation] = useState<string>(() => {
+    return localStorage.getItem(`buildtrack_housing_ref_loc_${projectId}`) || initialProjectLocation;
+  });
+
+  const { city, state } = extractCityAndState(referenceLocation);
+
+  const handleUpdateReferenceLocation = (newLoc: string) => {
+    setReferenceLocation(newLoc);
+    try {
+      localStorage.setItem(`buildtrack_housing_ref_loc_${projectId}`, newLoc);
+    } catch {
+      // ignore
+    }
+  };
 
   // Load project workers from localStorage
   const crewStorageKey = `buildtrack_crew_${projectId}`;
@@ -112,7 +127,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
       const results = await searchRealHousingProperties({
         city,
         state,
-        address: projectLocation,
+        address: referenceLocation,
         radiusKm: filters.radiusKm,
         maxRent: filters.maxRentMonthly,
         minCapacity: filters.minCapacity,
@@ -297,7 +312,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
             <span>Aluguel de Casas & Alojamento de Equipes</span>
           </h1>
           <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-            Busque ou cadastre imóveis econômicos no entorno da obra ({projectLocation}) para abrigar pedreiros, serventes e carpinteiros, reduzindo custos de transporte e horas de deslocamento.
+            Busque ou cadastre imóveis econômicos no entorno da obra ({referenceLocation}) para abrigar pedreiros, serventes e carpinteiros, reduzindo custos de transporte e horas de deslocamento.
           </p>
         </div>
 
@@ -497,9 +512,20 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
 
           <div className="flex items-center space-x-2">
             <Filter className="h-4 w-4 text-amber-600" />
-            <span className="text-[11px] text-slate-500 font-medium">
-              Centro de Referência: <strong>{projectLocation}</strong>
-            </span>
+            <div className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+              <span className="text-[10px] font-bold text-slate-500 uppercase">Local de Referência:</span>
+              <input
+                type="text"
+                value={referenceLocation}
+                onChange={(e) => handleUpdateReferenceLocation(e.target.value)}
+                placeholder="Ex: São Paulo, SP ou Bairro, Cidade, UF"
+                className="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none focus:ring-0 min-w-[200px]"
+                title="Edite a cidade/endereço de referência para a busca imobiliária"
+              />
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
+                {city} - {state}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -634,7 +660,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
             Nenhum imóvel ou alojamento cadastrado para esta obra
           </h2>
           <p className="text-xs text-slate-500 max-w-md mx-auto mb-6 leading-relaxed">
-            Cadastre os imóveis alugados ou disponíveis nas proximidades de {projectLocation} para alocar os operários da equipe e controlar custos indiretos de moradia.
+            Cadastre os imóveis alugados ou disponíveis nas proximidades de {referenceLocation} para alocar os operários da equipe e controlar custos indiretos de moradia.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -1041,8 +1067,8 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
         onClose={() => setIsAddModalOpen(false)}
         onAddProperty={handleAddManualProperty}
         projectId={projectId}
-        defaultCity={projectLocation.split(',')[0]?.trim()}
-        defaultState={projectLocation.split(',')[1]?.trim()}
+        defaultCity={city}
+        defaultState={state}
       />
     </div>
   );
