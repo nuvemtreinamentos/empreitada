@@ -9,6 +9,7 @@ import { PhotoAnalysisTimelineView } from './components/PhotoAnalysisTimelineVie
 import { MessageApprovalsView } from './components/MessageApprovalsView';
 import { ContractWorkflowView } from './components/ContractWorkflowView';
 import { SuppliersManagementView } from './components/SuppliersManagementView';
+import { WorkerHousingView } from './components/WorkerHousingView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
 import { DocumentExtractionLog } from './types/extractionLogs';
 import { calculateExecutedProgress } from './utils/projectProgress';
@@ -50,7 +51,7 @@ const DashboardContent: React.FC = () => {
 
   // By default, selectedProject starts as null so initial load shows only the list of projects
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'photos' | 'approvals' | 'contract'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [showWizard, setShowWizard] = useState(false);
   const [showSuppliers, setShowSuppliers] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -339,6 +340,17 @@ const DashboardContent: React.FC = () => {
                 WhatsApp
               </span>
             </button>
+            <button
+              onClick={() => setActiveTab('housing')}
+              className={`px-4 py-2 border-b-2 transition flex items-center space-x-1.5 ${
+                activeTab === 'housing' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>{t.nav.housing || 'Alojamento da Equipe'}</span>
+              <span className="text-[9px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.2 rounded font-mono font-bold">
+                MCP
+              </span>
+            </button>
           </div>
         )}
       </header>
@@ -532,6 +544,7 @@ const DashboardContent: React.FC = () => {
                     project={selectedProject}
                     compact={true}
                     onViewFullCrew={() => setActiveTab('crews')}
+                    onNavigateToHousing={() => setActiveTab('housing')}
                   />
                   <ProcurementQueueView
                     project={selectedProject}
@@ -555,7 +568,13 @@ const DashboardContent: React.FC = () => {
                 onUpdateMaterials={(mats, logs) => handleUpdateProjectMaterials(selectedProject.id, mats, logs)}
               />
             )}
-            {activeTab === 'crews' && <CrewCapacityView project={selectedProject} />}
+            {activeTab === 'crews' && (
+              <CrewCapacityView
+                project={selectedProject}
+                onNavigateToHousing={() => setActiveTab('housing')}
+              />
+            )}
+            {activeTab === 'housing' && <WorkerHousingView project={selectedProject} />}
             {activeTab === 'photos' && <PhotoAnalysisTimelineView project={selectedProject} />}
             {activeTab === 'approvals' && <MessageApprovalsView project={selectedProject} />}
             {activeTab === 'contract' && <ContractWorkflowView project={selectedProject} />}

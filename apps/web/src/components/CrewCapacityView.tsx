@@ -7,7 +7,8 @@ import {
   Briefcase,
   Search,
   Clock,
-  Check
+  Check,
+  Home
 } from 'lucide-react';
 import { ProjectSummary } from './ProjectListView';
 
@@ -22,12 +23,14 @@ export interface CrewCapacityViewProps {
   project?: ProjectSummary | null;
   compact?: boolean;
   onViewFullCrew?: () => void;
+  onNavigateToHousing?: () => void;
 }
 
 export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
   project,
   compact = false,
-  onViewFullCrew
+  onViewFullCrew,
+  onNavigateToHousing
 }) => {
   const projectId = project?.id || 'proj-default';
   const storageKey = `buildtrack_crew_${projectId}`;
@@ -278,13 +281,25 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center space-x-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
-        >
-          <UserPlus className="h-4 w-4" />
-          <span>Cadastrar Profissional</span>
-        </button>
+        <div className="flex items-center space-x-2">
+          {onNavigateToHousing && (
+            <button
+              onClick={onNavigateToHousing}
+              className="flex items-center space-x-2 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black shadow-sm transition"
+            >
+              <Home className="h-4 w-4" />
+              <span>Alojamento da Equipe</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center space-x-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>Cadastrar Profissional</span>
+          </button>
+        </div>
       </div>
 
       {/* Metric Cards - Quick overview of crew availability */}

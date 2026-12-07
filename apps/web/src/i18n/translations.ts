@@ -20,6 +20,7 @@ export const translations = {
       photos: 'Fotos & Inspeção com IA',
       approvals: 'Aprovações de Compras',
       contract: 'Contrato & Gov.BR',
+      housing: 'Alojamento da Equipe',
       report: 'Relatório Semanal'
     },
     onboarding: {
@@ -109,6 +110,7 @@ export const translations = {
       photos: 'Photos & AI Inspection',
       approvals: 'Message Approvals',
       contract: 'Contract & Gov.BR',
+      housing: 'Worker Housing',
       report: 'Weekly Report'
     },
     onboarding: {
