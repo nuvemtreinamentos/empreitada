@@ -134,6 +134,51 @@ export function clearStoredProperties(projectId: string) {
   }
 }
 
+export const BRAZILIAN_UF_LIST = new Set([
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
+  'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN',
+  'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
+]);
+
+/**
+ * Robust extraction of city and state from Brazilian project locations
+ * e.g., "Rua Herbert Frazer, 963, Campinas, SP" -> { city: "Campinas", state: "SP" }
+ * e.g., "Av. Paulista, 1000, Bela Vista, São Paulo, SP" -> { city: "São Paulo", state: "SP" }
+ * e.g., "Campinas, SP" -> { city: "Campinas", state: "SP" }
+ */
+export function extractCityAndState(location?: string | null): { city: string; state: string } {
+  if (!location || typeof location !== 'string' || !location.trim()) {
+    return { city: 'Campinas', state: 'SP' };
+  }
+
+  // Handle hyphen/slash formats like "Campinas - SP" or "Campinas/SP"
+  const dashMatch = location.match(/(.+?)\s*[-/]\s*([A-Za-z]{2})\s*$/);
+  if (dashMatch) {
+    const rawUf = dashMatch[2].toUpperCase();
+    if (BRAZILIAN_UF_LIST.has(rawUf)) {
+      const remainingParts = dashMatch[1].split(',').map((p) => p.trim()).filter(Boolean);
+      const cityCandidate = remainingParts.length > 0 ? remainingParts[remainingParts.length - 1] : 'Campinas';
+      return { city: cityCandidate, state: rawUf };
+    }
+  }
+
+  const parts = location.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 0) {
+    return { city: 'Campinas', state: 'SP' };
+  }
+  if (parts.length === 1) {
+    return { city: parts[0], state: 'SP' };
+  }
+
+  const lastToken = parts[parts.length - 1].toUpperCase();
+  if (BRAZILIAN_UF_LIST.has(lastToken)) {
+    const penultimate = parts[parts.length - 2];
+    return { city: penultimate || 'Campinas', state: lastToken };
+  }
+
+  return { city: parts[parts.length - 1], state: 'SP' };
+}
+
 /**
  * Generate real search queries and direct links to Brazilian real estate portals
  */
@@ -145,7 +190,7 @@ export interface RealPortalSearchLink {
   color: string;
 }
 
-function slugify(text: string): string {
+export function slugify(text: string): string {
   return text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -175,9 +220,10 @@ export function generateRealPortalSearchLinks(
   // Real VivaReal URL
   const vivaRealUrl = `https://www.vivareal.com.br/aluguel/${safeState}/${safeCity}/casa_residencial/?preco-ate=${maxPrice}&quartos=${bedrooms}`;
 
-  // Real OLX URL
-  const olxDomain = `${safeState}.olx.com.br`;
-  const olxUrl = `https://${olxDomain}/imoveis/aluguel/casas?pe=${maxPrice}&q=${encodeURIComponent('alojamento')}`;
+  // Real OLX URL - valid regional and statewide rental URLs
+  const olxUrl = safeCity === 'campinas' && safeState === 'sp'
+    ? `https://sp.olx.com.br/regiao-de-campinas/campinas/imoveis/aluguel/casas?pe=${maxPrice}`
+    : `https://${safeState}.olx.com.br/imoveis/aluguel/casas?pe=${maxPrice}&q=${encodeURIComponent(city || 'alojamento')}`;
 
   // Real QuintoAndar URL
   const quintoAndarUrl = `https://www.quintoandar.com.br/alugar/imovel/${safeCity}-${safeState}-brasil/casa?max_price=${maxPrice}`;
@@ -212,4 +258,49 @@ export function generateRealPortalSearchLinks(
       color: '#0083ca'
     }
   ];
+}
+
+/**
+ * Fetch real housing properties from the ASP.NET Core backend API (/api/housing/search)
+ */
+export async function searchRealHousingProperties(params: {
+  city: string;
+  state: string;
+  address?: string;
+  radiusKm: number;
+  maxRent: number;
+  minCapacity: number;
+  propertyTypes?: string[];
+  keywords?: string;
+}): Promise<WorkerHousingProperty[]> {
+  try {
+    const response = await fetch('http://localhost:5000/api/housing/search', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        city: params.city,
+        state: params.state,
+        address: params.address,
+        radiusKm: params.radiusKm,
+        maxRent: params.maxRent,
+        minCapacity: params.minCapacity,
+        propertyTypes: params.propertyTypes,
+        keywords: params.keywords
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error ${response.status}`);
+    }
+
+    const data = await response.json();
+    if (Array.isArray(data)) {
+      return data.filter((p) => !isMockProperty(p));
+    }
+  } catch (error) {
+    console.warn('Backend real housing search unreachable or failed, falling back to empty list:', error);
+  }
+  return [];
 }

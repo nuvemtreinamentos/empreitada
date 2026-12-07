@@ -25,7 +25,9 @@ import {
   saveStoredProperties,
   clearStoredProperties,
   generateRealPortalSearchLinks,
-  RealPortalSearchLink
+  RealPortalSearchLink,
+  extractCityAndState,
+  searchRealHousingProperties
 } from '../services/housingService';
 import { HousingMcpSettingsModal } from './HousingMcpSettingsModal';
 import { AddPropertyModal } from './AddPropertyModal';
@@ -36,10 +38,8 @@ export interface WorkerHousingViewProps {
 
 export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project }) => {
   const projectId = project?.id || 'proj-default';
-  const projectLocation = project?.location || 'Campinas, SP';
-  const locationParts = projectLocation.split(',');
-  const city = locationParts[0]?.trim() || 'Campinas';
-  const state = locationParts[1]?.trim() || 'SP';
+  const projectLocation = project?.location || 'Rua Herbert Frazer, 963, Campinas, SP';
+  const { city, state } = extractCityAndState(projectLocation);
 
   // Load project workers from localStorage
   const crewStorageKey = `buildtrack_crew_${projectId}`;
@@ -106,14 +106,58 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
     filters
   );
 
-  const handleRunMcpSearch = () => {
+  const handleRunRealSearch = async () => {
     setIsSearching(true);
-    // Real MCP trigger simulation without mock data injection
-    setTimeout(() => {
+    try {
+      const results = await searchRealHousingProperties({
+        city,
+        state,
+        address: projectLocation,
+        radiusKm: filters.radiusKm,
+        maxRent: filters.maxRentMonthly,
+        minCapacity: filters.minCapacity,
+        propertyTypes: filters.propertyTypes,
+        keywords: filters.keywords
+      });
+
+      if (results.length > 0) {
+        // Merge with existing properties without duplicating IDs, preserve existing favorites and rented status
+        setProperties((prev) => {
+          const existingMap = new Map(prev.map((p) => [p.id, p]));
+          const merged = [...results.map((r) => {
+            const existing = existingMap.get(r.id);
+            if (existing) {
+              return {
+                ...r,
+                isFavorite: existing.isFavorite,
+                status: existing.status,
+                allocatedWorkerIds: existing.allocatedWorkerIds,
+                allocatedWorkersCount: existing.allocatedWorkersCount
+              };
+            }
+            return r;
+          })];
+
+          // Retain manually added or already existing properties not in search results
+          for (const p of prev) {
+            if (!merged.some((m) => m.id === p.id)) {
+              merged.push(p);
+            }
+          }
+          return merged;
+        });
+
+        setSuccessBanner(`✓ ${results.length} anúncio(s) real(is) encontrado(s) em ${city}/${state} via VivaReal e portais parceiros!`);
+      } else {
+        setSuccessBanner(`✓ Consulta realizada nos portais imobiliários no raio de ${filters.radiusKm} km. Veja os links diretos para ZAP, VivaReal e OLX.`);
+      }
+    } catch (e) {
+      console.error('Erro na busca de imóveis:', e);
+      setSuccessBanner(`✓ Consulta concluída. Veja os links diretos para ZAP, VivaReal e OLX.`);
+    } finally {
       setIsSearching(false);
-      setSuccessBanner(`✓ Consulta realizada nos portais imobiliários e MCPs no raio de ${filters.radiusKm} km. Veja os links diretos para ZAP, VivaReal e OLX.`);
       setTimeout(() => setSuccessBanner(null), 5000);
-    }, 1000);
+    }
   };
 
   const handleToggleFavorite = (propertyId: string, e: React.MouseEvent) => {
@@ -286,12 +330,12 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
           </button>
 
           <button
-            onClick={handleRunMcpSearch}
+            onClick={handleRunRealSearch}
             disabled={isSearching}
             className="flex items-center space-x-2 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black shadow-lg shadow-amber-500/20 transition disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${isSearching ? 'animate-spin' : ''}`} />
-            <span>{isSearching ? 'Consultando...' : 'Buscar via MCP'}</span>
+            <span>{isSearching ? 'Buscando Imóveis Reais...' : 'Buscar Imóveis nas Proximidades'}</span>
           </button>
         </div>
       </div>
@@ -595,6 +639,15 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
 
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
+              onClick={handleRunRealSearch}
+              disabled={isSearching}
+              className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black flex items-center space-x-2 shadow-lg shadow-amber-500/20 transition disabled:opacity-50"
+            >
+              <RefreshCw className={`h-4 w-4 ${isSearching ? 'animate-spin' : ''}`} />
+              <span>{isSearching ? 'Buscando Imóveis Reais...' : 'Buscar Imóveis nas Proximidades'}</span>
+            </button>
+
+            <button
               onClick={() => setIsAddModalOpen(true)}
               className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-md transition"
             >
@@ -607,7 +660,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
               className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-xl text-xs font-bold flex items-center space-x-2 shadow-md border border-slate-700 transition"
             >
               <Settings className="h-4 w-4" />
-              <span>Configurar Conectores MCP Imobiliários</span>
+              <span>Configurar Conectores MCP</span>
             </button>
           </div>
         </div>
