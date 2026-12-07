@@ -33,6 +33,7 @@ export interface WorkerHousingProperty {
   description: string;
   status: 'available' | 'rented' | 'reserved';
   allocatedWorkerIds: string[];
+  isFavorite?: boolean;
 }
 
 export interface HousingSearchFilters {
@@ -48,6 +49,7 @@ export interface HousingSearchFilters {
   utilitiesIncludedOnly: boolean;
   keywords: string;
   sortBy: 'price_asc' | 'distance_asc' | 'capacity_desc';
+  favoritesOnly?: boolean;
 }
 
 export interface HousingMcpConnectorConfig {
