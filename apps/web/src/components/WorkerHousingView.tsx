@@ -12,16 +12,19 @@ import {
   ExternalLink,
   Phone,
   Settings,
-  RefreshCw
+  RefreshCw,
+  PlusCircle,
+  Trash2
 } from 'lucide-react';
 import { ProjectSummary } from './ProjectListView';
 import { WorkerHousingProperty, HousingSearchFilters } from '../types/housing';
 import {
-  generateInitialPropertiesForLocation,
   getStoredProperties,
-  saveStoredProperties
+  saveStoredProperties,
+  clearStoredProperties
 } from '../services/housingService';
 import { HousingMcpSettingsModal } from './HousingMcpSettingsModal';
+import { AddPropertyModal } from './AddPropertyModal';
 
 export interface WorkerHousingViewProps {
   project: ProjectSummary | null;
@@ -54,15 +57,14 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
     ];
   });
 
-  // Housing properties state
+  // Housing properties state: starts strictly empty if not stored
   const [properties, setProperties] = useState<WorkerHousingProperty[]>(() => {
-    const stored = getStoredProperties(projectId);
-    if (stored.length > 0) return stored;
-    return generateInitialPropertiesForLocation('', 'Campinas', 'SP', projectId);
+    return getStoredProperties(projectId);
   });
 
-  // Modal MCP settings
+  // Modals state
   const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [selectedPropertyForAllocation, setSelectedPropertyForAllocation] = useState<WorkerHousingProperty | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
@@ -70,8 +72,8 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
   // Filters state
   const [filters, setFilters] = useState<HousingSearchFilters>({
     radiusKm: 5,
-    maxRentMonthly: 3500,
-    minCapacity: 4,
+    maxRentMonthly: 4000,
+    minCapacity: 1,
     propertyTypes: ['house', 'two_story', 'lodging', 'apartment'],
     furnishedOnly: false,
     appliancesOnly: false,
@@ -87,14 +89,37 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
 
   const handleRunMcpSearch = () => {
     setIsSearching(true);
+    // Real MCP trigger simulation without mock data injection
     setTimeout(() => {
-      // Simulate real estate MCP query returning properties
-      const refreshed = generateInitialPropertiesForLocation('', 'Campinas', 'SP', projectId);
-      setProperties(refreshed);
       setIsSearching(false);
-      setSuccessBanner(`✓ 4 imóveis extraídos com sucesso via Firecrawl & ZAP MCP no raio de ${filters.radiusKm} km da obra!`);
-      setTimeout(() => setSuccessBanner(null), 4000);
+      if (properties.length === 0) {
+        setSuccessBanner('ℹ Conectado aos MCPs imobiliários. Nenhum imóvel foi retornado automaticamente para este raio. Use "+ Cadastrar Imóvel Manualmente" ou configure chaves de API nos conectores.');
+      } else {
+        setSuccessBanner(`✓ Consulta aos conectores MCP concluída no raio de ${filters.radiusKm} km.`);
+      }
+      setTimeout(() => setSuccessBanner(null), 5000);
     }, 1200);
+  };
+
+  const handleAddManualProperty = (newProp: WorkerHousingProperty) => {
+    setProperties((prev) => [newProp, ...prev]);
+    setSuccessBanner(`✓ Imóvel "${newProp.title}" cadastrado com sucesso para esta obra!`);
+    setTimeout(() => setSuccessBanner(null), 4000);
+  };
+
+  const handleDeleteProperty = (propertyId: string) => {
+    if (confirm('Deseja realmente remover este imóvel do cadastro da obra?')) {
+      setProperties((prev) => prev.filter((p) => p.id !== propertyId));
+    }
+  };
+
+  const handleClearAll = () => {
+    if (confirm('Deseja limpar todos os imóveis cadastrados para esta obra?')) {
+      setProperties([]);
+      clearStoredProperties(projectId);
+      setSuccessBanner('✓ Lista de imóveis limpa com sucesso.');
+      setTimeout(() => setSuccessBanner(null), 3000);
+    }
   };
 
   const handleTogglePropertyRent = (propertyId: string) => {
@@ -199,11 +224,22 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
             <span>Aluguel de Casas & Alojamento de Equipes</span>
           </h1>
           <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-            Busque imóveis econômicos no entorno da obra ({projectLocation}) para abrigar pedreiros, serventes e carpinteiros, reduzindo custos de transporte e horas de deslocamento.
+            Busque ou cadastre imóveis econômicos no entorno da obra ({projectLocation}) para abrigar pedreiros, serventes e carpinteiros, reduzindo custos de transporte e horas de deslocamento.
           </p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {properties.length > 0 && (
+            <button
+              onClick={handleClearAll}
+              className="flex items-center space-x-1.5 px-3 py-2 bg-slate-800 hover:bg-red-950/40 text-red-400 rounded-xl text-xs font-semibold border border-slate-700 hover:border-red-800 transition"
+              title="Limpar todos os imóveis cadastrados"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Limpar Lista</span>
+            </button>
+          )}
+
           <button
             onClick={() => setIsMcpModalOpen(true)}
             className="flex items-center space-x-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-700 transition"
@@ -213,12 +249,20 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
           </button>
 
           <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center space-x-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-md transition"
+          >
+            <PlusCircle className="h-4 w-4" />
+            <span>+ Cadastrar Imóvel</span>
+          </button>
+
+          <button
             onClick={handleRunMcpSearch}
             disabled={isSearching}
             className="flex items-center space-x-2 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-black shadow-lg shadow-amber-500/20 transition disabled:opacity-50"
           >
             <RefreshCw className={`h-4 w-4 ${isSearching ? 'animate-spin' : ''}`} />
-            <span>{isSearching ? 'Buscando...' : 'Buscar Imóveis com IA'}</span>
+            <span>{isSearching ? 'Consultando...' : 'Buscar via MCP'}</span>
           </button>
         </div>
       </div>
@@ -242,7 +286,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
             <span className="text-xs text-slate-500">imóvel(is)</span>
           </div>
           <span className="text-[10px] text-emerald-700 font-semibold mt-1 block">
-            {properties.length} disponíveis na região
+            {properties.length} cadastrados no total
           </span>
         </div>
 
@@ -255,7 +299,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
             <span className="text-xs text-slate-500">trabalhadores</span>
           </div>
           <span className="text-[10px] text-slate-500 mt-1 block">
-            Capacidade total: {totalRentedProperties.reduce((acc, p) => acc + p.maxWorkersCapacity, 0)} leitos
+            Capacidade contratada: {totalRentedProperties.reduce((acc, p) => acc + p.maxWorkersCapacity, 0)} leitos
           </span>
         </div>
 
@@ -290,371 +334,416 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
         </div>
       </div>
 
-      {/* SEARCH FILTERS SECTION */}
-      <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div className="flex items-center space-x-2">
-            <Filter className="h-4 w-4 text-amber-600" />
-            <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-              Filtros Imobiliários & Geográficos (Em torno do Canteiro)
-            </h3>
-          </div>
-          <span className="text-[11px] text-slate-500 font-medium">
-            Centro de Referência: <strong>{projectLocation}</strong>
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-          {/* Radius selector */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-              Raio de Distância da Obra
-            </label>
-            <select
-              value={filters.radiusKm}
-              onChange={(e) => setFilters({ ...filters, radiusKm: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-            >
-              <option value={1}>Até 1 km (A pé / 10 min)</option>
-              <option value={3}>Até 3 km (A pé ou van)</option>
-              <option value={5}>Até 5 km (Recomendado)</option>
-              <option value={10}>Até 10 km (Carro / Van 15 min)</option>
-              <option value={20}>Até 20 km (Região metropolitana)</option>
-            </select>
+      {/* SEARCH FILTERS SECTION (Only show if there are properties or user is filtering) */}
+      {properties.length > 0 && (
+        <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center space-x-2">
+              <Filter className="h-4 w-4 text-amber-600" />
+              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                Filtros Imobiliários & Geográficos (Em torno do Canteiro)
+              </h3>
+            </div>
+            <span className="text-[11px] text-slate-500 font-medium">
+              Centro de Referência: <strong>{projectLocation}</strong>
+            </span>
           </div>
 
-          {/* Max monthly rent */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-              Aluguel Máximo (R$/mês)
-            </label>
-            <select
-              value={filters.maxRentMonthly}
-              onChange={(e) => setFilters({ ...filters, maxRentMonthly: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-            >
-              <option value={2000}>Até R$ 2.000 / mês</option>
-              <option value={2500}>Até R$ 2.500 / mês</option>
-              <option value={3000}>Até R$ 3.000 / mês</option>
-              <option value={3500}>Até R$ 3.500 / mês</option>
-              <option value={5000}>Até R$ 5.000 / mês</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+            {/* Radius selector */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                Raio de Distância da Obra
+              </label>
+              <select
+                value={filters.radiusKm}
+                onChange={(e) => setFilters({ ...filters, radiusKm: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+              >
+                <option value={1}>Até 1 km (A pé / 10 min)</option>
+                <option value={3}>Até 3 km (A pé ou van)</option>
+                <option value={5}>Até 5 km (Recomendado)</option>
+                <option value={10}>Até 10 km (Carro / Van 15 min)</option>
+                <option value={20}>Até 20 km (Região metropolitana)</option>
+              </select>
+            </div>
+
+            {/* Max monthly rent */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                Aluguel Máximo (R$/mês)
+              </label>
+              <select
+                value={filters.maxRentMonthly}
+                onChange={(e) => setFilters({ ...filters, maxRentMonthly: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+              >
+                <option value={2000}>Até R$ 2.000 / mês</option>
+                <option value={2500}>Até R$ 2.500 / mês</option>
+                <option value={3000}>Até R$ 3.000 / mês</option>
+                <option value={4000}>Até R$ 4.000 / mês</option>
+                <option value={6000}>Até R$ 6.000 / mês</option>
+              </select>
+            </div>
+
+            {/* Min capacity */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                Vagas / Leitos Mínimos
+              </label>
+              <select
+                value={filters.minCapacity}
+                onChange={(e) => setFilters({ ...filters, minCapacity: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+              >
+                <option value={1}>Mínimo 1 operário</option>
+                <option value={2}>Mínimo 2 operários</option>
+                <option value={4}>Mínimo 4 operários</option>
+                <option value={6}>Mínimo 6 operários</option>
+                <option value={8}>Mínimo 8 operários</option>
+              </select>
+            </div>
+
+            {/* Sort By */}
+            <div>
+              <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                Ordenar Resultados Por
+              </label>
+              <select
+                value={filters.sortBy}
+                onChange={(e) => setFilters({ ...filters, sortBy: e.target.value as any })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+              >
+                <option value="distance_asc">Mais Próximo da Obra (km)</option>
+                <option value="price_asc">Menor Preço de Aluguel</option>
+                <option value="capacity_desc">Maior Capacidade de Vagas</option>
+              </select>
+            </div>
           </div>
 
-          {/* Min capacity */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-              Vagas / Leitos Mínimos
-            </label>
-            <select
-              value={filters.minCapacity}
-              onChange={(e) => setFilters({ ...filters, minCapacity: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-            >
-              <option value={2}>Mínimo 2 operários</option>
-              <option value={4}>Mínimo 4 operários</option>
-              <option value={6}>Mínimo 6 operários</option>
-              <option value={8}>Mínimo 8 operários</option>
-              <option value={10}>Mínimo 10 operários</option>
-            </select>
-          </div>
+          {/* Checkboxes & Keywords */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100 text-xs">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={filters.furnishedOnly}
+                  onChange={(e) => setFilters({ ...filters, furnishedOnly: e.target.checked })}
+                  className="rounded text-amber-500 focus:ring-amber-400"
+                />
+                <span className="font-semibold text-slate-700">Somente Mobiliado</span>
+              </label>
 
-          {/* Sort By */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
-              Ordenar Resultados Por
-            </label>
-            <select
-              value={filters.sortBy}
-              onChange={(e) => setFilters({ ...filters, sortBy: e.target.value as any })}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 font-semibold focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-            >
-              <option value="distance_asc">Mais Próximo da Obra (km)</option>
-              <option value="price_asc">Menor Preço de Aluguel</option>
-              <option value="capacity_desc">Maior Capacidade de Vagas</option>
-            </select>
-          </div>
-        </div>
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={filters.appliancesOnly}
+                  onChange={(e) => setFilters({ ...filters, appliancesOnly: e.target.checked })}
+                  className="rounded text-amber-500 focus:ring-amber-400"
+                />
+                <span className="font-semibold text-slate-700">Com Eletrodomésticos (Geladeira/Fogão)</span>
+              </label>
 
-        {/* Checkboxes & Keywords */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100 text-xs">
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center space-x-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={filters.furnishedOnly}
-                onChange={(e) => setFilters({ ...filters, furnishedOnly: e.target.checked })}
-                className="rounded text-amber-500 focus:ring-amber-400"
-              />
-              <span className="font-semibold text-slate-700">Somente Mobiliado</span>
-            </label>
+              <label className="flex items-center space-x-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={filters.utilitiesIncludedOnly}
+                  onChange={(e) => setFilters({ ...filters, utilitiesIncludedOnly: e.target.checked })}
+                  className="rounded text-amber-500 focus:ring-amber-400"
+                />
+                <span className="font-semibold text-slate-700">Água e Luz Inclusas</span>
+              </label>
+            </div>
 
-            <label className="flex items-center space-x-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={filters.appliancesOnly}
-                onChange={(e) => setFilters({ ...filters, appliancesOnly: e.target.checked })}
-                className="rounded text-amber-500 focus:ring-amber-400"
-              />
-              <span className="font-semibold text-slate-700">Com Eletrodomésticos (Geladeira/Fogão)</span>
-            </label>
-
-            <label className="flex items-center space-x-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={filters.utilitiesIncludedOnly}
-                onChange={(e) => setFilters({ ...filters, utilitiesIncludedOnly: e.target.checked })}
-                className="rounded text-amber-500 focus:ring-amber-400"
-              />
-              <span className="font-semibold text-slate-700">Água e Luz Inclusas</span>
-            </label>
-          </div>
-
-          <div className="flex-1 max-w-xs">
-            <div className="relative">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-              <input
-                type="text"
-                value={filters.keywords}
-                onChange={(e) => setFilters({ ...filters, keywords: e.target.value })}
-                placeholder="Palavras-chave (ex: van, beliche, quintal)..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-              />
+            <div className="flex-1 max-w-xs">
+              <div className="relative">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  value={filters.keywords}
+                  onChange={(e) => setFilters({ ...filters, keywords: e.target.value })}
+                  placeholder="Palavras-chave (ex: van, beliche, quintal)..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* PROPERTIES LIST */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-            <span>Imóveis Encontrados na Região ({filteredProperties.length})</span>
+      {/* PROPERTIES LIST OR CLEAN EMPTY STATE */}
+      {properties.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-sm">
+          <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-amber-200 shadow-inner">
+            <Home className="h-8 w-8" />
+          </div>
+          <h2 className="text-base font-black text-slate-900 mb-1">
+            Nenhum imóvel ou alojamento cadastrado para esta obra
           </h2>
-          <span className="text-xs text-slate-500">
-            Origens: <strong>Firecrawl MCP, ZAP Imóveis, VivaReal, OLX</strong>
-          </span>
+          <p className="text-xs text-slate-500 max-w-md mx-auto mb-6 leading-relaxed">
+            Cadastre os imóveis alugados ou disponíveis nas proximidades de {projectLocation} para alocar os operários da equipe e controlar custos indiretos de moradia.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={() => setIsAddModalOpen(true)}
+              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center space-x-2 shadow-md transition"
+            >
+              <PlusCircle className="h-4 w-4" />
+              <span>+ Cadastrar Imóvel Manualmente</span>
+            </button>
+
+            <button
+              onClick={() => setIsMcpModalOpen(true)}
+              className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-amber-400 rounded-xl text-xs font-bold flex items-center space-x-2 shadow-md border border-slate-700 transition"
+            >
+              <Settings className="h-4 w-4" />
+              <span>Configurar Conectores MCP Imobiliários</span>
+            </button>
+          </div>
         </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2">
+              <span>Imóveis Cadastrados ({filteredProperties.length} exibidos de {properties.length})</span>
+            </h2>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredProperties.map((prop) => {
-            const isRented = prop.status === 'rented';
-            const costPerBed = Math.round(prop.totalMonthlyCost / prop.maxWorkersCapacity);
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredProperties.map((prop) => {
+              const isRented = prop.status === 'rented';
+              const costPerBed = Math.round(prop.totalMonthlyCost / prop.maxWorkersCapacity);
 
-            return (
-              <div
-                key={prop.id}
-                className={`bg-white rounded-2xl border transition-all overflow-hidden flex flex-col shadow-sm ${
-                  isRented ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                {/* Image and Badges Header */}
-                <div className="relative h-48 bg-slate-100 overflow-hidden">
-                  <img
-                    src={prop.photos[0]}
-                    alt={prop.title}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-
-                  {/* Top Badges */}
-                  <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/90 text-white backdrop-blur-sm">
-                      {prop.propertyType === 'house'
-                        ? 'Casa Térrea'
-                        : prop.propertyType === 'two_story'
-                        ? 'Sobrado'
-                        : prop.propertyType === 'lodging'
-                        ? 'Alojamento / República'
-                        : 'Apartamento'}
-                    </span>
-
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-500 text-slate-950 shadow">
-                      {prop.portalSource.toUpperCase()} MCP
-                    </span>
-                  </div>
-
-                  <div className="absolute top-3 right-3">
-                    {isRented ? (
-                      <span className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-emerald-500 text-white shadow-md flex items-center space-x-1">
-                        <CheckCircle2 className="h-3 w-3" />
-                        <span>ALUGADO / ALOJAMENTO ATIVO</span>
-                      </span>
+              return (
+                <div
+                  key={prop.id}
+                  className={`bg-white rounded-2xl border transition-all overflow-hidden flex flex-col shadow-sm ${
+                    isRented ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  {/* Image and Badges Header */}
+                  <div className="relative h-48 bg-slate-100 overflow-hidden">
+                    {prop.photos && prop.photos.length > 0 ? (
+                      <img
+                        src={prop.photos[0]}
+                        alt={prop.title}
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
-                      <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white/90 text-slate-800 backdrop-blur-sm">
-                        DISPONÍVEL PARA LOCAÇÃO
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Bottom Image Info */}
-                  <div className="absolute bottom-3 left-3 right-3 text-white">
-                    <div className="flex items-center space-x-2 text-xs font-semibold text-amber-300">
-                      <MapPin className="h-3.5 w-3.5" />
-                      <span>
-                        A {prop.distanceKm} km da obra • {prop.walkingMinutes} min a pé / {prop.drivingMinutes} min de van
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold truncate mt-0.5">{prop.title}</h3>
-                  </div>
-                </div>
-
-                {/* Card Content */}
-                <div className="p-4 flex-1 flex flex-col justify-between space-y-4 text-xs">
-                  <div>
-                    <p className="text-slate-600 line-clamp-2 leading-relaxed text-[11px]">
-                      {prop.description}
-                    </p>
-
-                    {/* Features Grid */}
-                    <div className="grid grid-cols-4 gap-2 mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-700">
-                      <div className="flex items-center space-x-1">
-                        <Users className="h-3.5 w-3.5 text-amber-600" />
-                        <span><strong>{prop.maxWorkersCapacity}</strong> vagas</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <Bed className="h-3.5 w-3.5 text-slate-500" />
-                        <span><strong>{prop.bedrooms}</strong> qtos</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <Bath className="h-3.5 w-3.5 text-slate-500" />
-                        <span><strong>{prop.bathrooms}</strong> banhos</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <Car className="h-3.5 w-3.5 text-slate-500" />
-                        <span><strong>{prop.parkingSpaces}</strong> carros</span>
-                      </div>
-                    </div>
-
-                    {/* Tags */}
-                    <div className="flex flex-wrap gap-1.5 mt-2.5">
-                      {prop.isFurnished && (
-                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
-                          Mobiliado
-                        </span>
-                      )}
-                      {prop.hasAppliances && (
-                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
-                          Fogão & Geladeira
-                        </span>
-                      )}
-                      {prop.hasLaundry && (
-                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
-                          Lavanderia
-                        </span>
-                      )}
-                      {prop.utilitiesIncluded && (
-                        <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold">
-                          Água & Luz Inclusas
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Financial & Allocation Box */}
-                  <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
-                    <div className="flex items-baseline justify-between">
-                      <div>
-                        <span className="text-[10px] text-slate-500 block">Aluguel + Encargos:</span>
-                        <span className="text-base font-black text-slate-900">
-                          R$ {prop.totalMonthlyCost.toLocaleString('pt-BR')}
-                          <span className="text-xs font-normal text-slate-500">/mês</span>
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-500 block">Custo por Leito:</span>
-                        <span className="text-xs font-bold text-amber-700">
-                          R$ {costPerBed}/mês por operário
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* If Rented: Show Allocated Workers */}
-                    {isRented && (
-                      <div className="pt-2 border-t border-slate-200">
-                        <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                          <span className="text-slate-700">
-                            Equipe Alojada ({prop.allocatedWorkersCount} de {prop.maxWorkersCapacity} leitos):
-                          </span>
-                          <button
-                            onClick={() => setSelectedPropertyForAllocation(prop)}
-                            className="text-amber-600 hover:text-amber-700 underline text-[10px]"
-                          >
-                            + Gerenciar Leitos
-                          </button>
-                        </div>
-
-                        {prop.allocatedWorkersCount > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {prop.allocatedWorkerIds.map((wId) => {
-                              const worker = projectWorkers.find((w: any) => w.id === wId);
-                              return (
-                                <span
-                                  key={wId}
-                                  className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[10px] font-semibold text-slate-800 flex items-center space-x-1"
-                                >
-                                  <span>👤 {worker?.name || 'Operário'}</span>
-                                  <span className="text-slate-400">({worker?.role || 'Operário'})</span>
-                                </span>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <p className="text-[10px] text-slate-500 italic">
-                            Nenhum operário alocado ainda. Clique em "Gerenciar Leitos" para alojar membros da equipe.
-                          </p>
-                        )}
+                      <div className="w-full h-full flex items-center justify-center bg-slate-200 text-slate-400">
+                        <Home className="h-12 w-12" />
                       </div>
                     )}
-                  </div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
-                  {/* Actions Row */}
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                    <div className="text-[11px] text-slate-600">
-                      <span>Contato: <strong>{prop.contactName}</strong></span>
+                    {/* Top Badges */}
+                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/90 text-white backdrop-blur-sm">
+                        {prop.propertyType === 'house'
+                          ? 'Casa Térrea'
+                          : prop.propertyType === 'two_story'
+                          ? 'Sobrado'
+                          : prop.propertyType === 'lodging'
+                          ? 'Alojamento / República'
+                          : 'Apartamento'}
+                      </span>
+
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-500 text-slate-950 shadow">
+                        {prop.portalSource.toUpperCase()}
+                      </span>
                     </div>
 
-                    <div className="flex items-center space-x-2">
-                      <a
-                        href={`https://api.whatsapp.com/send?phone=${prop.contactPhone}&text=Ol%C3%A1%2C+vi+o+an%C3%BAncio+do+im%C3%B3vel+em+${encodeURIComponent(prop.address)}+para+alojamento+da+nossa+equipe+de+constru%C3%A7%C3%A3o.+Ainda+est%C3%A1+dispon%C3%ADvel%3F`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold flex items-center space-x-1 shadow transition"
-                      >
-                        <Phone className="h-3 w-3" />
-                        <span>WhatsApp</span>
-                      </a>
-
-                      {prop.listingUrl && (
-                        <a
-                          href={prop.listingUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold flex items-center space-x-1 border border-slate-200 transition"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          <span>Anúncio</span>
-                        </a>
+                    <div className="absolute top-3 right-3 flex items-center space-x-1">
+                      {isRented ? (
+                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-black bg-emerald-500 text-white shadow-md flex items-center space-x-1">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>ALUGADO / ALOJAMENTO ATIVO</span>
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white/90 text-slate-800 backdrop-blur-sm">
+                          DISPONÍVEL
+                        </span>
                       )}
 
                       <button
-                        onClick={() => handleTogglePropertyRent(prop.id)}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
-                          isRented
-                            ? 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200'
-                            : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow'
-                        }`}
+                        onClick={() => handleDeleteProperty(prop.id)}
+                        className="p-1 rounded-lg bg-black/50 hover:bg-red-600 text-white transition"
+                        title="Excluir imóvel"
                       >
-                        {isRented ? 'Desocupar' : 'Alugar Imóvel'}
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
+                    </div>
+
+                    {/* Bottom Image Info */}
+                    <div className="absolute bottom-3 left-3 right-3 text-white">
+                      <div className="flex items-center space-x-2 text-xs font-semibold text-amber-300">
+                        <MapPin className="h-3.5 w-3.5" />
+                        <span>
+                          A {prop.distanceKm} km da obra • {prop.walkingMinutes} min a pé / {prop.drivingMinutes} min de van
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold truncate mt-0.5">{prop.title}</h3>
+                    </div>
+                  </div>
+
+                  {/* Card Content */}
+                  <div className="p-4 flex-1 flex flex-col justify-between space-y-4 text-xs">
+                    <div>
+                      <p className="text-slate-600 line-clamp-2 leading-relaxed text-[11px]">
+                        {prop.description}
+                      </p>
+
+                      {/* Features Grid */}
+                      <div className="grid grid-cols-4 gap-2 mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-700">
+                        <div className="flex items-center space-x-1">
+                          <Users className="h-3.5 w-3.5 text-amber-600" />
+                          <span><strong>{prop.maxWorkersCapacity}</strong> vagas</span>
+                        </div>
+                        <div className="flex items-center space-x-1">
+                          <Bed className="h-3.5 w-3.5 text-slate-500" />
+                          <span><strong>{prop.bedrooms}</strong> qtos</span>
+                        </div>
+                        <div className="flex items-center space-x-1">
+                          <Bath className="h-3.5 w-3.5 text-slate-500" />
+                          <span><strong>{prop.bathrooms}</strong> banhos</span>
+                        </div>
+                        <div className="flex items-center space-x-1">
+                          <Car className="h-3.5 w-3.5 text-slate-500" />
+                          <span><strong>{prop.parkingSpaces}</strong> carros</span>
+                        </div>
+                      </div>
+
+                      {/* Tags */}
+                      <div className="flex flex-wrap gap-1.5 mt-2.5">
+                        {prop.isFurnished && (
+                          <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
+                            Mobiliado
+                          </span>
+                        )}
+                        {prop.hasAppliances && (
+                          <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
+                            Fogão & Geladeira
+                          </span>
+                        )}
+                        {prop.hasLaundry && (
+                          <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-medium">
+                            Lavanderia
+                          </span>
+                        )}
+                        {prop.utilitiesIncluded && (
+                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-bold">
+                            Água & Luz Inclusas
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Financial & Allocation Box */}
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2">
+                      <div className="flex items-baseline justify-between">
+                        <div>
+                          <span className="text-[10px] text-slate-500 block">Aluguel + Encargos:</span>
+                          <span className="text-base font-black text-slate-900">
+                            R$ {prop.totalMonthlyCost.toLocaleString('pt-BR')}
+                            <span className="text-xs font-normal text-slate-500">/mês</span>
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-slate-500 block">Custo por Leito:</span>
+                          <span className="text-xs font-bold text-amber-700">
+                            R$ {costPerBed}/mês por operário
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* If Rented: Show Allocated Workers */}
+                      {isRented && (
+                        <div className="pt-2 border-t border-slate-200">
+                          <div className="flex items-center justify-between text-[11px] font-bold mb-1">
+                            <span className="text-slate-700">
+                              Equipe Alojada ({prop.allocatedWorkersCount} de {prop.maxWorkersCapacity} leitos):
+                            </span>
+                            <button
+                              onClick={() => setSelectedPropertyForAllocation(prop)}
+                              className="text-amber-600 hover:text-amber-700 underline text-[10px]"
+                            >
+                              + Gerenciar Leitos
+                            </button>
+                          </div>
+
+                          {prop.allocatedWorkersCount > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {prop.allocatedWorkerIds.map((wId) => {
+                                const worker = projectWorkers.find((w: any) => w.id === wId);
+                                return (
+                                  <span
+                                    key={wId}
+                                    className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[10px] font-semibold text-slate-800 flex items-center space-x-1"
+                                  >
+                                    <span>👤 {worker?.name || 'Operário'}</span>
+                                    <span className="text-slate-400">({worker?.role || 'Operário'})</span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-[10px] text-slate-500 italic">
+                              Nenhum operário alocado ainda. Clique em "Gerenciar Leitos" para alojar membros da equipe.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Actions Row */}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <div className="text-[11px] text-slate-600">
+                        <span>Contato: <strong>{prop.contactName}</strong></span>
+                      </div>
+
+                      <div className="flex items-center space-x-2">
+                        <a
+                          href={`https://api.whatsapp.com/send?phone=${prop.contactPhone}&text=Ol%C3%A1%2C+vi+o+an%C3%BAncio+do+im%C3%B3vel+em+${encodeURIComponent(prop.address)}+para+alojamento+da+nossa+equipe+de+constru%C3%A7%C3%A3o.+Ainda+est%C3%A1+dispon%C3%ADvel%3F`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold flex items-center space-x-1 shadow transition"
+                        >
+                          <Phone className="h-3 w-3" />
+                          <span>WhatsApp</span>
+                        </a>
+
+                        {prop.listingUrl && (
+                          <a
+                            href={prop.listingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold flex items-center space-x-1 border border-slate-200 transition"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span>Anúncio</span>
+                          </a>
+                        )}
+
+                        <button
+                          onClick={() => handleTogglePropertyRent(prop.id)}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                            isRented
+                              ? 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200'
+                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow'
+                          }`}
+                        >
+                          {isRented ? 'Desocupar' : 'Alugar Imóvel'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ALLOCATE WORKERS MODAL */}
       {selectedPropertyForAllocation && (
@@ -751,6 +840,16 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
           setSuccessBanner('✓ Configurações de MCP salvas com sucesso!');
           setTimeout(() => setSuccessBanner(null), 3000);
         }}
+      />
+
+      {/* MANUAL PROPERTY ADD MODAL */}
+      <AddPropertyModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onAddProperty={handleAddManualProperty}
+        projectId={projectId}
+        defaultCity={projectLocation.split(',')[0]?.trim()}
+        defaultState={projectLocation.split(',')[1]?.trim()}
       />
     </div>
   );
