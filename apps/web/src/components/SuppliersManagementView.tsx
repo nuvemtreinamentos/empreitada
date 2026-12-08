@@ -258,16 +258,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
     if (selectedProject.materials && selectedProject.materials.length > 0) {
       return selectedProject.materials;
     }
-    // Fallback standard items if project has no materials extracted yet
-    return [
-      { id: 'mat-fb-1', name: 'Cimento Portland CP II-Z-32 (Saco 50kg)', quantity: 250, unit: 'sc', estimatedUnitCost: 36.5, wasteFactorPercent: 5, category: 'Materiais Básicos' },
-      { id: 'mat-fb-2', name: 'Areia Média Lavada', quantity: 35, unit: 'm³', estimatedUnitCost: 110, wasteFactorPercent: 8, category: 'Materiais Básicos' },
-      { id: 'mat-fb-3', name: 'Brita 1 (19mm)', quantity: 28, unit: 'm³', estimatedUnitCost: 95, wasteFactorPercent: 5, category: 'Materiais Básicos' },
-      { id: 'mat-fb-4', name: 'Aço CA-50 10.0mm (Barra 12m)', quantity: 180, unit: 'br', estimatedUnitCost: 62, wasteFactorPercent: 10, category: 'Aço & Armações' },
-      { id: 'mat-fb-5', name: 'Aço CA-60 5.0mm (Rolo 50kg)', quantity: 8, unit: 'rl', estimatedUnitCost: 380, wasteFactorPercent: 8, category: 'Aço & Armações' },
-      { id: 'mat-fb-6', name: 'Tubo PVC Soldável 25mm 3/4 (Barra 6m)', quantity: 45, unit: 'br', estimatedUnitCost: 18.5, wasteFactorPercent: 5, category: 'Hidrossanitário' },
-      { id: 'mat-fb-7', name: 'Cabo Flexível 2,5mm² 750V (Rolo 100m)', quantity: 6, unit: 'rl', estimatedUnitCost: 195, wasteFactorPercent: 5, category: 'Elétrica' }
-    ];
+    return [];
   }, [selectedProject]);
 
   // When project changes, reset selection
@@ -363,7 +354,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
         category: mat.category,
         quantity: Math.round(Number(mat.quantity) * (1 + (Number(mat.wasteFactorPercent) || 0) / 100)),
         unit: mat.unit,
-        referenceUnitCost: Number(mat.estimatedUnitCost) || 50
+        referenceUnitCost: Number(mat.estimatedUnitCost) || 0
       }));
 
       const totalRef = items.reduce((acc, it) => acc + (it.quantity * it.referenceUnitCost), 0);
@@ -422,8 +413,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
     setQuoteToReturn(quote);
     const initialPrices: Record<string, number> = {};
     quote.items.forEach((it) => {
-      // Default to reference cost with slight competitive variation if empty
-      initialPrices[it.materialId] = it.quotedUnitCost !== undefined ? it.quotedUnitCost : Math.round(it.referenceUnitCost * 0.95 * 100) / 100;
+      if (it.quotedUnitCost !== undefined) initialPrices[it.materialId] = it.quotedUnitCost;
     });
     setReturnItemPrices(initialPrices);
     setReturnLeadTime(quote.quotedLeadTimeDays || 3);
@@ -436,14 +426,18 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   const handleSaveReturnedQuote = (e: React.FormEvent) => {
     e.preventDefault();
     if (!quoteToReturn) return;
+    if (quoteToReturn.items.some(it => returnItemPrices[it.materialId] === undefined || !Number.isFinite(returnItemPrices[it.materialId]) || returnItemPrices[it.materialId] < 0)) {
+      alert('Informe o preço retornado para cada material.');
+      return;
+    }
 
     const updatedItems = quoteToReturn.items.map((it) => ({
       ...it,
-      quotedUnitCost: Number(returnItemPrices[it.materialId]) || it.referenceUnitCost
+      quotedUnitCost: returnItemPrices[it.materialId]
     }));
 
     const totalQuoted = updatedItems.reduce(
-      (acc, it) => acc + (it.quantity * (it.quotedUnitCost || it.referenceUnitCost)),
+      (acc, it) => acc + (it.quantity * it.quotedUnitCost),
       0
     );
 
@@ -728,13 +722,13 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                         <span className="text-[10px] text-slate-400 block">Prazo Médio</span>
                         <span className="font-bold text-slate-800 flex items-center space-x-1">
                           <Clock className="h-3 w-3 text-amber-500" />
-                          <span>{supplier.leadTimeDays} {supplier.leadTimeDays === 1 ? 'dia útil' : 'dias úteis'}</span>
+                          <span>{supplier.leadTimeDays > 0 ? `${supplier.leadTimeDays} ${supplier.leadTimeDays === 1 ? 'dia útil' : 'dias úteis'}` : 'Não informado'}</span>
                         </span>
                       </div>
                       <div>
                         <span className="text-[10px] text-slate-400 block">Condição Comercial</span>
                         <span className="font-bold text-slate-800 truncate block" title={supplier.paymentTerms}>
-                          {supplier.paymentTerms}
+                          {supplier.paymentTerms || 'Não informada'}
                         </span>
                       </div>
                     </div>
@@ -764,20 +758,22 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                   {/* Contact Action Footer */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                     <span className="text-[11px] font-mono text-slate-500 flex items-center space-x-1">
-                      {supplier.contactChannel === 'WhatsApp' ? (
+                      {!supplier.contact ? null : supplier.contactChannel === 'WhatsApp' ? (
                         <span className="inline-flex items-center space-x-1 text-emerald-700 font-semibold">
                           <Phone className="h-3 w-3" />
-                          <span>{supplier.contact}</span>
+                          <span>{supplier.contact || 'Contato não informado'}</span>
                         </span>
-                      ) : (
+                      ) : supplier.contactChannel === 'Email' ? (
                         <span className="inline-flex items-center space-x-1 text-blue-700 font-semibold">
                           <Mail className="h-3 w-3" />
                           <span className="truncate max-w-[130px]">{supplier.contact}</span>
                         </span>
+                      ) : (
+                        <a href={`tel:${supplier.contact}`} className="text-xs font-bold text-blue-700">Ligar</a>
                       )}
                     </span>
 
-                    {supplier.contactChannel === 'WhatsApp' ? (
+                    {supplier.contactChannel !== 'Email' ? (
                       <a
                         href={`https://wa.me/55${supplier.contact.replace(/\D/g, '')}`}
                         target="_blank"
@@ -985,7 +981,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                               {sup.name}
                             </span>
                             <span className="text-[10px] text-slate-400">
-                              {sup.category} • {sup.leadTimeDays}d lead
+                              {sup.category}{sup.leadTimeDays > 0 ? ` • ${sup.leadTimeDays}d lead` : ''}
                             </span>
                           </div>
                         </div>
@@ -1606,13 +1602,17 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                           type="number"
                           step="0.01"
                           min="0"
-                          value={returnItemPrices[it.materialId] ?? it.referenceUnitCost}
-                          onChange={(e) =>
-                            setReturnItemPrices({
-                              ...returnItemPrices,
-                              [it.materialId]: Number(e.target.value)
-                            })
-                          }
+                          required
+                          value={returnItemPrices[it.materialId] ?? ''}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setReturnItemPrices(prev => {
+                              const next = { ...prev };
+                              if (value === '') delete next[it.materialId];
+                              else next[it.materialId] = Number(value);
+                              return next;
+                            });
+                          }}
                           className="w-28 px-2 py-1 text-right bg-white border border-slate-300 rounded-md font-mono font-bold text-slate-900"
                         />
                       </div>

@@ -20,15 +20,12 @@ public class EmailMessageChannel : IMessageChannel
 
     public Task<MessageSendResult> SendAsync(MessagePayload payload, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Sending Email to {Recipient}: {Subject}", payload.Recipient, payload.Subject);
-        
-        // Simulating SMTP / Resend dispatch
-        var msgId = $"email-{Guid.NewGuid():N}";
+        _logger.LogWarning("Email delivery is unavailable: no provider is configured.");
         return Task.FromResult(new MessageSendResult(
-            Success: true,
-            ExternalMessageId: msgId,
-            ErrorMessage: null,
-            SentAt: DateTime.UtcNow
+            Success: false,
+            ExternalMessageId: null,
+            ErrorMessage: "Envio de e-mail indisponível: provedor não configurado.",
+            SentAt: default
         ));
     }
 }
@@ -48,15 +45,12 @@ public class WhatsAppMessageChannel : IMessageChannel
 
     public Task<MessageSendResult> SendAsync(MessagePayload payload, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Sending WhatsApp Business template message to {Recipient}", payload.Recipient);
-
-        // Simulating WhatsApp Business Cloud API dispatch
-        var wamid = $"wamid.HBgL{Guid.NewGuid():N}";
+        _logger.LogWarning("WhatsApp delivery is unavailable: no provider is configured.");
         return Task.FromResult(new MessageSendResult(
-            Success: true,
-            ExternalMessageId: wamid,
-            ErrorMessage: null,
-            SentAt: DateTime.UtcNow
+            Success: false,
+            ExternalMessageId: null,
+            ErrorMessage: "Envio de WhatsApp indisponível: provedor não configurado.",
+            SentAt: default
         ));
     }
 }

@@ -19,3 +19,13 @@ pnpm dev
 # Build for production
 pnpm build
 ```
+
+Supplier discovery uses OpenStreetMap (Nominatim and Overpass). The search
+location is sent to these public services, and results depend on community
+coverage. Distances are straight-line distances from the geocoded search point,
+not travel distances. Run the API on port 5000 for the Vite proxy; unavailable
+providers return an error rather than sample results. OpenStreetMap data is
+attributed to [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Contract signing and automated WhatsApp/email dispatch are unavailable until
+real providers are configured and integrated.

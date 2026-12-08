@@ -4,10 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { ProjectProvider, useProject } from './src/services/ProjectContext';
 import { ProjectsOverviewScreen } from './src/screens/ProjectsOverviewScreen';
 import { ScheduleScreen } from './src/screens/ScheduleScreen';
-import { PhotoInspectionScreen } from './src/screens/PhotoInspectionScreen';
 import { MaterialsScreen } from './src/screens/MaterialsScreen';
 import { CrewScreen } from './src/screens/CrewScreen';
-import { ContractScreen } from './src/screens/ContractScreen';
 
 type TabType = 'overview' | 'schedule' | 'photos' | 'materials' | 'crew' | 'contract';
 
@@ -47,10 +45,10 @@ const MainAppContent: React.FC = () => {
           />
         )}
         {activeTab === 'schedule' && <ScheduleScreen />}
-        {activeTab === 'photos' && <PhotoInspectionScreen />}
+        {activeTab === 'photos' && <Text>Análise de fotos indisponível no aplicativo móvel: integração ainda não configurada.</Text>}
         {activeTab === 'materials' && <MaterialsScreen />}
         {activeTab === 'crew' && <CrewScreen />}
-        {activeTab === 'contract' && <ContractScreen />}
+        {activeTab === 'contract' && <Text>Contratos indisponíveis: assinatura e envio ainda não estão configurados.</Text>}
       </View>
 
       {/* COMPREHENSIVE HORIZONTAL BOTTOM NAVIGATION */}

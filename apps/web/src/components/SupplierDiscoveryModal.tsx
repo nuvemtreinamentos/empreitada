@@ -93,16 +93,17 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
   const handleExecuteSearch = async () => {
     setIsSearching(true);
     setSearchFeedback(null);
+    setHasSearched(false);
     setDiscoveredList([]);
     setSelectedIds(new Set());
 
     try {
-      const response = await fetch('http://localhost:5000/api/suppliers/discover', {
+      const response = await fetch('/api/suppliers/discover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          city: city.trim() || 'São Paulo',
-          state: state.trim().toUpperCase() || 'SP',
+          city: city.trim(),
+          state: state.trim().toUpperCase(),
           neighborhood: neighborhood.trim() || undefined,
           postalCode: postalCode.trim() || undefined,
           radiusKm,
@@ -121,20 +122,15 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
           setSearchFeedback('Nenhum fornecedor encontrado para o raio e filtros selecionados. Tente aumentar o raio ou usar termos mais amplos.');
         }
       } else {
-        throw new Error(`Server returned ${response.status}`);
+        throw new Error(await response.text() || `Erro ${response.status}`);
       }
     } catch (err) {
-      console.warn('API discovery call failed or offline, using regional directory generator fallback:', err);
-      // Client-side fallback generator based on city, state and category
-      const fallbackResults = generateFallbackSuppliers(city, state, neighborhood, radiusKm, selectedCategory, keywords);
-      setDiscoveredList(fallbackResults);
-      setSelectedIds(new Set(fallbackResults.map(d => d.id)));
-      setHasSearched(true);
+      console.error('Erro na busca de fornecedores:', err);
+      setSearchFeedback(`Não foi possível buscar fornecedores: ${err instanceof Error ? err.message : 'erro desconhecido'}.`);
     } finally {
       setIsSearching(false);
     }
   };
-
   const toggleSelectSupplier = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -166,15 +162,15 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
       tradeName: d.tradeName,
       cnpj: d.cnpj,
       category: d.category,
-      contactChannel: d.contactChannel || 'WhatsApp',
+      contactChannel: d.contactChannel,
       contact: d.contact,
-      contactPerson: d.contactPerson || 'Atendimento Comercial',
-      leadTimeDays: d.leadTimeDays || 3,
-      paymentTerms: d.paymentTerms || '28 DDL',
-      city: d.city || city,
-      state: d.state || state,
-      rating: d.rating || 4.8,
-      notes: d.notes || (d.distanceKm ? `Localizado a ${d.distanceKm} km da obra.` : undefined),
+      contactPerson: d.contactPerson,
+      leadTimeDays: d.leadTimeDays,
+      paymentTerms: d.paymentTerms,
+      city: d.city,
+      state: d.state,
+      rating: d.rating,
+      notes: d.notes,
       address: d.address,
       neighborhood: d.neighborhood,
       distanceKm: d.distanceKm,
@@ -198,7 +194,7 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
             <div>
               <h2 className="text-xl font-bold tracking-tight">Busca Automática de Fornecedores por Região</h2>
               <p className="text-xs text-indigo-200 mt-0.5">
-                Localize depósitos, distribuidores e fábricas no raio de interesse da sua obra com dados de contato reais.
+                Dados do OpenStreetMap, sujeitos à disponibilidade e atualização pela comunidade. Distâncias em linha reta.
               </p>
             </div>
           </div>
@@ -379,7 +375,7 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
               <button
                 type="button"
                 onClick={handleExecuteSearch}
-                disabled={isSearching || !city}
+                disabled={isSearching || !city.trim() || state.trim().length !== 2}
                 className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-medium rounded-xl text-sm shadow-sm transition-all hover:shadow-md cursor-pointer"
               >
                 {isSearching ? (
@@ -483,7 +479,7 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
                             {sup.distanceKm !== undefined && (
                               <span className="shrink-0 text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
                                 <Navigation className="w-3 h-3 text-emerald-600" />
-                                {sup.distanceKm} km da obra
+                                {sup.distanceKm} km do ponto de busca
                               </span>
                             )}
                           </div>
@@ -499,11 +495,11 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
                             </span>
                             <span className="inline-flex items-center gap-1 text-slate-600">
                               <MapPin className="w-3 h-3 text-slate-400" />
-                              {sup.address || `${sup.neighborhood ? `${sup.neighborhood}, ` : ''}${sup.city} - ${sup.state}`}
+                              {sup.address || 'Endereço não informado'}
                             </span>
                             <span className="inline-flex items-center gap-1 text-slate-700 font-medium">
                               <Phone className="w-3 h-3 text-emerald-600" />
-                              {sup.contactChannel}: {sup.contact}
+                              {sup.contact ? `${sup.contactChannel}: ${sup.contact}` : 'Contato não informado'}
                             </span>
                           </div>
 
@@ -532,6 +528,7 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
         {/* Modal Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
           <div className="text-xs text-slate-600">
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>{' · '}
             {selectedIds.size > 0 ? (
               <span className="font-semibold text-indigo-900">
                 {selectedIds.size} de {discoveredList.length} fornecedores selecionados para importação
@@ -565,169 +562,3 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
     </div>
   );
 };
-
-// Client-side fallback generator for offline or direct regional search
-function generateFallbackSuppliers(
-  city: string,
-  state: string,
-  neighborhood: string,
-  radius: number,
-  category: string,
-  keywords: string
-): DiscoveredSupplier[] {
-  const dddMap: Record<string, string> = {
-    SP: '11', RJ: '21', MG: '31', PR: '41', RS: '51', SC: '48', BA: '71', PE: '81', DF: '61', GO: '62'
-  };
-  const ddd = dddMap[state.toUpperCase()] || '11';
-
-  const baseDirectory = [
-    {
-      name: `Comércio e Distribuição de Materiais ${city} Ltda`,
-      tradeName: `Depósito Central de ${city}`,
-      category: 'Materiais Básicos / Cimento & Areia',
-      cnpj: '18.423.901/0001-44',
-      contact: `(${ddd}) 98711-2200`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Roberto Carlos (Vendas)',
-      leadTimeDays: 2,
-      paymentTerms: '28 DDL faturado',
-      neighborhood: neighborhood || 'Distrito Industrial',
-      specialties: ['Cimento CP-II e CP-V', 'Areia Média Lavada', 'Brita 1 e 2', 'Tijolos Cerâmicos'],
-      rating: 4.8
-    },
-    {
-      name: `Aços e Ferragens Regional ${state} S/A`,
-      tradeName: `Aço Forte ${city}`,
-      category: 'Aço & Armações',
-      cnpj: '25.612.389/0001-88',
-      contact: `(${ddd}) 99654-8899`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Marina Duarte (Engenharia)',
-      leadTimeDays: 3,
-      paymentTerms: 'Boleto 21/28 dias',
-      neighborhood: neighborhood || 'Vila Industrial',
-      specialties: ['Aço CA-50 e CA-60', 'Corte e Dobra', 'Malha Pop Armada', 'Vigas Soldadas'],
-      rating: 4.9
-    },
-    {
-      name: `EletroRede Distribuidora de Materiais Elétricos`,
-      tradeName: `EletroRede ${city}`,
-      category: 'Elétrica & Iluminação',
-      cnpj: '31.789.012/0001-15',
-      contact: `(${ddd}) 99122-3344`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Eduardo Martins',
-      leadTimeDays: 2,
-      paymentTerms: '30 DDL',
-      neighborhood: neighborhood || 'Centro Empresarial',
-      specialties: ['Cabos Cobre NBR', 'Disjuntores DIN', 'Quadros de Distribuição', 'Conduítes Corrugados'],
-      rating: 4.7
-    },
-    {
-      name: `Tubos e Hidráulica Brasil Distribuição`,
-      tradeName: `Hidro Express ${city}`,
-      category: 'Hidrossanitário',
-      cnpj: '42.109.876/0001-22',
-      contact: `(${ddd}) 98833-4455`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Camila Peixoto',
-      leadTimeDays: 2,
-      paymentTerms: 'À vista 5% desc. ou 28 DDL',
-      neighborhood: neighborhood || 'Parque das Nações',
-      specialties: ['Tubulação PVC Esgoto e Soldável', 'Tubos PPR Água Quente', 'Caixas d’Água', 'Metais e Válvulas'],
-      rating: 4.8
-    },
-    {
-      name: `MegaPisos e Revestimentos Cerâmicos`,
-      tradeName: `MegaPisos ${city}`,
-      category: 'Acabamentos & Revestimentos',
-      cnpj: '53.490.123/0001-77',
-      contact: `(${ddd}) 99777-6611`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Thiago Nogueira',
-      leadTimeDays: 5,
-      paymentTerms: 'Entrada 30% + 3x no boleto',
-      neighborhood: neighborhood || 'Polo Comercial',
-      specialties: ['Porcelanatos Retificados', 'Argamassas AC-III', 'Rejuntes Resinados', 'Soleiras de Granito'],
-      rating: 4.6
-    },
-    {
-      name: `Madeireira e Compensados União`,
-      tradeName: `Madeireira União ${city}`,
-      category: 'Madeiras & Formas',
-      cnpj: '64.890.345/0001-99',
-      contact: `(${ddd}) 99233-1122`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Valter Silva',
-      leadTimeDays: 3,
-      paymentTerms: 'Boleto 21 dias',
-      neighborhood: neighborhood || 'Jardim São Paulo',
-      specialties: ['Compensado Resinado 12/15/18mm', 'Pontaletes de Eucalipto', 'Tábuas de Pinus', 'Sarrafo e Vigas'],
-      rating: 4.5
-    },
-    {
-      name: `Esquadrias de Alumínio e Vidraçaria Nobre`,
-      tradeName: `Esquadrias Nobre ${city}`,
-      category: 'Esquadrias & Vidros',
-      cnpj: '71.234.567/0001-33',
-      contact: `(${ddd}) 99344-7788`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Lucas Ramos',
-      leadTimeDays: 10,
-      paymentTerms: '40% sinal + restante na instalação',
-      neighborhood: neighborhood || 'Parque Industrial',
-      specialties: ['Linha Suprema e Gold', 'Portas Balcão', 'Vidros Temperados e Laminados', 'Guarda-corpos'],
-      rating: 4.7
-    },
-    {
-      name: `Distribuidora de Tintas e Químicos da Construção`,
-      tradeName: `Tintas & Proteção ${city}`,
-      category: 'Tintas & Impermeabilização',
-      cnpj: '82.345.678/0001-55',
-      contact: `(${ddd}) 99888-2233`,
-      contactChannel: 'WhatsApp',
-      contactPerson: 'Renato Faria',
-      leadTimeDays: 2,
-      paymentTerms: '28 DDL',
-      neighborhood: neighborhood || 'Avenida Comercial',
-      specialties: ['Impermeabilizantes Elastoméricos', 'Tintas Acrílicas Premium', 'Texturas e Grafiato', 'Seladores'],
-      rating: 4.8
-    }
-  ];
-
-  let filtered = baseDirectory;
-  if (category && category !== 'Todos') {
-    filtered = filtered.filter(f => f.category.toLowerCase().includes(category.toLowerCase()) || category.toLowerCase().includes(f.category.toLowerCase()));
-  }
-  if (keywords && keywords.trim()) {
-    const kw = keywords.toLowerCase();
-    filtered = filtered.filter(f => 
-      f.name.toLowerCase().includes(kw) || 
-      f.tradeName.toLowerCase().includes(kw) || 
-      f.specialties.some(s => s.toLowerCase().includes(kw))
-    );
-  }
-
-  return filtered.map((item, idx) => {
-    const dist = Math.min(radius, Math.round(((idx + 1) * 3.2 + 1.4) * 10) / 10);
-    return {
-      id: `disc-local-${idx + 1}-${Date.now().toString(36)}`,
-      name: item.name,
-      tradeName: item.tradeName,
-      cnpj: item.cnpj,
-      category: item.category,
-      contactChannel: (item.contactChannel as 'WhatsApp' | 'Email') || 'WhatsApp',
-      contact: item.contact,
-      contactPerson: item.contactPerson,
-      leadTimeDays: item.leadTimeDays,
-      paymentTerms: item.paymentTerms,
-      city,
-      state: state.toUpperCase(),
-      neighborhood: item.neighborhood,
-      address: `Av. Principal, ${100 * (idx + 1)}, ${item.neighborhood}, ${city} - ${state.toUpperCase()}`,
-      distanceKm: dist,
-      specialties: item.specialties,
-      rating: item.rating
-    };
-  });
-}

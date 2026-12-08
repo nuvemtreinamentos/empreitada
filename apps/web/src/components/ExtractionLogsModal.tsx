@@ -35,57 +35,19 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Fallback demo/sample logs if project has not run an extraction yet
-  const displayLogs: DocumentExtractionLog[] = logs.length > 0 ? logs : [
-    {
-      documentId: 'demo-log-1',
-      fileName: 'Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf',
-      documentType: 'Projeto Executivo / Arquitetônico',
-      processedAt: new Date().toISOString(),
-      itemsExtractedCount: 22,
-      pdfPigLog: {
-        fileName: 'Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf',
-        documentType: 'Projeto Executivo / Arquitetônico',
-        totalPages: 2,
-        extractedCharCount: 8420,
-        extractionDurationMs: 240,
-        success: true,
-        pages: [
-          {
-            pageNumber: 1,
-            width: 1683.0,
-            height: 1190.0,
-            wordCount: 420,
-            sampleText: 'PROJETO EXECUTIVO - RESIDENCIAL JP18. QUADRO DE PORTAS: P01 (Pivotante 1,20x3,00m), P02 (Giro 0,90x2,20m)...',
-            scheduleDetected: 'Quadros técnicos e legendas laterais identificados (X >= 65% largura)'
-          },
-          {
-            pageNumber: 2,
-            width: 1683.0,
-            height: 1190.0,
-            wordCount: 310,
-            sampleText: 'VEGETAÇÃO E PAISAGISMO: Palmeira Imperial muda 2,5m (4 un), Grama Esmeralda em Placas (180 m²). LEGENDA ELÉTRICA: Interruptores 10A...',
-            scheduleDetected: 'Quadro de Vegetação e Legenda de Instalações Elétricas'
-          }
-        ],
-        rawExtractedText: `=== QUADROS TÉCNICOS E LEGENDAS (PÁGINA 1) ===\nQUADRO DE PORTAS:\nP01 | SALA DE ESTAR | 1,20x3,00m | QT: 1 | Pivotante Madeira Maciça\nP02 | GARAGEM | 0,90x2,20m | QT: 1 | Abrir Simples c/ Veneziana Alumínio\nP03 | ÁREA GOURMET | 3,50x2,20m | QT: 1 | Correr 3 Folhas Alumínio\nP04 | DORM. 01; SUÍTE 02 | 0,90x2,15m | QT: 2 | Correr 1 Folha Embutida\nP05 | ESCRITÓRIO; SUÍTE 01; MASTER | 0,90x2,15m | QT: 3 | Abrir Simples Madeira Semi-Oca\nP06 | LAVANDERIA | 0,90x2,20m | QT: 1 | Abrir Simples c/ Veneziana\nP07 | SUÍTE MASTER | 2,50x2,20m | QT: 1 | Correr 2 Folhas Alumínio\nP08 | BANHOS | 0,80x2,15m | QT: 3 | Abrir Simples Madeira Semi-Oca\n\nQUADRO DE JANELAS:\nJ01 | COZINHA | 2,00x1,20m | QT: 1 | Correr 2 Folhas Alumínio Preto\nJ02 | DORMITÓRIOS | 1,50x1,20m | QT: 2 | Correr 2 Folhas c/ Veneziana Integrada\nJ03 | BANHOS | 0,60x0,60m | QT: 3 | Maxim-Ar Vidro Miniboreal\n\n=== VEGETAÇÃO E PAISAGISMO (PÁGINA 2) ===\nPalmeira Imperial muda 2,5m | QT: 4 un\nGrama Esmeralda em Placas | QT: 180 m²\nGuaimbé em Vaso Cerâmico | QT: 6 un\n\n=== LEGENDA ELÉTRICA E ILUMINAÇÃO ===\nInterruptor Simples 1 Tecla 10A Tramontina | QT: 16 un\nInterruptor Paralelo (Three-Way) 1 Tecla 10A | QT: 8 un\nTomada 2P+T 10A | QT: 32 un\nTomada 2P+T 20A (Cozinha/Lavanderia) | QT: 10 un\nPonto de Ar-Condicionado 220V | QT: 4 un`,
-        cadReconstructionOutput: `Tabelas CAD reconstruídas para Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf:\n- [Esquadrias & Portas] Porta Pivotante de Madeira Maciça 1,20x3,00m P01 (1 un)\n- [Esquadrias & Portas] Porta Abrir Simples c/ Veneziana Alumínio 0,90x2,20m P02 (1 un)\n- [Esquadrias & Portas] Porta de Correr 3 Folhas Alumínio 3,50x2,20m P03 (1 un)\n- [Esquadrias & Portas] Porta de Madeira Semi-Oca 0,80x2,15m P08 (3 un)\n- [Esquadrias & Portas] Janela de Correr 2 Folhas Alumínio 2,00x1,20m J01 (1 un)\n- [Esquadrias & Portas] Janela Maxim-Ar Vidro Miniboreal 0,60x0,60m J03 (3 un)\n- [Paisagismo] Palmeira Imperial muda 2,5m (4 un)\n- [Paisagismo] Grama Esmeralda em Placas (180 m²)\n- [Elétrico & Iluminação] Interruptor Simples 1 Tecla 10A (16 un)\n- [Elétrico & Iluminação] Tomada 2P+T 10A (32 un)`
-      },
-      llmLog: {
-        modelUsed: 'qwen3.5:9b',
-        provider: 'Ollama local',
-        durationMs: 1420,
-        success: true,
-        itemsParsedCount: 22,
-        warnings: [],
-        systemPrompt: `Você é o BuildTrack AI, um engenheiro civil orçamentista sênior especialista em quantitativos de obras e projetos executivos de arquitetura e complementares brasileiros (SINAPI/TCPO/NBR).\nSua missão é extrair RIGOROSAMENTE os materiais, portas, esquadrias, itens elétricos, vegetação/paisagismo e acabamentos REAIS contidos nos documentos e pranchas fornecidos.\nREGRAS OBRIGATÓRIAS:\n1. Extraia EXCLUSIVAMENTE itens que realmente constam no documento analisado. NUNCA invente itens genéricos (como tijolos de vedação, blocos cerâmicos, argamassa genérica de assentamento ou telhas) caso eles NÃO estejam no texto ou tabelas fornecidas.\n2. Dê total atenção aos quadros técnicos, tabelas e legendas: QUADRO DE PORTAS (P01..P13), QUADRO DE JANELAS (J01..J05), VEGETAÇÃO, ILUMINAÇÃO.\n3. Retorne ESTRITAMENTE um array JSON de objetos [ { name, category, quantity, unit, estimatedUnitCost, wastePercent, sourceDocument } ].`,
-        userPrompt: `Projeto: Residencial Reserva das Flores\nTipologia: Residencial Unifamiliar\nÁrea Construída: 240.0 m²\nPavimentos: 2\n\nCONTEÚDO TEXTUAL EXTRAÍDO DOS ARQUIVOS E PRANCHAS DO PROJETO:\n[QUADRO DE PORTAS P01..P13, QUADRO DE JANELAS J01..J05, VEGETAÇÃO, LEGENDA ELÉTRICA]\n\nINSTRUÇÃO: Extraia todos os itens encontrados estritamente em formato JSON.`,
-        rawResponse: `[\n  {\n    "name": "Porta Pivotante de Madeira Maciça 1,20x3,00m P01",\n    "category": "Esquadrias & Portas",\n    "quantity": 1,\n    "unit": "un",\n    "estimatedUnitCost": 1850.00,\n    "wastePercent": 0.0,\n    "sourceDocument": "Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf"\n  },\n  {\n    "name": "Porta de Madeira Semi-Oca 0,80x2,15m P08",\n    "category": "Esquadrias & Portas",\n    "quantity": 3,\n    "unit": "un",\n    "estimatedUnitCost": 580.00,\n    "wastePercent": 0.0,\n    "sourceDocument": "Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf"\n  },\n  {\n    "name": "Palmeira Imperial muda 2,5m",\n    "category": "Paisagismo",\n    "quantity": 4,\n    "unit": "un",\n    "estimatedUnitCost": 350.00,\n    "wastePercent": 0.0,\n    "sourceDocument": "Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf"\n  },\n  {\n    "name": "Grama Esmeralda em Placas",\n    "category": "Paisagismo",\n    "quantity": 180,\n    "unit": "m²",\n    "estimatedUnitCost": 14.50,\n    "wastePercent": 5.0,\n    "sourceDocument": "Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf"\n  },\n  {\n    "name": "Interruptor Simples 1 Tecla 10A Tramontina",\n    "category": "Elétrico & Iluminação",\n    "quantity": 16,\n    "unit": "un",\n    "estimatedUnitCost": 28.50,\n    "wastePercent": 0.0,\n    "sourceDocument": "Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf"\n  }\n]`
-      }
-    }
-  ];
+  const displayLogs = logs;
 
   const currentDoc = displayLogs[selectedDocIndex] || displayLogs[0];
+  if (!currentDoc) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4">
+        <div className="rounded-xl bg-white p-6 text-slate-900">
+          <p>Não há registros de extração para esta obra.</p>
+          <button type="button" onClick={onClose} className="mt-4 rounded bg-slate-900 px-4 py-2 text-white">Fechar</button>
+        </div>
+      </div>
+    );
+  }
 
   const handleCopyAll = () => {
     const fullLogText = JSON.stringify(displayLogs, null, 2);

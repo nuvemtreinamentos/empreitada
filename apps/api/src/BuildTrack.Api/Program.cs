@@ -15,6 +15,11 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
     });
+builder.Services.AddHttpClient("OpenStreetMap", client =>
+{
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("BuildTrack/1.0 (https://github.com/nuvemtreinamentos/empreitada)");
+    client.Timeout = TimeSpan.FromSeconds(40);
+});
 
 // 3. Configure Supabase JWT Authentication
 var jwtSecret = builder.Configuration["Supabase:JwtSecret"] ?? "your-super-secret-jwt-key-with-at-least-32-chars-for-dev";

@@ -271,6 +271,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   // Real multimodal analysis using Ollama Qwen3-VL via the backend API
   const runOllamaVisionPipeline = async (file: File, _base64Url: string) => {
     setIsAnalyzing(true);
+    setAnalysisResult(null);
     setAnalysisProgress(15);
     setAnalysisStep('1/3: Orientação horizontal ajustada (16:9). Extraindo frames do canteiro...');
 
@@ -288,7 +289,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       const formData = new FormData();
       formData.append('file', file);
       formData.append('projectName', project?.name || 'Projeto Atual');
-      formData.append('milestoneName', project?.currentMilestone || 'Fundações & Terraplenagem');
+      formData.append('milestoneName', project?.currentMilestone || '');
 
       const response = await fetch('/api/site-photos/analyze-direct', {
         method: 'POST',
@@ -301,11 +302,15 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
       if (response.ok) {
         const data = await response.json();
-        const stageName = data.milestoneDetected || project?.currentMilestone || 'Fundações & Terraplenagem';
-        const stageProgress = Number(data.stageProgressPercent ?? data.overallMilestoneProgress) || 30.0;
-        const overallProgress = Number(data.overallProgressPercent ?? data.estimatedProgressDelta) || 5.0;
-        const scheduleDesc = data.scheduleDescription || 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.';
-        const formattedSum = data.formattedSummary || `${scheduleDesc.replace(/\.$/, '')}. Estimado ${stageProgress.toFixed(0)}% concluído da ${stageName.toLowerCase()}, e ${overallProgress.toFixed(0)}% da construção como um todo.`;
+        if (!data.success || data.stageProgressPercent == null || data.overallProgressPercent == null ||
+            !data.scheduleDescription || !data.formattedSummary) {
+          throw new Error(data.errorMessage || 'A análise retornou dados incompletos.');
+        }
+        const stageName = data.milestoneDetected || project?.currentMilestone || 'Etapa não informada';
+        const stageProgress = Number(data.stageProgressPercent);
+        const overallProgress = Number(data.overallProgressPercent);
+        const scheduleDesc = data.scheduleDescription;
+        const formattedSum = data.formattedSummary;
 
         setAnalysisResult({
           stage: stageName,
@@ -313,55 +318,26 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
           overallProgressPercent: overallProgress,
           scheduleDescription: scheduleDesc,
           formattedSummary: formattedSum,
-          qualityAlert: (data.qualityIssues && data.qualityIssues.join(' ')) || 'NBR 6122 / NBR 6118: Serviços e alinhamentos conforme projeto executivo.',
-          safetyAlert: (data.safetyIssues && data.safetyIssues.join(' ')) || 'NR-18: Canteiro de obras isolado e operários com proteção individual.',
-          recommendations: data.recommendedActions && data.recommendedActions.length > 0 ? data.recommendedActions : [
-            'Conferir armaduras e alinhamento antes do próximo avanço',
-            'Registrar avanço no diário oficial da obra'
-          ],
+          qualityAlert: data.qualityIssues?.join(' ') || 'Nenhuma informação fornecida pelo modelo.',
+          safetyAlert: data.safetyIssues?.join(' ') || 'Nenhuma informação fornecida pelo modelo.',
+          recommendations: data.recommendedActions || [],
           timestamp: `Hoje às ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${file.name})`,
-          modelUsed: data.modelUsed || 'Ollama Qwen3-VL (qwen3-vl:8b)',
-          modelConfidence: Number(data.modelConfidence) || 0.95
+          modelUsed: data.modelUsed || 'Modelo não informado',
+          modelConfidence: Number(data.modelConfidence) || 0
         });
       } else {
-        console.warn('API returned non-200, applying client-side fallback');
-        applyClientFallback(file.name);
+        throw new Error(`API retornou erro ${response.status}`);
       }
     } catch (err) {
       console.error('Error contacting Ollama vision backend:', err);
       clearTimeout(stepTimer1);
       clearTimeout(stepTimer2);
-      applyClientFallback(file.name);
+      alert(`Não foi possível analisar a foto: ${err instanceof Error ? err.message : 'erro desconhecido'}.`);
     } finally {
       setIsAnalyzing(false);
       setAnalysisProgress(100);
       setAnalysisStep('');
     }
-  };
-
-  const applyClientFallback = (filename: string) => {
-    const stageName = project?.currentMilestone || 'Fundações & Terraplenagem';
-    const stageProgress = 30.0;
-    const overallProgress = 5.0;
-    const scheduleDesc = 'Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.';
-    const formattedSum = `Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado ${stageProgress.toFixed(0)}% concluído da fundação, e ${overallProgress.toFixed(0)}% da construção como um todo.`;
-
-    setAnalysisResult({
-      stage: stageName,
-      stageProgressPercent: stageProgress,
-      overallProgressPercent: overallProgress,
-      scheduleDescription: scheduleDesc,
-      formattedSummary: formattedSum,
-      qualityAlert: 'NBR 6122 (Fundações): Locação das estacas e escavação de sapatas conforme projeto estrutural.',
-      safetyAlert: 'NR-18: Canteiro com proteção contra quedas e isolamento perimetral das escavações.',
-      recommendations: [
-        'Concluir montagem das fôrmas e armaduras das vigas baldrame.',
-        'Liberar medição física para validação do cliente.'
-      ],
-      timestamp: `Hoje às ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} (${filename})`,
-      modelUsed: 'Ollama Qwen3-VL (qwen3-vl:8b)',
-      modelConfidence: 0.94
-    });
   };
 
   const handleApproveAnalysis = () => {

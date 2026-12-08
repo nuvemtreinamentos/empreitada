@@ -1,4 +1,3 @@
-using BuildTrack.Application.Contracts;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BuildTrack.Api.Controllers;
@@ -7,46 +6,21 @@ namespace BuildTrack.Api.Controllers;
 [Route("api/[controller]")]
 public class ContractsController : ControllerBase
 {
-    private readonly IContractService _contractService;
-
-    public ContractsController(IContractService contractService)
-    {
-        _contractService = contractService;
-    }
+    private ObjectResult Unavailable() =>
+        StatusCode(503, "Fluxo de contratos indisponível: assinatura e envio ainda não estão configurados.");
 
     [HttpGet("project/{projectId:guid}")]
-    public async Task<ActionResult<ContractDto>> GetContract(Guid projectId, CancellationToken ct)
-    {
-        var contract = await _contractService.GetContractByProjectAsync(projectId, ct);
-        if (contract == null) return NotFound();
-        return Ok(contract);
-    }
+    public IActionResult GetContract(Guid projectId) => Unavailable();
 
     [HttpPost("generate")]
-    public async Task<ActionResult<ContractDto>> GenerateContract([FromBody] GenerateContractRequest request, CancellationToken ct)
-    {
-        var contract = await _contractService.GenerateContractAsync(request, ct);
-        return Ok(contract);
-    }
+    public IActionResult GenerateContract() => Unavailable();
 
     [HttpPost("contractor-sign")]
-    public async Task<ActionResult<ContractDto>> UploadContractorSigned([FromBody] UploadContractorSignedRequest request, CancellationToken ct)
-    {
-        var contract = await _contractService.UploadContractorSignedAsync(request, ct);
-        return Ok(contract);
-    }
+    public IActionResult UploadContractorSigned() => Unavailable();
 
     [HttpPost("send-client-whatsapp")]
-    public async Task<ActionResult<WhatsAppSimulationResponse>> SendClientWhatsApp([FromBody] SendClientWhatsAppRequest request, CancellationToken ct)
-    {
-        var response = await _contractService.SendContractToClientWhatsAppAsync(request, ct);
-        return Ok(response);
-    }
+    public IActionResult SendClientWhatsApp() => Unavailable();
 
     [HttpPost("client-sign")]
-    public async Task<ActionResult<ContractDto>> ReceiveClientSigned([FromBody] ReceiveClientSignedRequest request, CancellationToken ct)
-    {
-        var contract = await _contractService.ReceiveClientSignedContractAsync(request, ct);
-        return Ok(contract);
-    }
+    public IActionResult ReceiveClientSigned() => Unavailable();
 }

@@ -6,8 +6,6 @@ import { GanttView } from './components/GanttView';
 import { CrewCapacityView } from './components/CrewCapacityView';
 import { ProcurementQueueView } from './components/ProcurementQueueView';
 import { PhotoAnalysisTimelineView } from './components/PhotoAnalysisTimelineView';
-import { MessageApprovalsView } from './components/MessageApprovalsView';
-import { ContractWorkflowView } from './components/ContractWorkflowView';
 import { SuppliersManagementView } from './components/SuppliersManagementView';
 import { WorkerHousingView } from './components/WorkerHousingView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
@@ -576,8 +574,16 @@ const DashboardContent: React.FC = () => {
             )}
             {activeTab === 'housing' && <WorkerHousingView project={selectedProject} />}
             {activeTab === 'photos' && <PhotoAnalysisTimelineView project={selectedProject} />}
-            {activeTab === 'approvals' && <MessageApprovalsView project={selectedProject} />}
-            {activeTab === 'contract' && <ContractWorkflowView project={selectedProject} />}
+            {activeTab === 'approvals' && (
+              <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-900">
+                Envio de mensagens indisponível: os provedores de WhatsApp e e-mail ainda não estão configurados.
+              </div>
+            )}
+            {activeTab === 'contract' && (
+              <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-900">
+                Fluxo de contratos indisponível: as integrações de assinatura e envio ainda não estão configuradas.
+              </div>
+            )}
           </>
         )}
       </main>

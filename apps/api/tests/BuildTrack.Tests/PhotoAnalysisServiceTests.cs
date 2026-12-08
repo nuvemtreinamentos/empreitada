@@ -12,6 +12,19 @@ namespace BuildTrack.Tests;
 
 public class PhotoAnalysisServiceTests
 {
+    [Fact]
+    public async Task AnalyzeDirect_WhenProviderFails_DoesNotReturnInventedAnalysis()
+    {
+        using var context = CreateInMemoryDbContext();
+        var llm = new Mock<ILlmProvider>();
+        llm.Setup(l => l.GenerateStructuredAsync<StructuredPhotoAnalysisLlmOutput>(It.IsAny<LlmPrompt>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmStructuredResponse<StructuredPhotoAnalysisLlmOutput>(false, null, "", "Modelo indisponível"));
+        var service = new PhotoAnalysisService(context, Mock.Of<IDetector>(), llm.Object, NullLogger<PhotoAnalysisService>.Instance);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.AnalyzeDirectAsync([1, 2, 3]));
+        Assert.Equal("Modelo indisponível", error.Message);
+    }
+
     private ApplicationDbContext CreateInMemoryDbContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()

@@ -4,7 +4,7 @@ export interface Supplier {
   tradeName?: string;
   cnpj?: string;
   category: string;
-  contactChannel: 'WhatsApp' | 'Email';
+  contactChannel: 'WhatsApp' | 'Email' | 'Telefone';
   contact: string;
   contactPerson?: string;
   leadTimeDays: number;
@@ -43,7 +43,7 @@ export interface ProjectQuotation {
   supplierId: string;
   supplierName: string;
   supplierContact: string;
-  supplierChannel: 'WhatsApp' | 'Email';
+  supplierChannel: 'WhatsApp' | 'Email' | 'Telefone';
   requestedAt: string;
   status: 'requested' | 'received' | 'approved' | 'rejected';
   items: QuotedMaterialItem[];

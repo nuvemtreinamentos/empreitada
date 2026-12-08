@@ -25,7 +25,7 @@ app.add_middleware(
 @app.get("/health")
 def health():
     return {
-        "status": "healthy",
+        "status": "healthy" if detector_instance.model is not None else "unavailable",
         "service": "yolo-service",
         "model": settings.model_name,
         "detector_loaded": detector_instance.model is not None
@@ -36,6 +36,8 @@ async def detect(
     file: UploadFile = File(...),
     confidence: float = Query(default=0.40, ge=0.0, le=1.0)
 ):
+    if detector_instance.model is None:
+        raise HTTPException(status_code=503, detail="YOLO model is unavailable")
     try:
         contents = await file.read()
         image = Image.open(io.BytesIO(contents)).convert("RGB")
@@ -57,6 +59,8 @@ async def detect_url(
     request: DetectUrlRequest,
     confidence: float = Query(default=0.40, ge=0.0, le=1.0)
 ):
+    if detector_instance.model is None:
+        raise HTTPException(status_code=503, detail="YOLO model is unavailable")
     try:
         resp = requests.get(request.imageUrl, timeout=10)
         resp.raise_for_status()
