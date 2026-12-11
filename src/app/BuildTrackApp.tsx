@@ -1,0 +1,511 @@
+// @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
+import React, { useState } from 'react';
+import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
+import { ProjectListView, ProjectSummary } from './components/ProjectListView';
+import { OnboardingWizard, WizardFormData, BomItem, MilestoneItem } from './components/OnboardingWizard';
+import { GanttView } from './components/GanttView';
+import { CrewCapacityView } from './components/CrewCapacityView';
+import { ProcurementQueueView } from './components/ProcurementQueueView';
+import { PhotoAnalysisTimelineView } from './components/PhotoAnalysisTimelineView';
+import { SuppliersManagementView } from './components/SuppliersManagementView';
+import { WorkerHousingView } from './components/WorkerHousingView';
+import { WeeklyReportModal } from './components/WeeklyReportModal';
+import { ContractorPricingSettingsModal } from './components/ContractorPricingSettingsModal';
+import { DocumentExtractionLog } from './types/extractionLogs';
+import { calculateExecutedProgress } from './utils/projectProgress';
+import {
+  Building2,
+  Users,
+  Package,
+  FileText,
+  PlusCircle,
+  TrendingUp,
+  Clock,
+  ArrowLeft,
+  Layers,
+  MapPin,
+  Truck
+} from 'lucide-react';
+
+const STORAGE_KEY = 'buildtrack_projects';
+
+const DashboardContent: React.FC = () => {
+  const { t } = useTranslation();
+
+  // Persistent list of projects initialized from localStorage
+  const [projects, setProjects] = useState<ProjectSummary[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to parse cached projects:', e);
+    }
+    return [];
+  });
+
+  // By default, selectedProject starts as null so initial load shows only the list of projects
+  const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
+  const [showWizard, setShowWizard] = useState(false);
+  const [showSuppliers, setShowSuppliers] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [showPricing, setShowPricing] = useState(false);
+
+  const handleSelectProject = (project: ProjectSummary) => {
+    setSelectedProject(project);
+    setShowSuppliers(false);
+    setActiveTab('dashboard');
+  };
+
+  const handleBackToProjects = () => {
+    setSelectedProject(null);
+    setShowSuppliers(false);
+    setShowWizard(false);
+    setShowReport(false);
+    setShowPricing(false);
+    setActiveTab('dashboard');
+  };
+
+  const handleCreateProject = (formData: WizardFormData) => {
+    const totalWorkers = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
+    const firstMilestone = formData.milestones[0]?.name || '1. Canteiro de Obras & Terraplenagem';
+    const locationStr = `${formData.neighborhood ? `${formData.neighborhood}, ` : ''}${formData.city}, ${formData.state}`;
+    const indexRef = `${formData.referenceIndex}-${formData.state} (${formData.taxRegime === 'desonerado' ? 'Desonerado' : 'Não Desonerado'})`;
+
+    const newProject: ProjectSummary = {
+      id: `proj-${Date.now()}`,
+      name: formData.name || 'Nova Obra',
+      code: formData.code || `OBR-${new Date().getFullYear()}`,
+      typology: formData.typology || 'Residencial Unifamiliar',
+      location: locationStr,
+      state: formData.state || 'SP',
+      status: 'planning',
+      progress: 0.0,
+      budgetTotal: Number(formData.budget) || 500000,
+      budgetSpent: 0,
+      areaSqm: Number(formData.totalAreaM2) || 200,
+      startDate: formData.startDate ? formData.startDate.split('-').reverse().join('/') : new Date().toLocaleDateString('pt-BR'),
+      expectedEndDate: formData.targetEndDate ? formData.targetEndDate.split('-').reverse().join('/') : '31/12/2027',
+      activeWorkers: totalWorkers > 0 ? totalWorkers : 5,
+      currentMilestone: firstMilestone,
+      criticalPathSlackDays: 0,
+      indexReference: indexRef,
+      materials: formData.initialMaterials || [],
+      extractionLogs: formData.extractionLogs || [],
+      milestones: formData.milestones || [],
+      crewTeam: formData.crewTeam || [],
+      preferredSuppliers: formData.preferredSuppliers || []
+    };
+
+    const updatedProjects = [newProject, ...projects];
+    setProjects(updatedProjects);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedProjects));
+    } catch (e) {
+      console.error('Failed to save project to localStorage:', e);
+    }
+
+    setShowWizard(false);
+    setSelectedProject(newProject);
+    setActiveTab('dashboard');
+  };
+
+  const handleDeleteProject = (projectId: string) => {
+    const updated = projects.filter((p) => p.id !== projectId);
+    setProjects(updated);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to update projects after deletion:', e);
+    }
+    if (selectedProject?.id === projectId) {
+      setSelectedProject(null);
+    }
+  };
+
+  const handleUpdateProjectMaterials = (
+    projectId: string,
+    updatedMaterials: BomItem[],
+    logs?: DocumentExtractionLog[]
+  ) => {
+    const updated = projects.map((p) => {
+      if (p.id === projectId) {
+        return {
+          ...p,
+          materials: updatedMaterials,
+          extractionLogs: logs && logs.length > 0 ? logs : p.extractionLogs
+        };
+      }
+      return p;
+    });
+    setProjects(updated);
+    if (selectedProject?.id === projectId) {
+      setSelectedProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              materials: updatedMaterials,
+              extractionLogs: logs && logs.length > 0 ? logs : prev.extractionLogs
+            }
+          : null
+      );
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to update project materials:', e);
+    }
+  };
+
+  const handleUpdateProjectMilestones = (
+    projectId: string,
+    updatedMilestones: MilestoneItem[],
+    newProgress: number,
+    currentMilestone: string
+  ) => {
+    const updated = projects.map((p) => {
+      if (p.id === projectId) {
+        return {
+          ...p,
+          milestones: updatedMilestones,
+          progress: Number(newProgress.toFixed(1)),
+          currentMilestone: currentMilestone || p.currentMilestone,
+          status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : p.status) as ProjectSummary['status']
+        };
+      }
+      return p;
+    });
+    setProjects(updated);
+    if (selectedProject?.id === projectId) {
+      setSelectedProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              milestones: updatedMilestones,
+              progress: Number(newProgress.toFixed(1)),
+              currentMilestone: currentMilestone || prev.currentMilestone,
+              status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : prev.status) as ProjectSummary['status']
+            }
+          : null
+      );
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to update project milestones:', e);
+    }
+  };
+
+  const tabs: { id: typeof activeTab; label: string; badge?: string }[] = [
+    { id: 'dashboard', label: t.nav.dashboard },
+    { id: 'gantt', label: t.nav.gantt },
+    { id: 'procurement', label: t.nav.procurement },
+    { id: 'crews', label: t.nav.crews },
+    { id: 'photos', label: t.nav.photos },
+    { id: 'approvals', label: t.nav.approvals },
+    { id: 'contract', label: t.nav.contract, badge: 'WhatsApp' },
+    { id: 'housing', label: t.nav.housing || 'Alojamento da Equipe', badge: 'MCP' },
+  ];
+
+  return (
+    <div className="nike-app min-h-screen bg-white text-slate-900 flex flex-col font-sans">
+      {/* Main nav */}
+      <header className="bg-white sticky top-0 z-40 border-b border-slate-200">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-16 flex items-center gap-4">
+          <button type="button" onClick={handleBackToProjects} className="flex shrink-0 items-center gap-2" aria-label="BuildTrack — página inicial" title={t.projects.backToProjects}>
+            <Building2 className="h-6 w-6" />
+            <span className="font-display text-2xl italic">{t.appName}</span>
+          </button>
+          <nav aria-label="Navegação principal" className="flex items-center gap-5 text-sm font-medium min-w-0 flex-1 overflow-x-auto whitespace-nowrap">
+            <button type="button" onClick={handleBackToProjects} className="hover:text-slate-500">{t.projects.title}</button>
+            <button type="button" onClick={() => { setShowWizard(false); setShowSuppliers(true); }} className="hover:text-slate-500">{t.projects.suppliers || 'Fornecedores'}</button>
+            <button type="button" onClick={() => setShowPricing(true)} className="hover:text-slate-500">Precificação &amp; Pagamento</button>
+            {selectedProject && (
+              <button type="button" onClick={() => setShowReport(true)} className="flex items-center gap-1 hover:text-slate-500">
+                <FileText className="h-4 w-4" />
+                <span>{t.nav.report}</span>
+              </button>
+            )}
+          </nav>
+          <button
+            type="button"
+            onClick={() => { setShowSuppliers(false); setShowWizard(true); }}
+            className="flex shrink-0 items-center gap-2 px-3 sm:px-5 h-10 bg-slate-900 hover:bg-slate-600 text-white rounded-full text-sm font-medium transition"
+            aria-label={t.nav.onboarding}
+          >
+            <PlusCircle className="h-4 w-4" />
+            <span className="hidden sm:inline">{t.nav.onboarding}</span>
+          </button>
+        </div>
+
+        {selectedProject && !showWizard && !showSuppliers && (
+          <div className="max-w-[1440px] mx-auto px-6 flex gap-7 overflow-x-auto text-[15px] font-medium">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`py-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition ${
+                  activeTab === tab.id ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.badge && <span className="text-[10px] font-bold uppercase text-amber-600">{tab.badge}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+
+      {/* Main Content Area */}
+      <main className={`w-full flex-1 ${!selectedProject && !showWizard && !showSuppliers ? '' : 'max-w-[1440px] mx-auto px-6 py-8'}`}>
+        {showWizard ? (
+          <OnboardingWizard
+            onComplete={handleCreateProject}
+            onCancel={() => setShowWizard(false)}
+          />
+        ) : showSuppliers ? (
+          <SuppliersManagementView
+            projects={projects}
+            onBack={() => setShowSuppliers(false)}
+            onUpdateProjectMaterials={(projId, mats) => handleUpdateProjectMaterials(projId, mats)}
+            initialProjectId={selectedProject?.id}
+          />
+        ) : !selectedProject ? (
+          /* Initial Load: Only Project List View */
+          <ProjectListView
+            projects={projects}
+            onSelectProject={handleSelectProject}
+            onDeleteProject={handleDeleteProject}
+          />
+        ) : (
+          /* Project Selected: Detailed Operational Dashboard */
+          <>
+            {activeTab === 'dashboard' && (
+              <div className="space-y-6">
+                {/* Active Project Breadcrumb Header */}
+                <div className="pb-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                  <div className="flex items-center space-x-3">
+                    <button
+                      onClick={handleBackToProjects}
+                      className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-800 transition"
+                      title="Voltar para a lista de projetos"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+                    <div>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-[10px] font-mono font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
+                          {selectedProject.code}
+                        </span>
+                        <h2 className="font-display text-4xl md:text-5xl text-slate-900">
+                          {selectedProject.name}
+                        </h2>
+                      </div>
+                      <div className="flex items-center space-x-3 text-xs text-slate-500 mt-0.5">
+                        <span className="flex items-center space-x-1">
+                          <MapPin className="h-3 w-3 text-slate-400" />
+                          <span>{selectedProject.location}</span>
+                        </span>
+                        <span>•</span>
+                        <span className="flex items-center space-x-1">
+                          <Layers className="h-3 w-3 text-slate-400" />
+                          <span>Fase: {selectedProject.currentMilestone}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowSuppliers(true)}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold transition shadow-2xs"
+                      title="Gerenciar fornecedores e cotações"
+                    >
+                      <Truck className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Fornecedores</span>
+                    </button>
+                    <span className="text-xs text-slate-500 font-mono">
+                      Ref: <strong>{selectedProject.indexReference}</strong>
+                    </span>
+                    <button
+                      onClick={handleBackToProjects}
+                      className="text-xs text-amber-600 hover:text-amber-700 font-bold hover:underline"
+                    >
+                      {t.projects.backToProjects}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Metric Summary Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  {(() => {
+                    const overallExecuted = calculateExecutedProgress(selectedProject.milestones, selectedProject.progress);
+                    return (
+                      <div className="bg-slate-100 p-6 rounded-xl">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-500 uppercase">{t.overallProgress}</span>
+                          <TrendingUp className="h-4 w-4 text-emerald-500" />
+                        </div>
+                        <div className="mt-3 font-display text-4xl text-slate-800">
+                          {overallExecuted.toFixed(1)}%
+                        </div>
+                        <div className="mt-2 w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                          <div
+                            className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
+                            style={{ width: `${overallExecuted}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-slate-400 mt-1 block">
+                          Avanço Físico Real Executado (Confirmado pelo Usuário)
+                        </span>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="bg-slate-100 p-6 rounded-xl">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 uppercase">{t.scheduleHealth}</span>
+                      <Clock className="h-4 w-4 text-amber-500" />
+                    </div>
+                    <div className="mt-3 font-display text-4xl text-emerald-600">
+                      {selectedProject.criticalPathSlackDays <= 0 ? t.onTrack : t.delayed}
+                    </div>
+                    <span className="text-[11px] text-slate-500 mt-1 block">
+                      Caminho Crítico: {selectedProject.criticalPathSlackDays} dias de folga livre
+                    </span>
+                    <span className="text-[10px] text-slate-400 block">
+                      Término previsto: {selectedProject.expectedEndDate}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-100 p-6 rounded-xl">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 uppercase">Equipe & Disponibilidade</span>
+                      <Users className="h-4 w-4 text-emerald-500" />
+                    </div>
+                    <div className="mt-3 font-display text-4xl text-slate-800">
+                      {selectedProject.activeWorkers || 6} operários
+                    </div>
+                    <span className="text-[11px] text-emerald-600 font-bold mt-1 block">
+                      Foco em profissionais disponíveis
+                    </span>
+                    <span className="text-[10px] text-slate-400 block">
+                      Prontos para início imediato
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-100 p-6 rounded-xl">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 uppercase">Fila de Compras</span>
+                      <Package className="h-4 w-4 text-amber-500" />
+                    </div>
+                    <div className="mt-3 font-display text-4xl text-slate-900">
+                      {selectedProject.materials?.length || 0} Insumos
+                    </div>
+                    <span className="text-[11px] text-slate-500 mt-1 block">
+                      {selectedProject.materials && selectedProject.materials.length > 0
+                        ? `Orçamento BOM: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(
+                            selectedProject.materials.reduce((acc, m) => {
+                              const qty = Number(m.quantity) || 1;
+                              const waste = 1 + ((Number(m.wasteFactorPercent) || 0) / 100);
+                              const cost = Number(m.estimatedUnitCost) || 50;
+                              return acc + (qty * waste * cost);
+                            }, 0)
+                          )}`
+                        : 'Nenhum insumo extraído'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 block">
+                      {selectedProject.materials && selectedProject.materials.length > 0
+                        ? 'Extraídos das pranchas executivas'
+                        : 'Faça upload de projetos no cadastro'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Split Quick Previews */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <GanttView
+                    project={selectedProject}
+                    compact={true}
+                    onViewFullSchedule={() => setActiveTab('gantt')}
+                    onUpdateMilestones={(mils, prog, cur) => handleUpdateProjectMilestones(selectedProject.id, mils, prog, cur)}
+                  />
+                  <PhotoAnalysisTimelineView
+                    project={selectedProject}
+                    compact={true}
+                    onViewFullPhotos={() => setActiveTab('photos')}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <CrewCapacityView
+                    project={selectedProject}
+                    compact={true}
+                    onViewFullCrew={() => setActiveTab('crews')}
+                    onNavigateToHousing={() => setActiveTab('housing')}
+                  />
+                  <ProcurementQueueView
+                    project={selectedProject}
+                    compact={true}
+                    onViewFullProcurement={() => setActiveTab('procurement')}
+                    onUpdateMaterials={(mats, logs) => handleUpdateProjectMaterials(selectedProject.id, mats, logs)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'gantt' && (
+              <GanttView
+                project={selectedProject}
+                onUpdateMilestones={(mils, prog, cur) => handleUpdateProjectMilestones(selectedProject.id, mils, prog, cur)}
+              />
+            )}
+            {activeTab === 'procurement' && (
+              <ProcurementQueueView
+                project={selectedProject}
+                onUpdateMaterials={(mats, logs) => handleUpdateProjectMaterials(selectedProject.id, mats, logs)}
+              />
+            )}
+            {activeTab === 'crews' && (
+              <CrewCapacityView
+                project={selectedProject}
+                onNavigateToHousing={() => setActiveTab('housing')}
+              />
+            )}
+            {activeTab === 'housing' && <WorkerHousingView project={selectedProject} />}
+            {activeTab === 'photos' && <PhotoAnalysisTimelineView project={selectedProject} />}
+            {activeTab === 'approvals' && (
+              <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-900">
+                Envio de mensagens indisponível: os provedores de WhatsApp e e-mail ainda não estão configurados.
+              </div>
+            )}
+            {activeTab === 'contract' && (
+              <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-900">
+                Fluxo de contratos indisponível: as integrações de assinatura e envio ainda não estão configuradas.
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {showReport && <WeeklyReportModal onClose={() => setShowReport(false)} project={selectedProject} />}
+      <ContractorPricingSettingsModal isOpen={showPricing} onClose={() => setShowPricing(false)} />
+    </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <LanguageProvider>
+      <DashboardContent />
+    </LanguageProvider>
+  );
+};
+export default App;
+
