@@ -37,29 +37,36 @@ import { ExtractionLogsModal } from './ExtractionLogsModal';
 
 export interface WizardFormData {
   name: string;
-  code: string;
   description: string;
   ownerName: string;
   ownerContact: string;
   engineerName: string;
   creaCau: string;
+  otherParticipants: ProjectParticipant[];
   state: string;
   city: string;
   neighborhood: string;
   referenceIndex: string;
   taxRegime: string;
   typology: string;
-  lotAreaM2: number;
-  totalAreaM2: number;
-  floorsCount: number;
+  lotAreaM2: number | '';
+  totalAreaM2: number | '';
+  floorsCount: number | '';
   startDate: string;
   targetEndDate: string;
-  budget: number;
+  budget: number | '';
   milestones: MilestoneItem[];
   initialMaterials: BomItem[];
   extractionLogs?: DocumentExtractionLog[];
   crewTeam: CrewItem[];
   preferredSuppliers: SupplierItem[];
+}
+
+export interface ProjectParticipant {
+  id: string;
+  name: string;
+  role: string;
+  contact: string;
 }
 
 interface WizardProps {
@@ -111,44 +118,29 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
   // Form State
   const [formData, setFormData] = useState<WizardFormData>({
-    name: 'Residencial Reserva das Flores',
-    code: 'RRF-2026',
-    description: 'Sobrado moderno 3 suítes, energia solar e piscina',
-    ownerName: 'Carlos Eduardo Mendes',
-    ownerContact: '(19) 99821-4321',
-    engineerName: 'Eng. Thiago Alcantara',
-    creaCau: 'CREA-SP 5069871234/D',
-    state: 'SP',
-    city: 'Campinas',
-    neighborhood: 'Jardim das Palmeiras, Rua das Acácias, 140',
-    referenceIndex: 'SINAPI',
-    taxRegime: 'nao_desonerado',
-    typology: 'R1-N (Residencial Unifamiliar Padrão Normal)',
-    lotAreaM2: 360,
-    totalAreaM2: 240,
-    floorsCount: 2,
-    startDate: '2026-12-01',
-    targetEndDate: '2027-08-31',
-    budget: 720000,
-    milestones: [
-      { id: 'm1', name: '1. Canteiro & Terraplenagem', weight: 5 },
-      { id: 'm2', name: '2. Fundações & Baldrame', weight: 15 },
-      { id: 'm3', name: '3. Estrutura de Concreto Armado', weight: 25 },
-      { id: 'm4', name: '4. Alvenaria de Vedação', weight: 15 },
-      { id: 'm5', name: '5. Cobertura & Calhas', weight: 10 },
-      { id: 'm6', name: '6. Instalações Hidráulicas & Elétricas', weight: 10 },
-      { id: 'm7', name: '7. Revestimentos & Porcelanatos', weight: 12 },
-      { id: 'm8', name: '8. Pintura & Entrega Final', weight: 8 }
-    ] as MilestoneItem[],
+    name: '',
+    description: '',
+    ownerName: '',
+    ownerContact: '',
+    engineerName: '',
+    creaCau: '',
+    otherParticipants: [],
+    state: '',
+    city: '',
+    neighborhood: '',
+    referenceIndex: '',
+    taxRegime: '',
+    typology: '',
+    lotAreaM2: '',
+    totalAreaM2: '',
+    floorsCount: '',
+    startDate: '',
+    targetEndDate: '',
+    budget: '',
+    milestones: [] as MilestoneItem[],
     initialMaterials: [] as BomItem[],
     extractionLogs: [] as DocumentExtractionLog[],
-    crewTeam: [
-      { id: 'c1', trade: 'Pedreiro', count: 2, hourlyRate: 32 },
-      { id: 'c2', trade: 'Servente', count: 2, hourlyRate: 21 },
-      { id: 'c3', trade: 'Carpinteiro', count: 1, hourlyRate: 31 },
-      { id: 'c4', trade: 'Armador', count: 1, hourlyRate: 31 },
-      { id: 'c5', trade: 'Eletricista / Encanador', count: 1, hourlyRate: 35 }
-    ] as CrewItem[],
+    crewTeam: [] as CrewItem[],
     preferredSuppliers: [] as SupplierItem[]
   });
 
@@ -364,8 +356,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         body: JSON.stringify({
           projectName: formData.name,
           typology: formData.typology,
-          totalAreaM2: Number(formData.totalAreaM2) || 240,
-          floorsCount: Number(formData.floorsCount) || 2,
+          totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
+          floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount),
           documents: docsPayload
         })
       });
@@ -380,11 +372,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
             id: `qwen-bom-${Date.now()}-${idx}`,
             name: d.name,
             category: d.category || 'Geral',
-            quantity: Number(d.quantity) || 1,
+            quantity: Number(d.quantity) || 0,
             unit: d.unit || 'un',
-            estimatedUnitCost: Number(d.estimatedUnitCost) || 50,
+            estimatedUnitCost: Number(d.estimatedUnitCost) || 0,
             wasteFactorPercent: Number(d.wastePercent) || 0,
-            sourceProject: d.sourceDocument || 'Qwen3.5:9b'
+            sourceProject: d.sourceDocument || ''
           }));
 
           setFormData((prev) => ({
@@ -436,7 +428,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       ...prev,
       milestones: [
         ...prev.milestones,
-        { id: newId, name: `${prev.milestones.length + 1}. Nova Etapa`, weight: 5 }
+        { id: newId, name: '', weight: 0 }
       ]
     }));
   };
@@ -487,12 +479,12 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         ...prev.initialMaterials,
         {
           id: newId,
-          name: 'Novo Insumo / Material',
-          category: 'Manual',
-          quantity: 10,
-          unit: 'un',
-          estimatedUnitCost: 50,
-          wasteFactorPercent: 5,
+          name: '',
+          category: '',
+          quantity: 0,
+          unit: '',
+          estimatedUnitCost: 0,
+          wasteFactorPercent: 0,
           sourceProject: 'Manual'
         }
       ]
@@ -532,7 +524,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       ...prev,
       crewTeam: [
         ...prev.crewTeam,
-        { id: newId, trade: 'Mestre de Obras / Encarregado', count: 1, hourlyRate: 42 }
+        { id: newId, trade: '', count: 0, hourlyRate: 0 }
       ]
     }));
   };
@@ -562,7 +554,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       ...prev,
       preferredSuppliers: [
         ...prev.preferredSuppliers,
-        { id: newId, name: 'Novo Fornecedor', category: 'Geral', leadTimeDays: 3, contactChannel: 'WhatsApp', contact: '(11) 99999-0000' }
+        { id: newId, name: '', category: '', leadTimeDays: 0, contactChannel: 'WhatsApp', contact: '' }
       ]
     }));
   };
@@ -589,9 +581,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   ];
 
   return (
-    <div className="bg-white rounded-2xl shadow-md border border-slate-200 p-6 max-w-4xl mx-auto space-y-6">
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between border-b pb-4">
+      <div className="flex flex-wrap gap-3 items-center justify-between border-b pb-4">
         <div>
           <div className="flex items-center space-x-2">
             <span className="bg-amber-500 text-slate-950 font-black text-xs px-2 py-0.5 rounded uppercase">
@@ -649,25 +641,16 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <span>Etapa 1: Identificação da Obra & Responsáveis Técnicos</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nome do Empreendimento / Obra *</label>
+            <div>
+              <div>
+                <label htmlFor="project-name" className="block text-xs font-semibold text-slate-700 mb-1">Nome do Empreendimento / Obra *</label>
                 <input
+                  id="project-name"
                   type="text"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
                   placeholder="Ex: Residencial Reserva das Flores"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Código Interno da Obra</label>
-                <input
-                  type="text"
-                  value={formData.code}
-                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono"
-                  placeholder="Ex: RRF-2026"
                 />
               </div>
             </div>
@@ -686,13 +669,14 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
             <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-3">
               <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
                 <UserCheck className="h-4 w-4 text-blue-600" />
-                <span>Proprietário & Responsável Técnico (Engenharia / Arquitetura)</span>
+                <span>Envolvidos no projeto</span>
               </span>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Nome do Proprietário / Cliente</label>
+                  <label htmlFor="owner-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Nome do Proprietário / Cliente</label>
                   <input
+                    id="owner-name"
                     type="text"
                     value={formData.ownerName}
                     onChange={(e) => setFormData({ ...formData, ownerName: e.target.value })}
@@ -700,8 +684,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Telefone / WhatsApp do Proprietário</label>
+                  <label htmlFor="owner-contact" className="block text-[11px] font-medium text-slate-600 mb-0.5">Telefone / WhatsApp do Proprietário</label>
                   <input
+                    id="owner-contact"
                     type="text"
                     value={formData.ownerContact}
                     onChange={(e) => setFormData({ ...formData, ownerContact: e.target.value })}
@@ -709,8 +694,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Engenheiro / Arquiteto Responsável</label>
+                  <label htmlFor="engineer-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Engenheiro / Arquiteto Responsável</label>
                   <input
+                    id="engineer-name"
                     type="text"
                     value={formData.engineerName}
                     onChange={(e) => setFormData({ ...formData, engineerName: e.target.value })}
@@ -718,14 +704,45 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Registro Profissional (CREA / CAU)</label>
+                  <label htmlFor="engineer-registration" className="block text-[11px] font-medium text-slate-600 mb-0.5">Registro Profissional (CREA / CAU)</label>
                   <input
+                    id="engineer-registration"
                     type="text"
                     value={formData.creaCau}
                     onChange={(e) => setFormData({ ...formData, creaCau: e.target.value })}
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white font-mono"
                   />
                 </div>
+                {formData.otherParticipants.map((person, index) => (
+                  <div key={person.id} className="col-span-full grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-3 items-end">
+                    <div>
+                      <label htmlFor={`${person.id}-name`} className="block text-[11px] font-medium text-slate-600 mb-0.5">Nome do envolvido {index + 1}</label>
+                      <input id={`${person.id}-name`} value={person.name} onChange={(e) => setFormData(prev => ({
+                        ...prev, otherParticipants: prev.otherParticipants.map(p => p.id === person.id ? { ...p, name: e.target.value } : p)
+                      }))} className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white" />
+                    </div>
+                    <div>
+                      <label htmlFor={`${person.id}-role`} className="block text-[11px] font-medium text-slate-600 mb-0.5">Função do envolvido {index + 1}</label>
+                      <input id={`${person.id}-role`} value={person.role} onChange={(e) => setFormData(prev => ({
+                        ...prev, otherParticipants: prev.otherParticipants.map(p => p.id === person.id ? { ...p, role: e.target.value } : p)
+                      }))} className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white" />
+                    </div>
+                    <div>
+                      <label htmlFor={`${person.id}-contact`} className="block text-[11px] font-medium text-slate-600 mb-0.5">Contato do envolvido {index + 1}</label>
+                      <input id={`${person.id}-contact`} value={person.contact} onChange={(e) => setFormData(prev => ({
+                        ...prev, otherParticipants: prev.otherParticipants.map(p => p.id === person.id ? { ...p, contact: e.target.value } : p)
+                      }))} className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white" />
+                    </div>
+                    <button type="button" aria-label={`Remover envolvido ${index + 1}`} onClick={() => setFormData(prev => ({
+                      ...prev, otherParticipants: prev.otherParticipants.filter(p => p.id !== person.id)
+                    }))} className="p-2 text-slate-500 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                ))}
+                <button type="button" onClick={() => setFormData(prev => ({
+                  ...prev, otherParticipants: [...prev.otherParticipants, { id: crypto.randomUUID(), name: '', role: '', contact: '' }]
+                }))} className="flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-900">
+                  <Plus className="h-4 w-4" /> Adicionar outro envolvido
+                </button>
               </div>
             </div>
           </div>
@@ -747,6 +764,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   onChange={(e) => setFormData({ ...formData, state: e.target.value })}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
                 >
+                  <option value="">Selecione o estado</option>
                   <option value="SP">São Paulo (SP)</option>
                   <option value="RJ">Rio de Janeiro (RJ)</option>
                   <option value="MG">Minas Gerais (MG)</option>
@@ -787,6 +805,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   onChange={(e) => setFormData({ ...formData, referenceIndex: e.target.value })}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
                 >
+                  <option value="">Selecione o catálogo</option>
                   <option value="SINAPI">SINAPI (Caixa Econômica Federal / IBGE)</option>
                   <option value="CUB">CUB (SindusCon Regional - NBR 12.721)</option>
                   <option value="CUSTOM">Padrão Próprio da Construtora (Tabela Interna)</option>
@@ -803,6 +822,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   onChange={(e) => setFormData({ ...formData, taxRegime: e.target.value })}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
                 >
+                  <option value="">Selecione o regime</option>
                   <option value="nao_desonerado">Não Desonerado (Encargos Sociais Padrão ~115%)</option>
                   <option value="desonerado">Desonerado (Lei 12.546 / CPRB ~85%)</option>
                 </select>
@@ -829,6 +849,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 onChange={(e) => setFormData({ ...formData, typology: e.target.value })}
                 className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
               >
+                <option value="">Selecione a tipologia</option>
                 <option value="R1-N (Residencial Unifamiliar Padrão Normal)">R1-N: Residencial Unifamiliar Padrão Normal</option>
                 <option value="R1-A (Residencial Unifamiliar Padrão Alto)">R1-A: Residencial Unifamiliar Padrão Alto</option>
                 <option value="R1-B (Residencial Unifamiliar Padrão Baixo)">R1-B: Residencial Unifamiliar Padrão Baixo</option>
@@ -844,7 +865,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <input
                   type="number"
                   value={formData.lotAreaM2}
-                  onChange={(e) => setFormData({ ...formData, lotAreaM2: Number(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, lotAreaM2: e.target.value === '' ? '' : Number(e.target.value) })}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
                   min={1}
                 />
@@ -855,7 +876,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <input
                   type="number"
                   value={formData.totalAreaM2}
-                  onChange={(e) => setFormData({ ...formData, totalAreaM2: Number(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, totalAreaM2: e.target.value === '' ? '' : Number(e.target.value) })}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
                   min={1}
                 />
@@ -866,7 +887,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <input
                   type="number"
                   value={formData.floorsCount}
-                  onChange={(e) => setFormData({ ...formData, floorsCount: Number(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, floorsCount: e.target.value === '' ? '' : Number(e.target.value) })}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border rounded-lg focus:bg-white"
                   min={1}
                 />
@@ -876,11 +897,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
             {/* Calculations Callout */}
             <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl flex items-center justify-between text-xs">
               <span className="text-amber-900 font-medium">
-                Taxa de Aproveitamento Estimada: <strong>{((formData.totalAreaM2 / (formData.lotAreaM2 || 1)) * 100).toFixed(1)}%</strong>
+                Taxa de Aproveitamento Estimada: <strong>{formData.lotAreaM2 && formData.totalAreaM2 !== '' ? `${((formData.totalAreaM2 / formData.lotAreaM2) * 100).toFixed(1)}%` : 'Não informada'}</strong>
               </span>
-              <span className="text-amber-800 font-mono text-[11px]">
+              {formData.floorsCount !== '' && <span className="text-amber-800 font-mono text-[11px]">
                 {formData.floorsCount} {formData.floorsCount === 1 ? 'Pavimento (Térreo)' : 'Pavimentos'}
-              </span>
+              </span>}
             </div>
           </div>
         )}
@@ -919,7 +940,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <input
                 type="number"
                 value={formData.budget}
-                onChange={(e) => setFormData({ ...formData, budget: Number(e.target.value) })}
+                onChange={(e) => setFormData({ ...formData, budget: e.target.value === '' ? '' : Number(e.target.value) })}
                 className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 font-mono font-bold text-slate-900"
                 step={5000}
               />
@@ -930,14 +951,10 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <div>
                 <span className="text-slate-500 block">Custo Médio Calculado por m²</span>
                 <span className="text-xl font-black text-slate-900 font-mono">
-                  {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-                    formData.totalAreaM2 > 0 ? formData.budget / formData.totalAreaM2 : 0
-                  )} / m²
+                  {formData.totalAreaM2 && formData.budget !== ''
+                    ? `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(formData.budget / formData.totalAreaM2)} / m²`
+                    : 'Não informado'}
                 </span>
-              </div>
-              <div className="text-right">
-                <span className="text-slate-400 block text-[11px]">Comparativo CUB-SP Referencial</span>
-                <span className="font-semibold text-emerald-600">Alinhado com a média regional (+/- 4%)</span>
               </div>
             </div>
           </div>
@@ -1775,8 +1792,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           <div className="space-y-5">
             {/* Equipes */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between border-b pb-2">
-                <div className="flex items-center space-x-2 text-slate-800 font-bold text-sm">
+              <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-2">
+                <div className="flex flex-wrap gap-2 items-center text-slate-800 font-bold text-sm">
                   <Users className="h-4 w-4 text-blue-600" />
                   <span>Equipes & Mão de Obra de Campo</span>
                   <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-bold">
@@ -1798,9 +1815,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 {formData.crewTeam.map((c) => (
                   <div
                     key={c.id}
-                    className="grid grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
                   >
-                    <div className="col-span-5">
+                    <div className="sm:col-span-5">
                       <input
                         type="text"
                         value={c.trade}
@@ -1809,7 +1826,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                         placeholder="Função (ex: Pedreiro)"
                       />
                     </div>
-                    <div className="col-span-3 flex items-center space-x-1">
+                    <div className="sm:col-span-3 flex items-center space-x-1">
                       <input
                         type="number"
                         value={c.count}
@@ -1819,7 +1836,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                       />
                       <span className="text-slate-500 text-[11px]">prof.</span>
                     </div>
-                    <div className="col-span-3 flex items-center space-x-1">
+                    <div className="sm:col-span-3 flex items-center space-x-1">
                       <span className="text-slate-400 text-[10px]">R$</span>
                       <input
                         type="number"
@@ -1830,7 +1847,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                       />
                       <span className="text-slate-500 text-[11px]">/hora</span>
                     </div>
-                    <div className="col-span-1 text-center">
+                    <div className="sm:col-span-1 text-center">
                       <button
                         type="button"
                         onClick={() => handleRemoveCrew(c.id)}
@@ -1846,8 +1863,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
             {/* Fornecedores Preferenciais */}
             <div className="space-y-3 pt-2">
-              <div className="flex items-center justify-between border-b pb-2">
-                <div className="flex items-center space-x-2 text-slate-800 font-bold text-sm">
+              <div className="flex flex-wrap gap-2 items-center justify-between border-b pb-2">
+                <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
                   <Truck className="h-4 w-4 text-amber-600" />
                   <span>Fornecedores Preferenciais & Canais de Negociação</span>
                 </div>
@@ -1876,9 +1893,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   formData.preferredSuppliers.map((s) => (
                   <div
                     key={s.id}
-                    className="grid grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
                   >
-                    <div className="col-span-4">
+                    <div className="sm:col-span-4">
                       <input
                         type="text"
                         value={s.name}
@@ -1887,7 +1904,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                         placeholder="Nome da empresa / loja"
                       />
                     </div>
-                    <div className="col-span-3">
+                    <div className="sm:col-span-3">
                       <input
                         type="text"
                         value={s.category}
@@ -1896,7 +1913,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                         placeholder="Categoria (ex: Aço)"
                       />
                     </div>
-                    <div className="col-span-2 flex items-center space-x-1">
+                    <div className="sm:col-span-2 flex items-center space-x-1">
                       <input
                         type="number"
                         value={s.leadTimeDays}
@@ -1906,7 +1923,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                       />
                       <span className="text-slate-500 text-[10px]">dias</span>
                     </div>
-                    <div className="col-span-2">
+                    <div className="sm:col-span-2">
                       <select
                         value={s.contactChannel}
                         onChange={(e) => handleUpdateSupplier(s.id, 'contactChannel', e.target.value as any)}
@@ -1916,7 +1933,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                         <option value="Email">E-mail</option>
                       </select>
                     </div>
-                    <div className="col-span-1 text-center">
+                    <div className="sm:col-span-1 text-center">
                       <button
                         type="button"
                         onClick={() => handleRemoveSupplier(s.id)}
@@ -1947,18 +1964,21 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
                 <span className="font-bold text-slate-900 block border-b pb-1">Identificação & Localização</span>
-                <div><strong>Obra:</strong> {formData.name} ({formData.code})</div>
+                <div><strong>Obra:</strong> {formData.name}</div>
                 <div><strong>Proprietário:</strong> {formData.ownerName} ({formData.ownerContact})</div>
                 <div><strong>Resp. Técnico:</strong> {formData.engineerName} - {formData.creaCau}</div>
+                {formData.otherParticipants.map(person => (
+                  <div key={person.id}><strong>{person.role}:</strong> {person.name}{person.contact ? ` (${person.contact})` : ''}</div>
+                ))}
                 <div><strong>Localização:</strong> {formData.neighborhood}, {formData.city}/{formData.state}</div>
-                <div><strong>Índices:</strong> {formData.referenceIndex} ({formData.taxRegime === 'desonerado' ? 'Desonerado' : 'Não Desonerado'})</div>
+                <div><strong>Índices:</strong> {formData.referenceIndex || 'Não informado'} ({formData.taxRegime ? (formData.taxRegime === 'desonerado' ? 'Desonerado' : 'Não Desonerado') : 'Regime não informado'})</div>
               </div>
 
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-2 text-xs">
                 <span className="font-bold text-slate-900 block border-b pb-1">Áreas, Orçamento & Prazos</span>
                 <div><strong>Área Construída:</strong> {formData.totalAreaM2} m² (Lote: {formData.lotAreaM2} m² • {formData.floorsCount} pav.)</div>
                 <div><strong>Tipologia:</strong> {formData.typology}</div>
-                <div><strong>Orçamento Previsto:</strong> {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(formData.budget)}</div>
+                <div><strong>Orçamento Previsto:</strong> {formData.budget === '' ? 'Não informado' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(formData.budget)}</div>
                 <div><strong>Cronograma:</strong> {formData.startDate} até {formData.targetEndDate}</div>
               </div>
             </div>
@@ -2007,7 +2027,19 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           </button>
         ) : (
           <button
-            onClick={() => onComplete(formData)}
+            onClick={() => {
+              if (!formData.name.trim()) {
+                alert('Informe o nome da obra.');
+                setCurrentStep(1);
+                return;
+              }
+              if (formData.otherParticipants.some(person => !person.name.trim() || !person.role.trim())) {
+                alert('Informe o nome e a função de cada envolvido ou remova o registro.');
+                setCurrentStep(1);
+                return;
+              }
+              onComplete(formData);
+            }}
             className="flex items-center space-x-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-md transition transform hover:-translate-y-0.5"
           >
             <Rocket className="h-4 w-4" />

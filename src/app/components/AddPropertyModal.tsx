@@ -17,8 +17,8 @@ export const AddPropertyModal: React.FC<AddPropertyModalProps> = ({
   onClose,
   onAddProperty,
   projectId,
-  defaultCity = 'Campinas',
-  defaultState = 'SP'
+  defaultCity = '',
+  defaultState = ''
 }) => {
   const [title, setTitle] = useState('');
   const [propertyType, setPropertyType] = useState<HousingType>('house');
@@ -26,17 +26,17 @@ export const AddPropertyModal: React.FC<AddPropertyModalProps> = ({
   const [neighborhood, setNeighborhood] = useState('');
   const [city, setCity] = useState(defaultCity);
   const [state, setState] = useState(defaultState);
-  const [distanceKm, setDistanceKm] = useState(2.0);
-  const [monthlyRent, setMonthlyRent] = useState(2000);
+  const [distanceKm, setDistanceKm] = useState(0);
+  const [monthlyRent, setMonthlyRent] = useState(0);
   const [condoFee, setCondoFee] = useState(0);
-  const [iptuMonthly, setIptuMonthly] = useState(100);
-  const [maxWorkersCapacity, setMaxWorkersCapacity] = useState(6);
-  const [bedrooms, setBedrooms] = useState(3);
-  const [bathrooms, setBathrooms] = useState(2);
-  const [parkingSpaces, setParkingSpaces] = useState(2);
+  const [iptuMonthly, setIptuMonthly] = useState(0);
+  const [maxWorkersCapacity, setMaxWorkersCapacity] = useState(0);
+  const [bedrooms, setBedrooms] = useState(0);
+  const [bathrooms, setBathrooms] = useState(0);
+  const [parkingSpaces, setParkingSpaces] = useState(0);
   const [isFurnished, setIsFurnished] = useState(false);
   const [hasAppliances, setHasAppliances] = useState(false);
-  const [hasLaundry, setHasLaundry] = useState(true);
+  const [hasLaundry, setHasLaundry] = useState(false);
   const [utilitiesIncluded, setUtilitiesIncluded] = useState(false);
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
@@ -48,47 +48,44 @@ export const AddPropertyModal: React.FC<AddPropertyModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !address.trim() || monthlyRent <= 0 || maxWorkersCapacity <= 0) {
-      alert('Por favor, preencha o título, endereço, valor do aluguel e capacidade de leitos.');
+    if (!title.trim() || !address.trim() || monthlyRent <= 0 || maxWorkersCapacity <= 0 || distanceKm <= 0) {
+      alert('Por favor, preencha o título, endereço, distância, valor do aluguel e capacidade de leitos.');
       return;
     }
 
     const totalMonthlyCost = Number(monthlyRent) + Number(condoFee || 0) + Number(iptuMonthly || 0);
-    const walkingMinutes = Math.round(Number(distanceKm) * 12);
-    const drivingMinutes = Math.max(2, Math.round(Number(distanceKm) * 2.5));
-
     const newProperty: WorkerHousingProperty = {
       id: `prop-${projectId}-${Date.now()}`,
       title: title.trim(),
       propertyType,
       address: address.trim(),
-      neighborhood: neighborhood.trim() || 'Bairro Central',
+      neighborhood: neighborhood.trim(),
       city: city.trim(),
       state: state.trim(),
-      distanceKm: Number(distanceKm) || 1.0,
-      walkingMinutes,
-      drivingMinutes,
+      distanceKm: Number(distanceKm) || 0,
+      walkingMinutes: 0,
+      drivingMinutes: 0,
       monthlyRent: Number(monthlyRent),
       condoFee: Number(condoFee) || 0,
       iptuMonthly: Number(iptuMonthly) || 0,
       totalMonthlyCost,
-      maxWorkersCapacity: Number(maxWorkersCapacity) || 4,
+      maxWorkersCapacity: Number(maxWorkersCapacity),
       allocatedWorkersCount: 0,
-      bedrooms: Number(bedrooms) || 2,
-      bathrooms: Number(bathrooms) || 1,
-      parkingSpaces: Number(parkingSpaces) || 1,
+      bedrooms: Number(bedrooms) || 0,
+      bathrooms: Number(bathrooms) || 0,
+      parkingSpaces: Number(parkingSpaces) || 0,
       isFurnished,
       hasAppliances,
       hasLaundry,
       utilitiesIncluded,
       photos: photoUrl.trim()
         ? [photoUrl.trim()]
-        : ['https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=800&q=80'],
-      contactName: contactName.trim() || 'Proprietário Direto',
-      contactPhone: contactPhone.replace(/\D/g, '') || '5511999999999',
+        : [],
+      contactName: contactName.trim(),
+      contactPhone: contactPhone.replace(/\D/g, ''),
       portalSource: 'manual',
       listingUrl: listingUrl.trim() || undefined,
-      description: description.trim() || 'Imóvel cadastrado para alojamento da equipe de obra.',
+      description: description.trim(),
       status: 'available',
       allocatedWorkerIds: []
     };

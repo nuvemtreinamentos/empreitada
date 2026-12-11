@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FileText, Printer, X } from 'lucide-react';
 import { ProjectSummary } from './ProjectListView';
+import { calculateExecutedProgress } from '../utils/projectProgress';
 
 interface WeeklyReportModalProps {
   onClose: () => void;
@@ -8,13 +9,30 @@ interface WeeklyReportModalProps {
 }
 
 export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({ onClose, project }) => {
-  const projectName = project?.name || 'Obra em Andamento';
-  const projectLocation = project?.location || 'Brasil';
-  const progress = project?.progress ?? 0;
-  const activeWorkers = project?.activeWorkers ?? 5;
-  const slackDays = project?.criticalPathSlackDays ?? 0;
-  const currentMilestone = project?.currentMilestone || 'Planejamento Inicial';
+  const [phone, setPhone] = useState(project?.ownerContact || '');
+  const [error, setError] = useState('');
+  const projectName = project?.name || 'Obra não informada';
+  const projectLocation = project?.location || 'Localização não informada';
+  const progress = calculateExecutedProgress(project?.milestones, project?.progress);
+  const currentMilestone = project?.currentMilestone || 'Não informada';
   const materials = project?.materials || [];
+  const handleWhatsApp = () => {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length < 12 || digits.length > 15) {
+      setError('Informe o número com código do país e DDD.');
+      return;
+    }
+    const text = [
+      `Relatório da obra: ${projectName}`,
+      `Localização: ${projectLocation}`,
+      `Avanço físico: ${progress.toFixed(1)}%`,
+      `Etapa atual: ${currentMilestone}`,
+      `Equipe cadastrada: ${project?.activeWorkers ?? 0}`,
+      `Materiais cadastrados: ${materials.length}`,
+    ].join('\n');
+    window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    setError('');
+  };
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -46,8 +64,8 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({ onClose, p
               <p className="text-slate-500">{projectLocation} — Emissão: {new Date().toLocaleDateString('pt-BR')}</p>
             </div>
             <div className="text-right font-mono text-[11px]">
-              <div>Engenheiro Responsável: <strong>Thiago F.</strong></div>
-              <div>CREA: <strong>506.123.456-SP</strong></div>
+              <div>Responsável técnico: <strong>{project?.engineerName || 'Não informado'}</strong></div>
+              <div>CREA/CAU: <strong>{project?.creaCau || 'Não informado'}</strong></div>
             </div>
           </div>
 
@@ -57,40 +75,29 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({ onClose, p
               <span className="text-lg font-bold text-emerald-600">{progress.toFixed(1)}%</span>
             </div>
             <div className="bg-white p-2.5 rounded border">
-              <span className="text-slate-400 block text-[10px]">Saúde do Cronograma</span>
-              <span className="text-lg font-bold text-amber-600">
-                {slackDays <= 0 ? 'No Prazo' : `${slackDays}d atraso`}
-              </span>
-            </div>
-            <div className="bg-white p-2.5 rounded border">
-              <span className="text-slate-400 block text-[10px]">Efetivo Presente Médio</span>
-              <span className="text-lg font-bold text-slate-800">{activeWorkers} colaboradores</span>
+              <span className="text-slate-400 block text-[10px]">Equipe cadastrada no projeto</span>
+              <span className="text-lg font-bold text-slate-800">{project?.activeWorkers ?? 0} colaboradores</span>
             </div>
           </div>
 
           <div>
-            <h3 className="font-bold text-slate-900 mb-1">1. Atividades Executadas no Período</h3>
+            <h3 className="font-bold text-slate-900 mb-1">1. Etapa atual</h3>
             <ul className="list-disc pl-4 space-y-1">
               <li>Etapa ativa: <strong>{currentMilestone}</strong>.</li>
-              <li>Acompanhamento de conformidade dimensional e qualidade de execução.</li>
-              <li>Supervisão diária com registro fotográfico e análise multimodal de avanço.</li>
             </ul>
           </div>
 
           <div>
             <h3 className="font-bold text-slate-900 mb-1">2. Não Conformidades & Segurança (NR-18 / NBR 6118)</h3>
-            <p className="text-emerald-800 bg-emerald-50 p-2 rounded border border-emerald-200">
-              Inspeção de segurança e conformidade normativa em dia. Uso obrigatório de EPIs verificado para todo o efetivo em canteiro.
-            </p>
+            <p>Nenhuma informação de segurança ou conformidade foi registrada neste relatório.</p>
           </div>
 
           <div>
-            <h3 className="font-bold text-slate-900 mb-1">3. Suprimentos & Programação da Próxima Semana</h3>
+            <h3 className="font-bold text-slate-900 mb-1">3. Suprimentos cadastrados</h3>
             <ul className="list-disc pl-4 space-y-1">
               {materials.length > 0 ? (
                 <>
-                  <li>Total de <strong>{materials.length} insumos</strong> extraídos dos projetos executivos para monitoramento de suprimentos.</li>
-                  <li>Próximos pedidos prioritários: {materials.slice(0, 3).map(m => `${m.quantity} ${m.unit} de ${m.name}`).join(', ')}.</li>
+                  <li>Total de <strong>{materials.length} insumos</strong> cadastrados na obra.</li>
                 </>
               ) : (
                 <li>Nenhum insumo extraído registrado. Anexe as pranchas executivas na etapa de configuração para gerar o cronograma de suprimentos.</li>
@@ -99,6 +106,15 @@ export const WeeklyReportModal: React.FC<WeeklyReportModalProps> = ({ onClose, p
           </div>
         </div>
 
+        <div className="space-y-2 border-t pt-4">
+          <label htmlFor="report-whatsapp" className="block text-xs font-semibold">WhatsApp do cliente (código do país e DDD)</label>
+          <div className="flex flex-wrap gap-2">
+            <input id="report-whatsapp" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="px-3 py-2 border rounded-lg text-sm" placeholder="+55 11 99999-9999" />
+            <button type="button" onClick={handleWhatsApp} className="px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-semibold">Abrir relatório no WhatsApp</button>
+          </div>
+          {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+          <p className="text-xs text-slate-500">O envio é manual e deve ser confirmado no WhatsApp. O envio recorrente automático ainda não está configurado.</p>
+        </div>
         <div className="text-right">
           <button
             onClick={onClose}

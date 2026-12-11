@@ -171,12 +171,12 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
     contactChannel: 'WhatsApp',
     contact: '',
     contactPerson: '',
-    leadTimeDays: 3,
-    paymentTerms: '28 DDL',
-    city: 'São Paulo',
-    state: 'SP',
+    leadTimeDays: 0,
+    paymentTerms: '',
+    city: '',
+    state: '',
     notes: '',
-    rating: 5.0
+    rating: 0
   });
 
   const handleOpenAddSupplier = () => {
@@ -189,12 +189,12 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
       contactChannel: 'WhatsApp',
       contact: '',
       contactPerson: '',
-      leadTimeDays: 3,
-      paymentTerms: '28 DDL',
-      city: 'São Paulo',
-      state: 'SP',
+      leadTimeDays: 0,
+      paymentTerms: '',
+      city: '',
+      state: '',
       notes: '',
-      rating: 5.0
+      rating: 0
     });
     setSupplierModalOpen(true);
   };
@@ -227,12 +227,12 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
         contactChannel: supplierFormData.contactChannel || 'WhatsApp',
         contact: supplierFormData.contact || '',
         contactPerson: supplierFormData.contactPerson,
-        leadTimeDays: Number(supplierFormData.leadTimeDays) || 3,
-        paymentTerms: supplierFormData.paymentTerms || 'À vista',
+        leadTimeDays: Number(supplierFormData.leadTimeDays) || 0,
+        paymentTerms: supplierFormData.paymentTerms || '',
         city: supplierFormData.city,
         state: supplierFormData.state,
         notes: supplierFormData.notes,
-        rating: Number(supplierFormData.rating) || 5.0
+        rating: Number(supplierFormData.rating) || 0
       };
       saveSuppliers([newSup, ...suppliers]);
     }
@@ -405,10 +405,10 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   const [returnModalOpen, setReturnModalOpen] = useState(false);
   const [quoteToReturn, setQuoteToReturn] = useState<ProjectQuotation | null>(null);
   const [returnItemPrices, setReturnItemPrices] = useState<Record<string, number>>({});
-  const [returnLeadTime, setReturnLeadTime] = useState<number>(3);
-  const [returnValidUntil, setReturnValidUntil] = useState<string>('15 dias');
+  const [returnLeadTime, setReturnLeadTime] = useState<number>(0);
+  const [returnValidUntil, setReturnValidUntil] = useState<string>('');
   const [returnFreightIncluded, setReturnFreightIncluded] = useState<boolean>(true);
-  const [returnPaymentTerms, setReturnPaymentTerms] = useState<string>('28 DDL');
+  const [returnPaymentTerms, setReturnPaymentTerms] = useState<string>('');
 
   const handleOpenRegisterReturn = (quote: ProjectQuotation) => {
     setQuoteToReturn(quote);
@@ -417,10 +417,10 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
       if (it.quotedUnitCost !== undefined) initialPrices[it.materialId] = it.quotedUnitCost;
     });
     setReturnItemPrices(initialPrices);
-    setReturnLeadTime(quote.quotedLeadTimeDays || 3);
-    setReturnValidUntil(quote.validUntil || '15 dias');
+    setReturnLeadTime(quote.quotedLeadTimeDays ?? 0);
+    setReturnValidUntil(quote.validUntil || '');
     setReturnFreightIncluded(quote.freightIncluded ?? true);
-    setReturnPaymentTerms(quote.paymentConditions || '28 DDL');
+    setReturnPaymentTerms(quote.paymentConditions || '');
     setReturnModalOpen(true);
   };
 
@@ -449,7 +449,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
           status: 'received' as const,
           items: updatedItems,
           totalQuotedCost: totalQuoted,
-          quotedLeadTimeDays: Number(returnLeadTime) || 3,
+          quotedLeadTimeDays: Number(returnLeadTime) || 0,
           validUntil: returnValidUntil,
           freightIncluded: returnFreightIncluded,
           paymentConditions: returnPaymentTerms,
@@ -507,27 +507,27 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   return (
     <div className="space-y-6">
       {/* Top Banner Navigation */}
-      <div className="bg-slate-900 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-6 text-slate-800 relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex items-center space-x-1.5 px-3 py-1 bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs rounded-lg border border-slate-700 transition"
+                className="inline-flex items-center space-x-1.5 px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-lg border border-slate-300 transition"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>Voltar para as Obras</span>
               </button>
-              <span className="text-xs text-slate-400 font-mono">
+              <span className="text-xs text-slate-500 font-mono">
                 {suppliers.length} Fornecedores Cadastrados
               </span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white flex items-center space-x-3">
-              <Truck className="h-7 w-7 text-amber-400" />
+            <h2 className="text-xl font-bold tracking-tight text-slate-800 flex items-center space-x-3">
+              <Truck className="h-7 w-7 shrink-0 text-indigo-600" />
               <span>Gestão de Fornecedores & Cotações</span>
-            </h1>
-            <p className="text-xs md:text-sm text-slate-300 max-w-2xl">
+            </h2>
+            <p className="text-xs md:text-sm text-slate-600 max-w-2xl">
               Gerencie sua rede de parceiros comerciais, dispare cotações personalizadas via WhatsApp/E-mail para insumos da obra e compare as melhores propostas em um mapa visual.
             </p>
           </div>
@@ -551,14 +551,10 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
           </div>
         </div>
 
-        {/* Ambient graphic */}
-        <div className="absolute right-0 bottom-0 translate-x-8 translate-y-8 opacity-5 pointer-events-none">
-          <Truck className="w-80 h-80 text-white" />
-        </div>
       </div>
 
       {/* Main Tabs Navigation */}
-      <div className="flex items-center space-x-2 border-b border-slate-200 pb-2">
+      <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 pb-2 [&>button]:shrink-0">
         <button
           onClick={() => setActiveTab('catalog')}
           className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition ${
@@ -916,7 +912,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                             {totalQty} {mat.unit}
                           </span>
                           <span className="text-[10px] text-slate-400 block">
-                            Ref: {formatCurrency(mat.estimatedUnitCost || 50)}/{mat.unit}
+                            Ref: {formatCurrency(mat.estimatedUnitCost || 0)}/{mat.unit}
                           </span>
                         </div>
                       </div>
@@ -1182,7 +1178,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                           <div className="flex items-center justify-between text-[11px] text-slate-500">
                             <span>Prazo de Entrega:</span>
                             <span className="font-bold text-slate-800">
-                              {quote.quotedLeadTimeDays || 3} dias úteis
+                              {quote.quotedLeadTimeDays ?? 0} dias úteis
                             </span>
                           </div>
                         </div>
@@ -1237,7 +1233,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                           <th key={q.id} className="p-3 text-right min-w-[140px]">
                             <div className="truncate font-bold">{q.supplierName}</div>
                             <span className="text-[10px] font-normal text-slate-500 font-mono">
-                              Prazo: {q.quotedLeadTimeDays || 3}d
+                              Prazo: {q.quotedLeadTimeDays ?? 0}d
                             </span>
                           </th>
                         ))}
@@ -1435,7 +1431,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                   <input
                     type="number"
                     min="1"
-                    value={supplierFormData.leadTimeDays || 3}
+                    value={supplierFormData.leadTimeDays ?? 0}
                     onChange={(e) => setSupplierFormData({ ...supplierFormData, leadTimeDays: Number(e.target.value) })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:bg-white"
                   />
@@ -1444,7 +1440,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                   <label className="font-bold text-slate-700">Condições de Pagamento</label>
                   <input
                     type="text"
-                    value={supplierFormData.paymentTerms || '28 DDL'}
+                    value={supplierFormData.paymentTerms || ''}
                     onChange={(e) => setSupplierFormData({ ...supplierFormData, paymentTerms: e.target.value })}
                     placeholder="Ex: 28 DDL ou À vista com desc."
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:bg-white"
@@ -1468,7 +1464,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                   <input
                     type="text"
                     maxLength={2}
-                    value={supplierFormData.state || 'SP'}
+                    value={supplierFormData.state || ''}
                     onChange={(e) => setSupplierFormData({ ...supplierFormData, state: e.target.value.toUpperCase() })}
                     placeholder="SP"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:bg-white"

@@ -146,7 +146,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
             <div className="flex items-center space-x-1.5 mt-0.5">
               <Cpu className="h-3.5 w-3.5 text-amber-400" />
               <span className="text-sm font-bold text-amber-300">
-                {currentDoc.llmLog?.modelUsed || 'qwen3.5:9b'} ({currentDoc.llmLog?.durationMs || 0} ms)
+                {currentDoc.llmLog?.modelUsed || 'Modelo não informado'} ({currentDoc.llmLog?.durationMs || 0} ms)
               </span>
             </div>
           </div>
@@ -176,7 +176,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                 <FileText className="h-3.5 w-3.5" />
                 <span className="max-w-[180px] truncate">{doc.fileName}</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 text-slate-300 font-mono">
-                  {doc.pdfPigLog?.totalPages || 1}p
+                  {doc.pdfPigLog?.totalPages ?? 0}p
                 </span>
               </button>
             ))}
@@ -340,10 +340,10 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                   <div>
                     <div className="flex items-center space-x-2">
                       <span className="text-sm font-bold text-white">
-                        {currentDoc.llmLog?.modelUsed || 'qwen3.5:9b'}
+                        {currentDoc.llmLog?.modelUsed || 'Modelo não informado'}
                       </span>
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-700 text-slate-300">
-                        {currentDoc.llmLog?.provider || 'Ollama local'}
+                        {currentDoc.llmLog?.provider || 'Provedor não informado'}
                       </span>
                     </div>
                     <span className="text-[11px] text-slate-400">
@@ -467,7 +467,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                   <div>
                     <span className="text-emerald-400 font-bold text-xs">2. Extração Vetorial com PdfPig</span>
                     <p className="text-slate-300 text-[11px] mt-0.5">
-                      PdfPig processou {currentDoc.pdfPigLog?.totalPages || 1} página(s), extraindo {currentDoc.pdfPigLog?.extractedCharCount.toLocaleString('pt-BR')} caracteres e coordenadas de palavras em {currentDoc.pdfPigLog?.extractionDurationMs || 0} ms.
+                      PdfPig processou {currentDoc.pdfPigLog?.totalPages ?? 0} página(s), extraindo {currentDoc.pdfPigLog?.extractedCharCount.toLocaleString('pt-BR')} caracteres e coordenadas de palavras em {currentDoc.pdfPigLog?.extractionDurationMs || 0} ms.
                     </p>
                     <span className="text-[10px] text-slate-500 font-mono">Duração: {currentDoc.pdfPigLog?.extractionDurationMs || 0} ms</span>
                   </div>
@@ -498,7 +498,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                       Envio de prompt estruturado para o modelo qwen3.5:9b na porta 11434 com temperatura 0.1 e parsing robusto de array JSON.
                     </p>
                     <span className="text-[10px] text-slate-500 font-mono">
-                      Modelo: {currentDoc.llmLog?.modelUsed || 'qwen3.5:9b'} • Duração: {currentDoc.llmLog?.durationMs || 0} ms
+                      Modelo: {currentDoc.llmLog?.modelUsed || 'Não informado'} • Duração: {currentDoc.llmLog?.durationMs || 0} ms
                     </span>
                   </div>
                 </div>

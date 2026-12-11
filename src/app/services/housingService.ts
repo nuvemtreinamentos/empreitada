@@ -149,7 +149,7 @@ export const BRAZILIAN_UF_LIST = new Set([
  */
 export function extractCityAndState(location?: string | null): { city: string; state: string } {
   if (!location || typeof location !== 'string' || !location.trim()) {
-    return { city: 'Campinas', state: 'SP' };
+    return { city: '', state: '' };
   }
 
   // Handle hyphen/slash formats like "Campinas - SP" or "Campinas/SP"
@@ -158,26 +158,26 @@ export function extractCityAndState(location?: string | null): { city: string; s
     const rawUf = dashMatch[2].toUpperCase();
     if (BRAZILIAN_UF_LIST.has(rawUf)) {
       const remainingParts = dashMatch[1].split(',').map((p) => p.trim()).filter(Boolean);
-      const cityCandidate = remainingParts.length > 0 ? remainingParts[remainingParts.length - 1] : 'Campinas';
+      const cityCandidate = remainingParts.length > 0 ? remainingParts[remainingParts.length - 1] : '';
       return { city: cityCandidate, state: rawUf };
     }
   }
 
   const parts = location.split(',').map((p) => p.trim()).filter(Boolean);
   if (parts.length === 0) {
-    return { city: 'Campinas', state: 'SP' };
+    return { city: '', state: '' };
   }
   if (parts.length === 1) {
-    return { city: parts[0], state: 'SP' };
+    return { city: parts[0], state: '' };
   }
 
   const lastToken = parts[parts.length - 1].toUpperCase();
   if (BRAZILIAN_UF_LIST.has(lastToken)) {
     const penultimate = parts[parts.length - 2];
-    return { city: penultimate || 'Campinas', state: lastToken };
+    return { city: penultimate || '', state: lastToken };
   }
 
-  return { city: parts[parts.length - 1], state: 'SP' };
+  return { city: parts[parts.length - 1], state: '' };
 }
 
 /**
@@ -206,8 +206,9 @@ export function generateRealPortalSearchLinks(
   neighborhood: string,
   filters: HousingSearchFilters
 ): RealPortalSearchLink[] {
-  const safeCity = slugify(city || 'campinas');
-  const safeState = (state || 'sp').toLowerCase().trim();
+  if (!city.trim() || !BRAZILIAN_UF_LIST.has(state.toUpperCase().trim())) return [];
+  const safeCity = slugify(city);
+  const safeState = state.toLowerCase().trim();
   const safeBairro = neighborhood ? slugify(neighborhood) : '';
   const maxPrice = filters.maxRentMonthly || 3500;
   const bedrooms = filters.minCapacity >= 6 ? 3 : 2;
@@ -234,7 +235,7 @@ export function generateRealPortalSearchLinks(
       portal: 'zap',
       portalName: 'ZAP Imóveis',
       searchUrl: zapUrl,
-      description: `Casas para alugar em ${city || 'Campinas'}/${state || 'SP'} até R$ ${maxPrice.toLocaleString('pt-BR')}/mês`,
+      description: `Casas para alugar em ${city}/${state} até R$ ${maxPrice.toLocaleString('pt-BR')}/mês`,
       color: '#ff6200'
     },
     {
@@ -248,7 +249,7 @@ export function generateRealPortalSearchLinks(
       portal: 'olx',
       portalName: 'OLX Imóveis',
       searchUrl: olxUrl,
-      description: `Aluguel direto com proprietários na região de ${city || 'Campinas'}`,
+      description: `Aluguel direto com proprietários na região de ${city}`,
       color: '#6e0ad6'
     },
     {

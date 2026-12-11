@@ -35,30 +35,17 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
   const projectId = project?.id || 'proj-default';
   const storageKey = `buildtrack_crew_${projectId}`;
 
-  const defaultWorkers: WorkerMember[] = [
-    { id: `${projectId}-w1`, name: 'José Carlos da Silva', role: 'Pedreiro', status: 'available' },
-    { id: `${projectId}-w2`, name: 'Marcos Vinícius Souza', role: 'Eletricista', status: 'available' },
-    { id: `${projectId}-w3`, name: 'Carlos Eduardo Oliveira', role: 'Servente', status: 'available' },
-    { id: `${projectId}-w4`, name: 'Roberto Mendes', role: 'Pintor', status: 'available' },
-    { id: `${projectId}-w5`, name: 'Valdir Rodrigues', role: 'Encanador / Hidráulica', status: 'available' },
-    { id: `${projectId}-w6`, name: 'Antônio Marcos Ferreira', role: 'Carpinteiro', status: 'allocated' },
-    { id: `${projectId}-w7`, name: 'Paulo Henrique Santos', role: 'Armador de Ferragem', status: 'allocated' },
-    { id: `${projectId}-w8`, name: 'Sebastião Lima', role: 'Pedreiro', status: 'allocated' },
-    { id: `${projectId}-w9`, name: 'Lucas Alves Pereira', role: 'Servente', status: 'allocated' },
-    { id: `${projectId}-w10`, name: 'André Felipe Santos', role: 'Mestre de Obras', status: 'allocated' }
-  ];
-
   const [workers, setWorkers] = useState<WorkerMember[]>(() => {
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
     }
-    return defaultWorkers;
+    return [];
   });
 
   const [filterStatus, setFilterStatus] = useState<'all' | 'available' | 'allocated'>('available');
@@ -270,7 +257,7 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-bold text-slate-800">Equipe & Gestão de Profissionais</h2>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
               {availableWorkers.length} Disponíveis
@@ -281,7 +268,7 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onNavigateToHousing && (
             <button
               onClick={onNavigateToHousing}

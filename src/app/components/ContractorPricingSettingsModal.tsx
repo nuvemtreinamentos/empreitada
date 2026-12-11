@@ -6,7 +6,6 @@ import {
   Check,
   X,
   Calendar,
-  PieChart,
   AlertCircle
 } from 'lucide-react';
 import {
@@ -14,8 +13,7 @@ import {
   LaborPricingBasis,
   MeasurementFrequency,
   getStoredContractorPricingSettings,
-  saveContractorPricingSettings,
-  calculateProjectFinancialBreakdown
+  saveContractorPricingSettings
 } from '../types/contractorPricing';
 
 interface ContractorPricingSettingsModalProps {
@@ -23,13 +21,15 @@ interface ContractorPricingSettingsModalProps {
   onClose: () => void;
   onSaved?: (settings: ContractorPricingSettings) => void;
   isMandatoryBlock?: boolean; // When opened because a contract requires it
+  displayMode?: 'modal' | 'page';
 }
 
 export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsModalProps> = ({
   isOpen,
   onClose,
   onSaved,
-  isMandatoryBlock = false
+  isMandatoryBlock = false,
+  displayMode = 'modal'
 }) => {
   const [formData, setFormData] = useState<ContractorPricingSettings>(getStoredContractorPricingSettings);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -43,13 +43,6 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
   }, [isOpen]);
 
   if (!isOpen) return null;
-
-  // Real-time financial simulation for a reference 180 m² home
-  const sim = calculateProjectFinancialBreakdown(180, undefined, formData);
-
-  const formatBRL = (val: number) => {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0);
-  };
 
   const handlePercentChange = (field: 'downPaymentPercent' | 'retentionGuaranteePercent', val: number) => {
     const clamped = Math.max(0, Math.min(60, val));
@@ -98,17 +91,17 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className={displayMode === 'modal' ? "fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto" : "w-full"}>
+      <div className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full flex flex-col overflow-hidden mx-auto ${displayMode === 'modal' ? 'max-w-4xl max-h-[92vh] animate-in fade-in zoom-in-95 duration-200' : ''}`}>
         
         {/* Modal Header */}
-        <div className="p-6 bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-amber-500/20 backdrop-blur-md rounded-xl border border-amber-400/30 text-amber-300">
+        <div className="p-4 sm:p-6 bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-start justify-between gap-2 shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="shrink-0 p-2.5 bg-amber-500/20 backdrop-blur-md rounded-xl border border-amber-400/30 text-amber-300">
               <DollarSign className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xl font-bold tracking-tight">Precificação & Fluxo de Pagamento Global</h2>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
                   Obrigatório para Contratos
@@ -122,6 +115,7 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
           {!isMandatoryBlock && (
             <button
               onClick={onClose}
+              aria-label={displayMode === 'page' ? 'Voltar para obras' : 'Fechar'}
               className="p-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -130,7 +124,7 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
         </div>
 
         {/* Modal Body */}
-        <form id="pricing-settings-form" onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-6">
+        <form id="pricing-settings-form" onSubmit={handleSubmit} className={`p-4 sm:p-6 min-w-0 flex-1 space-y-6 ${displayMode === 'modal' ? 'overflow-y-auto' : ''}`}>
           
           {/* Mandatory notice if blocked */}
           {isMandatoryBlock && (
@@ -463,72 +457,10 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
             </div>
           </div>
 
-          {/* SIMULAÇÃO EM TEMPO REAL PARA UMA CASA TÍPICA DE 180 M² */}
-          <div className="bg-linear-to-br from-indigo-900 to-slate-900 text-white rounded-2xl p-5 space-y-4 shadow-md">
-            <div className="flex items-center justify-between border-b border-indigo-800/80 pb-3">
-              <div className="flex items-center gap-2">
-                <PieChart className="w-5 h-5 text-amber-400" />
-                <span className="text-sm font-bold text-white">
-                  Simulação Automática do Contrato (Exemplo Casa de 180 m²)
-                </span>
-              </div>
-              <span className="text-[11px] font-mono text-indigo-200">
-                Regime: {sim.regimeLabel}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 bg-white/10 rounded-xl border border-white/10">
-                <span className="text-[10px] text-indigo-200 block uppercase">Mão de Obra Contratada</span>
-                <span className="text-lg font-black text-amber-300 font-mono">
-                  {formatBRL(sim.laborAmount)}
-                </span>
-                <span className="text-[10px] text-slate-300 block mt-0.5">
-                  {formData.laborPricingBasis === 'per_m2' ? `${formatBRL(formData.laborRatePerM2)}/m²` : 'Valor Global Fechado'}
-                </span>
-              </div>
-
-              <div className="p-3 bg-white/10 rounded-xl border border-white/10">
-                <span className="text-[10px] text-indigo-200 block uppercase">
-                  {formData.contractingRegime === 'labor_only' ? 'Estimativa de Materiais' : 'Materiais Inclusos'}
-                </span>
-                <span className="text-lg font-black text-white font-mono">
-                  {formatBRL(sim.materialsAmount)}
-                </span>
-                <span className="text-[10px] text-slate-300 block mt-0.5">
-                  {formData.contractingRegime === 'labor_only' ? 'Comprados pelo cliente' : 'Fornecidos pelo empreiteiro'}
-                </span>
-              </div>
-
-              <div className="p-3 bg-emerald-500/20 rounded-xl border border-emerald-400/30">
-                <span className="text-[10px] text-emerald-200 block uppercase font-bold">Custo Total da Construção</span>
-                <span className="text-lg font-black text-emerald-300 font-mono">
-                  {formatBRL(sim.totalConstructionAmount)}
-                </span>
-                <span className="text-[10px] text-emerald-200 block mt-0.5">
-                  Mão de Obra + Materiais
-                </span>
-              </div>
-            </div>
-
-            {/* Payment Schedule simulation */}
-            <div className="pt-2 border-t border-indigo-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-200">
-              <div>
-                <strong>Entrada ({formData.paymentFlow.downPaymentPercent}%):</strong> {formatBRL(sim.downPaymentAmount)}
-              </div>
-              <div>
-                <strong>Parcelas por Etapa ({formData.paymentFlow.milestonePaymentPercent}%):</strong> {formatBRL(sim.milestonesTotalAmount)}
-              </div>
-              <div>
-                <strong>Garantia Final ({formData.paymentFlow.retentionGuaranteePercent}%):</strong> {formatBRL(sim.retentionGuaranteeAmount)}
-              </div>
-            </div>
-          </div>
-
         </form>
 
         {/* Modal Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap gap-3 items-center justify-between shrink-0">
           <div className="text-xs text-slate-500">
             Esta configuração é salva globalmente e se aplica a todas as novas obras e minutas de contrato.
           </div>

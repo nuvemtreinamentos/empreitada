@@ -223,7 +223,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
         body: JSON.stringify({
           projectName: project.name,
           typology: project.typology,
-          totalAreaM2: Number(project.areaSqm) || 240,
+          totalAreaM2: Number(project.areaSqm) || 0,
           floorsCount: 2,
           documents: docsPayload
         })
@@ -243,11 +243,11 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
             id: `qwen-bom-${Date.now()}-${idx}`,
             name: d.name,
             category: d.category || 'Geral',
-            quantity: Number(d.quantity) || 1,
+            quantity: Number(d.quantity) || 0,
             unit: d.unit || 'un',
-            estimatedUnitCost: Number(d.estimatedUnitCost) || 50,
+            estimatedUnitCost: Number(d.estimatedUnitCost) || 0,
             wasteFactorPercent: Number(d.wastePercent) || 0,
-            sourceProject: d.sourceDocument || 'Qwen3.5:9b'
+            sourceProject: d.sourceDocument || ''
           }));
 
           setExtractedItems(newItems);
@@ -313,9 +313,9 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   );
 
   const totalCost = extractedItems.reduce((acc, m) => {
-    const qty = Number(m.quantity) || 1;
+    const qty = Number(m.quantity) || 0;
     const waste = 1 + ((Number(m.wasteFactorPercent) || 0) / 100);
-    const cost = Number(m.estimatedUnitCost) || 50;
+    const cost = Number(m.estimatedUnitCost) || 0;
     return acc + (qty * waste * cost);
   }, 0);
 
@@ -832,9 +832,9 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {extractedItems.map((item) => {
-                        const qty = Number(item.quantity) || 1;
+                        const qty = Number(item.quantity) || 0;
                         const waste = 1 + ((Number(item.wasteFactorPercent) || 0) / 100);
-                        const cost = Number(item.estimatedUnitCost) || 50;
+                        const cost = Number(item.estimatedUnitCost) || 0;
                         const totalItem = qty * waste * cost;
 
                         return (
@@ -850,7 +850,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                             <td className="p-2">
                               <input
                                 type="text"
-                                value={item.sourceProject || 'Qwen3-VL'}
+                                value={item.sourceProject || ''}
                                 onChange={(e) => handleUpdateExtractedItem(item.id, 'sourceProject', e.target.value)}
                                 className="w-24 px-1.5 py-1 text-[11px] border border-slate-200 rounded text-slate-600"
                               />

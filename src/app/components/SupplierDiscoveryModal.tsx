@@ -54,8 +54,8 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
   const [refProjectId, setRefProjectId] = useState<string>(selectedProjectId || (projects[0]?.id || ''));
   
   // Location parameters
-  const [city, setCity] = useState('São Paulo');
-  const [state, setState] = useState('SP');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [postalCode, setPostalCode] = useState('');
   

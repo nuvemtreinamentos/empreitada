@@ -30,10 +30,10 @@ export const DEFAULT_CONTRACTOR_PRICING_SETTINGS: ContractorPricingSettings = {
   isConfigured: false,
   contractingRegime: 'labor_only',
   laborPricingBasis: 'per_m2',
-  laborRatePerM2: 850,
-  fixedGlobalLaborAmount: 180000,
+  laborRatePerM2: 0,
+  fixedGlobalLaborAmount: 0,
   materialEstimationSource: 'project_bom',
-  cubSinapiRatePerM2: 1850,
+  cubSinapiRatePerM2: 0,
   paymentFlow: {
     downPaymentPercent: 15,
     milestonePaymentPercent: 75,
@@ -41,9 +41,8 @@ export const DEFAULT_CONTRACTOR_PRICING_SETTINGS: ContractorPricingSettings = {
     measurementFrequency: 'biweekly',
     paymentDaysAfterMeasurement: 3
   },
-  bankDetails: 'Chave PIX (CNPJ) ou Boleto bancário faturado.',
-  notes: 'Medições físicas homologadas via registro fotográfico e parecer de conformidade.',
-  updatedAt: new Date().toISOString()
+  bankDetails: '',
+  notes: ''
 };
 
 export function getStoredContractorPricingSettings(): ContractorPricingSettings {
@@ -109,7 +108,7 @@ export function calculateProjectFinancialBreakdown(
   projectMaterials: number | Array<{ quantity?: number; estimatedUnitCost?: number; wasteFactorPercent?: number; totalPrice?: number; estimatedCost?: number }> | undefined,
   settings: ContractorPricingSettings
 ): ProjectFinancialBreakdown {
-  const area = (projectAreaM2 && projectAreaM2 > 0) ? projectAreaM2 : 180; // default 180m² if not specified
+  const area = (projectAreaM2 && projectAreaM2 > 0) ? projectAreaM2 : 0;
 
   const calculatedMaterials = typeof projectMaterials === 'number'
     ? projectMaterials
@@ -118,9 +117,9 @@ export function calculateProjectFinancialBreakdown(
   // 1. Calculate Labor Amount
   let laborAmount = 0;
   if (settings.laborPricingBasis === 'per_m2') {
-    laborAmount = area * (settings.laborRatePerM2 || 850);
+    laborAmount = area * settings.laborRatePerM2;
   } else {
-    laborAmount = settings.fixedGlobalLaborAmount || 180000;
+    laborAmount = settings.fixedGlobalLaborAmount;
   }
 
   // 2. Calculate Materials Amount
@@ -128,7 +127,7 @@ export function calculateProjectFinancialBreakdown(
   if (calculatedMaterials && calculatedMaterials > 0) {
     materialsAmount = calculatedMaterials;
   } else {
-    materialsAmount = area * (settings.cubSinapiRatePerM2 || 1850);
+    materialsAmount = settings.materialEstimationSource === 'cub_sinapi' ? area * settings.cubSinapiRatePerM2 : 0;
   }
 
   // 3. Total Construction Amount
@@ -138,8 +137,8 @@ export function calculateProjectFinancialBreakdown(
   const contractedAmount = settings.contractingRegime === 'labor_only' ? laborAmount : totalConstructionAmount;
 
   // 5. Payment Flow Amounts
-  const downPaymentPercent = settings.paymentFlow.downPaymentPercent || 15;
-  const retentionPercent = settings.paymentFlow.retentionGuaranteePercent || 10;
+  const downPaymentPercent = settings.paymentFlow.downPaymentPercent;
+  const retentionPercent = settings.paymentFlow.retentionGuaranteePercent;
   const milestonesPercent = 100 - downPaymentPercent - retentionPercent;
 
   const downPaymentAmount = Math.round((contractedAmount * downPaymentPercent) / 100);

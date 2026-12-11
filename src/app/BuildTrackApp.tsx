@@ -18,7 +18,6 @@ import {
   Users,
   Package,
   FileText,
-  PlusCircle,
   TrendingUp,
   Clock,
   ArrowLeft,
@@ -59,6 +58,7 @@ const DashboardContent: React.FC = () => {
   const handleSelectProject = (project: ProjectSummary) => {
     setSelectedProject(project);
     setShowSuppliers(false);
+    setShowPricing(false);
     setActiveTab('dashboard');
   };
 
@@ -73,25 +73,36 @@ const DashboardContent: React.FC = () => {
 
   const handleCreateProject = (formData: WizardFormData) => {
     const totalWorkers = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
-    const firstMilestone = formData.milestones[0]?.name || '1. Canteiro de Obras & Terraplenagem';
-    const locationStr = `${formData.neighborhood ? `${formData.neighborhood}, ` : ''}${formData.city}, ${formData.state}`;
-    const indexRef = `${formData.referenceIndex}-${formData.state} (${formData.taxRegime === 'desonerado' ? 'Desonerado' : 'Não Desonerado'})`;
+    const firstMilestone = formData.milestones[0]?.name || '';
+    const locationStr = [formData.neighborhood, formData.city, formData.state].filter(Boolean).join(', ');
+    const indexRef = [formData.referenceIndex, formData.state].filter(Boolean).join('-');
+    const projectId = crypto.randomUUID();
 
     const newProject: ProjectSummary = {
-      id: `proj-${Date.now()}`,
-      name: formData.name || 'Nova Obra',
-      code: formData.code || `OBR-${new Date().getFullYear()}`,
-      typology: formData.typology || 'Residencial Unifamiliar',
+      id: projectId,
+      name: formData.name.trim(),
+      code: `OBR-${projectId.slice(0, 8).toUpperCase()}`,
+      description: formData.description,
+      ownerName: formData.ownerName,
+      ownerContact: formData.ownerContact,
+      engineerName: formData.engineerName,
+      creaCau: formData.creaCau,
+      otherParticipants: formData.otherParticipants,
+      lotAreaM2: formData.lotAreaM2,
+      floorsCount: formData.floorsCount,
+      referenceIndex: formData.referenceIndex,
+      taxRegime: formData.taxRegime,
+      typology: formData.typology,
       location: locationStr,
-      state: formData.state || 'SP',
+      state: formData.state,
       status: 'planning',
       progress: 0.0,
-      budgetTotal: Number(formData.budget) || 500000,
+      budgetTotal: Number(formData.budget) || 0,
       budgetSpent: 0,
-      areaSqm: Number(formData.totalAreaM2) || 200,
-      startDate: formData.startDate ? formData.startDate.split('-').reverse().join('/') : new Date().toLocaleDateString('pt-BR'),
-      expectedEndDate: formData.targetEndDate ? formData.targetEndDate.split('-').reverse().join('/') : '31/12/2027',
-      activeWorkers: totalWorkers > 0 ? totalWorkers : 5,
+      areaSqm: Number(formData.totalAreaM2) || 0,
+      startDate: formData.startDate ? formData.startDate.split('-').reverse().join('/') : '',
+      expectedEndDate: formData.targetEndDate ? formData.targetEndDate.split('-').reverse().join('/') : '',
+      activeWorkers: totalWorkers,
       currentMilestone: firstMilestone,
       criticalPathSlackDays: 0,
       indexReference: indexRef,
@@ -103,13 +114,15 @@ const DashboardContent: React.FC = () => {
     };
 
     const updatedProjects = [newProject, ...projects];
-    setProjects(updatedProjects);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedProjects));
     } catch (e) {
       console.error('Failed to save project to localStorage:', e);
+      alert('Não foi possível salvar a obra neste navegador. Verifique o armazenamento e tente novamente.');
+      return;
     }
 
+    setProjects(updatedProjects);
     setShowWizard(false);
     setSelectedProject(newProject);
     setActiveTab('dashboard');
@@ -174,7 +187,7 @@ const DashboardContent: React.FC = () => {
           ...p,
           milestones: updatedMilestones,
           progress: Number(newProgress.toFixed(1)),
-          currentMilestone: currentMilestone || p.currentMilestone,
+          currentMilestone,
           status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : p.status) as ProjectSummary['status']
         };
       }
@@ -188,7 +201,7 @@ const DashboardContent: React.FC = () => {
               ...prev,
               milestones: updatedMilestones,
               progress: Number(newProgress.toFixed(1)),
-              currentMilestone: currentMilestone || prev.currentMilestone,
+              currentMilestone,
               status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : prev.status) as ProjectSummary['status']
             }
           : null
@@ -212,38 +225,54 @@ const DashboardContent: React.FC = () => {
     { id: 'housing', label: t.nav.housing || 'Alojamento da Equipe', badge: 'MCP' },
   ];
 
+  const pageTitle = showWizard
+    ? 'Novo Projeto (Assistente)'
+    : showSuppliers
+      ? 'Fornecedores e cotações'
+      : selectedProject
+        ? tabs.find((tab) => tab.id === activeTab)?.label || selectedProject.name
+        : 'Obras e projetos';
+  const pageDescription = showWizard
+    ? 'Configure as informações da sua obra.'
+    : showSuppliers
+      ? 'Gerencie fornecedores e cotações das suas obras.'
+      : selectedProject
+        ? selectedProject.name
+        : 'Acompanhe e gerencie suas obras.';
+
   return (
-    <div className="nike-app min-h-screen bg-white text-slate-900 flex flex-col font-sans">
+    <div className="nike-app min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
       {/* Main nav */}
       <header className="bg-white sticky top-0 z-40 border-b border-slate-200">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-16 flex items-center gap-4">
-          <button type="button" onClick={handleBackToProjects} className="flex shrink-0 items-center gap-2" aria-label="BuildTrack — página inicial" title={t.projects.backToProjects}>
-            <Building2 className="h-6 w-6" />
-            <span className="font-display text-2xl italic">{t.appName}</span>
-          </button>
-          <nav aria-label="Navegação principal" className="flex items-center gap-5 text-sm font-medium min-w-0 flex-1 overflow-x-auto whitespace-nowrap">
-            <button type="button" onClick={handleBackToProjects} className="hover:text-slate-500">{t.projects.title}</button>
-            <button type="button" onClick={() => { setShowWizard(false); setShowSuppliers(true); }} className="hover:text-slate-500">{t.projects.suppliers || 'Fornecedores'}</button>
-            <button type="button" onClick={() => setShowPricing(true)} className="hover:text-slate-500">Precificação &amp; Pagamento</button>
+        <div className="w-[90%] mx-auto min-h-16 py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+          <div className="flex items-center justify-between gap-3 min-w-0">
+            <button type="button" onClick={handleBackToProjects} className="flex shrink-0 items-center gap-2" aria-label="BuildTrack — página inicial" title={t.projects.backToProjects}>
+              <Building2 className="h-6 w-6" />
+              <span className="font-display text-2xl italic">{t.appName}</span>
+            </button>
             {selectedProject && (
-              <button type="button" onClick={() => setShowReport(true)} className="flex items-center gap-1 hover:text-slate-500">
+              <button type="button" onClick={() => setShowReport(true)} className="lg:hidden flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-indigo-700">
                 <FileText className="h-4 w-4" />
                 <span>{t.nav.report}</span>
               </button>
             )}
+          </div>
+          <nav aria-label="Navegação principal" className="flex flex-wrap justify-center items-center gap-1 sm:gap-2 text-sm font-semibold min-w-0">
+            <button type="button" onClick={handleBackToProjects} aria-current={!showSuppliers && !showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${!showSuppliers && !showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700'}`}>{t.projects.title}</button>
+            <button type="button" onClick={() => { setShowWizard(false); setShowPricing(false); setShowSuppliers(true); }} aria-current={showSuppliers ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showSuppliers ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700'}`}>{t.projects.suppliers || 'Fornecedores'}</button>
+            <button type="button" onClick={() => { setShowWizard(false); setShowSuppliers(false); setShowPricing(true); }} aria-current={showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700'}`}>Precificação &amp; Pagamento</button>
           </nav>
-          <button
-            type="button"
-            onClick={() => { setShowSuppliers(false); setShowWizard(true); }}
-            className="flex shrink-0 items-center gap-2 px-3 sm:px-5 h-10 bg-slate-900 hover:bg-slate-600 text-white rounded-full text-sm font-medium transition"
-            aria-label={t.nav.onboarding}
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span className="hidden sm:inline">{t.nav.onboarding}</span>
-          </button>
+          <div className="hidden lg:flex justify-end">
+            {selectedProject && (
+              <button type="button" onClick={() => setShowReport(true)} className="flex items-center gap-1 text-sm font-semibold text-slate-700 hover:text-indigo-700">
+                <FileText className="h-4 w-4" />
+                <span>{t.nav.report}</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {selectedProject && !showWizard && !showSuppliers && (
+        {selectedProject && !showWizard && !showSuppliers && !showPricing && (
           <div className="max-w-[1440px] mx-auto px-6 flex gap-7 overflow-x-auto text-[15px] font-medium">
             {tabs.map((tab) => (
               <button
@@ -262,7 +291,21 @@ const DashboardContent: React.FC = () => {
       </header>
 
       {/* Main Content Area */}
-      <main className={`w-full flex-1 ${!selectedProject && !showWizard && !showSuppliers ? '' : 'max-w-[1440px] mx-auto px-6 py-8'}`}>
+      <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
+        {showPricing ? (
+          <ContractorPricingSettingsModal isOpen onClose={() => setShowPricing(false)} displayMode="page" />
+        ) : (
+          <section className="w-full min-w-0 bg-white rounded-2xl shadow-2xl border border-slate-200">
+            <div className="rounded-t-2xl p-4 sm:p-6 bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-start gap-3">
+              <div className="shrink-0 p-2.5 bg-amber-500/20 rounded-xl border border-amber-400/30 text-amber-300">
+                {showSuppliers ? <Truck className="w-6 h-6" /> : <Building2 className="w-6 h-6" />}
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-xl font-bold tracking-tight break-words">{pageTitle}</h1>
+                <p className="text-xs text-slate-300 mt-0.5 break-words">{pageDescription}</p>
+              </div>
+            </div>
+            <div className="min-w-0 p-4 sm:p-6">
         {showWizard ? (
           <OnboardingWizard
             onComplete={handleCreateProject}
@@ -280,6 +323,7 @@ const DashboardContent: React.FC = () => {
           <ProjectListView
             projects={projects}
             onSelectProject={handleSelectProject}
+            onNewProject={() => setShowWizard(true)}
             onDeleteProject={handleDeleteProject}
           />
         ) : (
@@ -342,6 +386,17 @@ const DashboardContent: React.FC = () => {
                   </div>
                 </div>
 
+                {(selectedProject.ownerName || selectedProject.engineerName || (selectedProject.otherParticipants?.length ?? 0) > 0) && (
+                  <section className="rounded-xl border border-slate-200 p-5 space-y-2" aria-label="Envolvidos no projeto">
+                    <h3 className="font-bold text-slate-900">Envolvidos no projeto</h3>
+                    {selectedProject.ownerName && <p className="text-sm text-slate-700">Proprietário: {selectedProject.ownerName}{selectedProject.ownerContact ? ` · ${selectedProject.ownerContact}` : ''}</p>}
+                    {selectedProject.engineerName && <p className="text-sm text-slate-700">Responsável técnico: {selectedProject.engineerName}{selectedProject.creaCau ? ` · ${selectedProject.creaCau}` : ''}</p>}
+                    {selectedProject.otherParticipants?.map(person => (
+                      <p key={person.id} className="text-sm text-slate-700">{person.role}: {person.name}{person.contact ? ` · ${person.contact}` : ''}</p>
+                    ))}
+                  </section>
+                )}
+
                 {/* Metric Summary Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   {(() => {
@@ -373,14 +428,14 @@ const DashboardContent: React.FC = () => {
                       <span className="text-xs font-semibold text-slate-500 uppercase">{t.scheduleHealth}</span>
                       <Clock className="h-4 w-4 text-amber-500" />
                     </div>
-                    <div className="mt-3 font-display text-4xl text-emerald-600">
-                      {selectedProject.criticalPathSlackDays <= 0 ? t.onTrack : t.delayed}
+                    <div className="mt-3 font-display text-2xl text-slate-600">
+                      Não calculada
                     </div>
                     <span className="text-[11px] text-slate-500 mt-1 block">
-                      Caminho Crítico: {selectedProject.criticalPathSlackDays} dias de folga livre
+                      Dependências entre etapas não informadas
                     </span>
                     <span className="text-[10px] text-slate-400 block">
-                      Término previsto: {selectedProject.expectedEndDate}
+                      Término previsto: {selectedProject.expectedEndDate || 'Não informado'}
                     </span>
                   </div>
 
@@ -390,14 +445,9 @@ const DashboardContent: React.FC = () => {
                       <Users className="h-4 w-4 text-emerald-500" />
                     </div>
                     <div className="mt-3 font-display text-4xl text-slate-800">
-                      {selectedProject.activeWorkers || 6} operários
+                      {selectedProject.activeWorkers} operários
                     </div>
-                    <span className="text-[11px] text-emerald-600 font-bold mt-1 block">
-                      Foco em profissionais disponíveis
-                    </span>
-                    <span className="text-[10px] text-slate-400 block">
-                      Prontos para início imediato
-                    </span>
+                    <span className="text-[11px] text-slate-500 mt-1 block">Equipe informada no cadastro da obra</span>
                   </div>
 
                   <div className="bg-slate-100 p-6 rounded-xl">
@@ -412,9 +462,9 @@ const DashboardContent: React.FC = () => {
                       {selectedProject.materials && selectedProject.materials.length > 0
                         ? `Orçamento BOM: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(
                             selectedProject.materials.reduce((acc, m) => {
-                              const qty = Number(m.quantity) || 1;
+                              const qty = Number(m.quantity) || 0;
                               const waste = 1 + ((Number(m.wasteFactorPercent) || 0) / 100);
-                              const cost = Number(m.estimatedUnitCost) || 50;
+                              const cost = Number(m.estimatedUnitCost) || 0;
                               return acc + (qty * waste * cost);
                             }, 0)
                           )}`
@@ -492,10 +542,12 @@ const DashboardContent: React.FC = () => {
             )}
           </>
         )}
+            </div>
+          </section>
+        )}
       </main>
 
       {showReport && <WeeklyReportModal onClose={() => setShowReport(false)} project={selectedProject} />}
-      <ContractorPricingSettingsModal isOpen={showPricing} onClose={() => setShowPricing(false)} />
     </div>
   );
 };

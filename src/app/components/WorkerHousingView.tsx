@@ -39,7 +39,7 @@ export interface WorkerHousingViewProps {
 
 export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project }) => {
   const projectId = project?.id || 'proj-default';
-  const initialProjectLocation = project?.location || 'Rua Herbert Frazer, 963, Campinas, SP';
+  const initialProjectLocation = project?.location || '';
 
   // Editable reference location state
   const [referenceLocation, setReferenceLocation] = useState<string>(() => {
@@ -66,18 +66,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
     } catch {
       // ignore
     }
-    return [
-      { id: `${projectId}-w1`, name: 'José Carlos da Silva', role: 'Pedreiro', status: 'available' },
-      { id: `${projectId}-w2`, name: 'Marcos Vinícius Souza', role: 'Eletricista', status: 'available' },
-      { id: `${projectId}-w3`, name: 'Carlos Eduardo Oliveira', role: 'Servente', status: 'available' },
-      { id: `${projectId}-w4`, name: 'Roberto Mendes', role: 'Pintor', status: 'available' },
-      { id: `${projectId}-w5`, name: 'Valdir Rodrigues', role: 'Encanador', status: 'available' },
-      { id: `${projectId}-w6`, name: 'Antônio Marcos Ferreira', role: 'Carpinteiro', status: 'allocated' },
-      { id: `${projectId}-w7`, name: 'Paulo Henrique Santos', role: 'Armador', status: 'allocated' },
-      { id: `${projectId}-w8`, name: 'Sebastião Lima', role: 'Pedreiro', status: 'allocated' },
-      { id: `${projectId}-w9`, name: 'Lucas Alves Pereira', role: 'Servente', status: 'allocated' },
-      { id: `${projectId}-w10`, name: 'André Felipe Santos', role: 'Mestre de Obras', status: 'allocated' }
-    ];
+    return [];
   });
 
   // Housing properties state: starts strictly empty if not stored, residual mocks purged
@@ -303,16 +292,16 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
   return (
     <div className="space-y-6">
       {/* Top Banner and Header */}
-      <div className="bg-slate-900 rounded-2xl p-6 text-white border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-slate-50 rounded-xl p-4 sm:p-6 text-slate-800 border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center space-x-2 text-amber-400 font-mono text-xs font-bold uppercase tracking-wider mb-1">
+          <div className="flex items-center space-x-2 text-indigo-600 font-mono text-xs font-bold uppercase tracking-wider mb-1">
             <Home className="h-4 w-4" />
             <span>Módulo de Alojamento Operário & Moradia de Campo</span>
           </div>
-          <h1 className="text-xl font-black tracking-tight text-white flex items-center space-x-2">
+          <h2 className="text-xl font-bold tracking-tight text-slate-800 flex items-center space-x-2">
             <span>Aluguel de Casas & Alojamento de Equipes</span>
-          </h1>
-          <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+          </h2>
+          <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
             Busque ou cadastre imóveis econômicos no entorno da obra ({referenceLocation}) para abrigar pedreiros, serventes e carpinteiros, reduzindo custos de transporte e horas de deslocamento.
           </p>
         </div>
@@ -511,16 +500,16 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
             </button>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <Filter className="h-4 w-4 text-amber-600" />
-            <div className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+          <div className="flex items-center gap-2 w-full min-w-0">
+            <Filter className="h-4 w-4 shrink-0 text-amber-600" />
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
               <span className="text-[10px] font-bold text-slate-500 uppercase">Local de Referência:</span>
               <input
                 type="text"
                 value={referenceLocation}
                 onChange={(e) => handleUpdateReferenceLocation(e.target.value)}
                 placeholder="Ex: São Paulo, SP ou Bairro, Cidade, UF"
-                className="text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none focus:ring-0 min-w-[200px]"
+                className="w-full sm:flex-1 sm:w-auto min-w-0 text-xs font-bold text-slate-800 bg-transparent border-none focus:outline-none focus:ring-0"
                 title="Edite a cidade/endereço de referência para a busca imobiliária"
               />
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
@@ -784,7 +773,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
                       <div className="flex items-center space-x-2 text-xs font-semibold text-amber-300">
                         <MapPin className="h-3.5 w-3.5" />
                         <span>
-                          A {prop.distanceKm} km da obra • {prop.walkingMinutes} min a pé / {prop.drivingMinutes} min de van
+                          A {prop.distanceKm} km da obra
                         </span>
                       </div>
                       <h3 className="text-sm font-bold truncate mt-0.5">{prop.title}</h3>

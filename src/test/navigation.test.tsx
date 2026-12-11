@@ -17,13 +17,14 @@ vi.mock("../app/components/ContractorPricingSettingsModal", () => ({
 describe("Navegação principal", () => {
   beforeEach(() => localStorage.clear());
 
-  it("mantém os acessos na barra superior sem banner ou troca de idioma", () => {
+  it("mostra o novo projeto no corpo e os demais acessos na barra superior", () => {
     render(<App />);
     const header = screen.getByRole("banner");
     const main = screen.getByRole("main");
     expect(within(header).getByRole("button", { name: /fornecedores/i })).toBeVisible();
     expect(within(header).getByRole("button", { name: /precificação & pagamento/i })).toBeVisible();
-    expect(within(header).getByRole("button", { name: /novo projeto/i })).toBeVisible();
+    expect(within(header).queryByRole("button", { name: /novo projeto/i })).not.toBeInTheDocument();
+    expect(within(main).getByRole("button", { name: /novo projeto/i })).toBeVisible();
     expect(within(main).queryByRole("button", { name: /fornecedores|precificação|nova obra|primeira obra/i })).not.toBeInTheDocument();
     expect(within(main).queryByRole("img", { name: /blueprint/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(PT|EN)$/ })).not.toBeInTheDocument();
@@ -43,7 +44,14 @@ describe("Navegação principal", () => {
 
   it("abre a configuração de preços pela barra superior", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /precificação & pagamento/i }));
-    expect(screen.getByText("Configuração de preços")).toBeVisible();
+    const nav = screen.getByRole("navigation", { name: /navegação principal/i });
+    expect(within(nav).getAllByRole("button")).toHaveLength(3);
+    expect(within(nav).getByRole("button", { name: /obras & projetos/i })).toHaveAttribute("aria-current", "page");
+    fireEvent.click(within(nav).getByRole("button", { name: /precificação & pagamento/i }));
+    expect(within(nav).getByRole("button", { name: /precificação & pagamento/i })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: /obras & projetos/i })).not.toHaveAttribute("aria-current");
+    expect(within(screen.getByRole("main")).getByText("Configuração de preços")).toBeVisible();
+    fireEvent.click(within(nav).getByRole("button", { name: /fornecedores/i }));
+    expect(within(nav).getByRole("button", { name: /fornecedores/i })).toHaveAttribute("aria-current", "page");
   });
 });

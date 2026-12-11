@@ -17,7 +17,7 @@ import {
   Trash2
 } from 'lucide-react';
 
-import { BomItem, MilestoneItem, CrewItem, SupplierItem } from './OnboardingWizard';
+import { BomItem, MilestoneItem, CrewItem, SupplierItem, ProjectParticipant } from './OnboardingWizard';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { calculateExecutedProgress } from '../utils/projectProgress';
 
@@ -44,10 +44,21 @@ export interface ProjectSummary {
   crewTeam?: CrewItem[];
   preferredSuppliers?: SupplierItem[];
   extractionLogs?: DocumentExtractionLog[];
+  description?: string;
+  ownerName?: string;
+  ownerContact?: string;
+  engineerName?: string;
+  creaCau?: string;
+  otherParticipants?: ProjectParticipant[];
+  lotAreaM2?: number | '';
+  floorsCount?: number | '';
+  referenceIndex?: string;
+  taxRegime?: string;
 }
 
 interface ProjectListViewProps {
   onSelectProject: (project: ProjectSummary) => void;
+  onNewProject: () => void;
   projects?: ProjectSummary[];
   onDeleteProject?: (projectId: string) => void;
 }
@@ -56,6 +67,7 @@ export const INITIAL_PROJECTS: ProjectSummary[] = [];
 
 export const ProjectListView: React.FC<ProjectListViewProps> = ({
   onSelectProject,
+  onNewProject,
   projects = [],
   onDeleteProject
 }) => {
@@ -112,12 +124,17 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
 
   return (
     <div>
-      <div className="max-w-[1440px] mx-auto px-6 py-8 pb-16 space-y-6">
+      <div className="space-y-6">
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4">
-        <h2 className="text-2xl font-medium text-slate-900 self-start sm:self-center">Suas obras</h2>
-        <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full sm:w-auto">
-          <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
+      <div className="flex flex-col items-stretch gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <h1 className="text-2xl font-medium text-slate-900">Suas obras</h1>
+          <button type="button" onClick={onNewProject} className="px-5 h-10 bg-slate-900 hover:bg-slate-600 text-white rounded-full text-sm font-medium whitespace-nowrap">
+            Novo Projeto (Assistente)
+          </button>
+        </div>
+        <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full min-w-0">
+          <div className="flex flex-wrap items-center gap-2 w-full min-w-0 sm:flex-1">
             <button
               onClick={() => setStatusFilter('all')}
               className={`px-5 h-10 rounded-full text-sm font-medium whitespace-nowrap transition ${
@@ -151,7 +168,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
               {t.projects.planning}
             </button>
           </div>
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-64 shrink-0">
             <Search className="h-4 w-4 text-slate-900 absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -166,7 +183,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
 
       {/* Projects Grid or Empty State */}
       {filteredProjects.length === 0 ? (
-        <div className="bg-slate-100 rounded-xl p-16 text-center space-y-4">
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 sm:p-16 text-center space-y-4">
           <div className="inline-flex p-4 bg-amber-50 rounded-full text-amber-600">
             <Building2 className="h-8 w-8" />
           </div>
@@ -176,7 +193,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             </h3>
             <p className="text-xs text-slate-500">
               {projects.length === 0
-                ? "Você ainda não possui obras cadastradas. Use o botão na barra superior para iniciar uma nova obra."
+                ? "Você ainda não possui obras cadastradas. Use o botão Novo Projeto para iniciar uma nova obra."
                 : "Tente alterar os termos de busca ou o filtro de status selecionado."}
             </p>
           </div>

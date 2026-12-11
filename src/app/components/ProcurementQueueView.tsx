@@ -53,53 +53,23 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   // Derive supplier matching and order dates based on project start date and material category
   const getSupplierForCategory = (category?: string) => {
     const cat = (category || '').toLowerCase();
+    if (!cat) return undefined;
     const matched = suppliers.find((s) =>
-      s.category.toLowerCase().includes(cat) || cat.includes(s.category.toLowerCase())
+      s.category && (s.category.toLowerCase().includes(cat) || cat.includes(s.category.toLowerCase()))
     );
     if (matched) return matched;
-    if (suppliers.length > 0) return suppliers[0];
-    return {
-      id: 'sup-std',
-      name: 'Distribuidora Regional de Materiais',
-      category: 'Geral',
-      leadTimeDays: 3,
-      contactChannel: 'WhatsApp',
-      contact: '(19) 98000-1122'
-    } as SupplierItem;
+    return undefined;
   };
 
   const calculateLeadTimeInfo = (material: BomItem, index: number) => {
     const supplier = getSupplierForCategory(material.category);
-    const leadDays = supplier.leadTimeDays || 3;
-    const safetyBuffer = 2;
-    const totalLeadDays = leadDays + safetyBuffer;
-
-    // Distribute need dates logically from today forward
-    const needDaysOffset = Math.max(2, (index % 12) * 3 + 4);
-    const today = new Date();
-    const needDateObj = new Date(today.getTime() + needDaysOffset * 24 * 60 * 60 * 1000);
-    const orderDateObj = new Date(needDateObj.getTime() - totalLeadDays * 24 * 60 * 60 * 1000);
-
-    const needDateStr = needDateObj.toLocaleDateString('pt-BR');
-    const orderDateStr = orderDateObj.toLocaleDateString('pt-BR');
-
-    const daysUntilOrder = Math.round((orderDateObj.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
-    let urgency: 'Urgent' | 'DueSoon' | 'OnTrack' = 'OnTrack';
-    if (daysUntilOrder <= 1) urgency = 'Urgent';
-    else if (daysUntilOrder <= 4) urgency = 'DueSoon';
-
-    const qty = Number(material.quantity) || 1;
+    const qty = Number(material.quantity) || 0;
     const wasteMultiplier = 1 + ((Number(material.wasteFactorPercent) || 0) / 100);
-    const unitPrice = Number(material.estimatedUnitCost) || 50;
+    const unitPrice = Number(material.estimatedUnitCost) || 0;
     const totalWithWaste = qty * wasteMultiplier * unitPrice;
 
     return {
       supplier,
-      leadDays,
-      safetyBuffer,
-      needDateStr,
-      orderDateStr,
-      urgency,
       totalWithWaste,
       effectiveQty: Math.round(qty * wasteMultiplier * 10) / 10
     };
@@ -120,63 +90,23 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
     }
   }
 
-  const currentMilestoneName = project?.currentMilestone || (milestones[activeIndex]?.name ?? 'Fundações & Terraplenagem');
+  const currentMilestoneName = project?.currentMilestone || (milestones[activeIndex]?.name ?? 'Não informada');
   const currentStage = milestones[activeIndex] || {
     id: 'current',
     name: currentMilestoneName,
-    progressPercent: Math.round(project?.progress || 30),
-    status: 'in_progress'
+    progressPercent: Math.round(project?.progress || 0),
+    status: 'pending'
   };
 
   const nextStage = activeIndex < milestones.length - 1 ? milestones[activeIndex + 1] : null;
-  const stageProgress = currentStage.progressPercent ?? Math.round(project?.progress || 30);
+  const stageProgress = currentStage.progressPercent ?? Math.round(project?.progress || 0);
 
   // If current stage is in the final stretch (>= 75% or completed), focus on next stage!
   const isFinalStretch = stageProgress >= 75 || currentStage.status === 'completed';
   const targetStage = isFinalStretch && nextStage ? nextStage : currentStage;
   const isUpcomingReminder = isFinalStretch && nextStage !== null;
 
-  // Filter or prioritize materials matching the target stage
-  const getRelevantMaterialsForStage = (stageName: string, allMaterials: BomItem[]): BomItem[] => {
-    if (allMaterials.length === 0) return [];
-
-    const sName = stageName.toLowerCase();
-    const stageKeywords: Record<string, string[]> = {
-      preliminares: ['canteiro', 'locação', 'tapume', 'placa', 'barracão', 'lona'],
-      fundação: ['fundação', 'terraplenagem', 'estaca', 'sapata', 'baldrame', 'escavação', 'concreto', 'cimento', 'areia', 'brita', 'aço', 'ferro', 'forma', 'madeira'],
-      fundações: ['fundação', 'terraplenagem', 'estaca', 'sapata', 'baldrame', 'escavação', 'concreto', 'cimento', 'areia', 'brita', 'aço', 'ferro', 'forma', 'madeira'],
-      estrutura: ['estrutura', 'alvenaria', 'bloco', 'tijolo', 'viga', 'pilar', 'laje', 'concreto', 'argamassa', 'cimento', 'areia', 'aço', 'ferro', 'escora', 'madeirite'],
-      hidráulica: ['hidráulica', 'tubo', 'conexão', 'cano', 'pvc', 'esgoto', 'água', 'ralo', 'registro', 'caixa', 'sifão'],
-      elétrica: ['elétrica', 'fio', 'cabo', 'interruptor', 'tomada', 'eletroduto', 'disjuntor', 'quadro', 'condulete', 'luminária', 'lâmpada'],
-      acabamento: ['acabamento', 'revestimento', 'piso', 'porcelanato', 'cerâmica', 'azulejo', 'rejunte', 'gesso', 'tinta', 'massa', 'selador', 'argamassa'],
-      esquadrias: ['esquadria', 'porta', 'janela', 'vidro', 'batente', 'fechadura', 'dobradiça', 'alumínio'],
-      paisagismo: ['paisagismo', 'planta', 'palmeira', 'grama', 'árvore', 'muda', 'terra vegetal', 'adubo', 'vegetação'],
-      cobertura: ['telha', 'cobertura', 'telhado', 'madeiramento', 'rufo', 'calha', 'impermeabilização']
-    };
-
-    let matchedKeywords: string[] = [];
-    for (const [key, words] of Object.entries(stageKeywords)) {
-      if (sName.includes(key)) {
-        matchedKeywords = [...matchedKeywords, ...words];
-      }
-    }
-
-    if (matchedKeywords.length > 0) {
-      const matched = allMaterials.filter((m) => {
-        const text = `${m.name} ${m.category || ''} ${m.sourceProject || ''}`.toLowerCase();
-        return matchedKeywords.some((kw) => text.includes(kw));
-      });
-      if (matched.length > 0) {
-        return matched;
-      }
-    }
-
-    // Fallback: take a prioritized subset
-    const sliceStart = Math.min(activeIndex * 4, Math.max(0, allMaterials.length - 6));
-    return allMaterials.slice(sliceStart, sliceStart + 6);
-  };
-
-  const prioritizedMaterials = getRelevantMaterialsForStage(targetStage.name, materials);
+  const prioritizedMaterials = materials;
 
   // COMPACT MODE FOR PROJECT OVERVIEW
   if (compact) {
@@ -225,8 +155,8 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
             <div className="flex items-center justify-between">
               <span className="font-bold text-xs">
                 {isUpcomingReminder
-                  ? `Antecipação de Compras — Próxima Etapa: ${targetStage.name}`
-                  : `Demanda Imediata — Etapa Atual: ${targetStage.name}`}
+                  ? `Próxima etapa: ${targetStage.name}`
+                  : `Etapa atual: ${targetStage.name}`}
               </span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -241,8 +171,8 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
 
             <p className="text-[11px] opacity-90 leading-relaxed">
               {isUpcomingReminder
-                ? `A etapa atual (${currentStage.name}) atingiu ${stageProgress}% de execução. Adquira os insumos da próxima fase com antecedência para evitar pausas no canteiro.`
-                : `Insumos prioritários para a execução dos serviços em andamento na obra (${stageProgress}% concluído).`}
+                ? `Etapa atual: ${currentStage.name} (${stageProgress}% concluído).`
+                : 'Os materiais abaixo foram cadastrados para a obra; a prioridade de compra não foi determinada.'}
             </p>
           </div>
         </div>
@@ -297,7 +227,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
         {/* Footer info: Total materials in project */}
         <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
           <span>
-            Exibindo <strong>{prioritizedMaterials.length} insumos prioritários</strong>
+            Exibindo <strong>{prioritizedMaterials.length} insumos cadastrados</strong>
           </span>
           <span className="text-[11px] text-slate-400 font-medium">
             Total da obra: {materials.length} itens cadastrados
@@ -386,9 +316,9 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   };
 
   const totalProcurementBudget = materials.reduce((acc, m) => {
-    const qty = Number(m.quantity) || 1;
+    const qty = Number(m.quantity) || 0;
     const waste = 1 + ((Number(m.wasteFactorPercent) || 0) / 100);
-    const cost = Number(m.estimatedUnitCost) || 50;
+    const cost = Number(m.estimatedUnitCost) || 0;
     return acc + (qty * waste * cost);
   }, 0);
 
@@ -579,41 +509,24 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
                     <td className="p-3 font-mono">
                       {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(mat.estimatedUnitCost || 0)}
                     </td>
-                    <td className="p-3 text-slate-600">
-                      <div>Pedir: <strong className="text-slate-800">{info.orderDateStr}</strong></div>
-                      <span className="text-[10px] text-slate-400 block">
-                        Uso: {info.needDateStr} ({info.leadDays + info.safetyBuffer}d prazo)
-                      </span>
-                    </td>
+                    <td className="p-3 text-slate-600">Não informada</td>
+                    <td className="p-3 text-slate-600">Não determinada</td>
                     <td className="p-3">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          info.urgency === 'Urgent'
-                            ? 'bg-rose-100 text-rose-700'
-                            : info.urgency === 'DueSoon'
-                            ? 'bg-amber-100 text-amber-700'
-                            : 'bg-emerald-100 text-emerald-700'
-                        }`}
-                      >
-                        {info.urgency === 'Urgent' ? 'URGENTE' : info.urgency === 'DueSoon' ? 'PRÓXIMO' : 'NO PRAZO'}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <span className="text-slate-800 font-medium block">{info.supplier.name}</span>
+                      <span className="text-slate-800 font-medium block">{info.supplier?.name || 'Não informado'}</span>
                       <span className="text-[10px] text-slate-500 font-mono">
                         Total c/ perda: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(info.totalWithWaste)}
                       </span>
                     </td>
                     <td className="p-3 text-right">
                       <div className="flex items-center justify-end space-x-1.5">
-                        <button
+                        {info.supplier && <button
                           onClick={() => handleGenerateQuoteDraft(mat.name, info.supplier.name)}
                           className="inline-flex items-center space-x-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg font-bold text-xs shadow-2xs transition"
                           title="Gerar rascunho de cotação para o fornecedor"
                         >
                           <MessageSquare className="h-3 w-3" />
                           <span>Cotar</span>
-                        </button>
+                        </button>}
 
                         <button
                           onClick={() => handleOpenEditModal(mat)}
