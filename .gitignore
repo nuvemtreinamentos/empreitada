@@ -1,50 +1,32 @@
-# Dependencies
-node_modules/
-.pnp/
-.pnpm-store/
-.pnpm-debug.log*
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# Production builds
-dist/
-build/
-.next/
-out/
+node_modules
+dist
+dist-ssr
+.output
+.vinxi
+.tanstack/**
+.nitro
+*.local
 
-# .NET artifacts
-bin/
-obj/
-*.user
-*.suo
-.vs/
-TestResults/
+# Wrangler / Cloudflare
+.wrangler/
+.dev.vars
 
-# Python / YOLO
-__pycache__/
-*.py[cod]
-*$py.class
-*.env
-.venv/
-env/
-venv/
-*.pt
-*.onnx
-runs/
-
-# Expo / React Native
-.expo/
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
-*.orig.*
-
-# Environment variables
-.env
-.env.local
-.env.*.local
-!.env.example
-
-# OS files
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
 .DS_Store
-Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
