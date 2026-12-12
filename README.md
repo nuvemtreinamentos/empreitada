@@ -1,24 +1,19 @@
-# Nike-Inspired Training
+# Empreitada
 
-I want to improve the layout of this web app: "nuvemtreinamentos/empreitada". Make it look like Nike's website.
+Aplicação de controle de obras e empreitadas.
 
-This project was built with [Lovable](https://lovable.dev).
+## Desenvolvimento
 
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/ba57a69a-fc0a-4968-aac0-d0a8c7f66889).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Instale Node.js e Bun e execute:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+bun install
+bun run dev
+```
+
+Para gerar e executar a versão de produção:
+
+```sh
+bun run build
+bun run preview
 ```
