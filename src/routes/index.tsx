@@ -6,9 +6,9 @@ export const Route = createFileRoute("/")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "BuildTrack — Controle de Obras & Empreitada" },
+      { title: "Empreitada — Controle de Obras" },
       { name: "description", content: "Gerencie obras, cronograma, compras, equipes e contratos em um só lugar." },
-      { property: "og:title", content: "BuildTrack — Controle de Obras & Empreitada" },
+      { property: "og:title", content: "Empreitada — Controle de Obras" },
       { property: "og:description", content: "Gerencie obras, cronograma, compras, equipes e contratos em um só lugar." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

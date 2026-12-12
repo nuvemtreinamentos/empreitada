@@ -2,7 +2,7 @@ export type Locale = 'pt-BR' | 'en';
 
 export const translations = {
   'pt-BR': {
-    appName: 'BuildTrack',
+    appName: 'Empreitada',
     appSubtitle: 'Controle de Obras & Empreitada',
     project: 'Obra',
     status: 'Status',
@@ -92,7 +92,7 @@ export const translations = {
     }
   },
   'en': {
-    appName: 'BuildTrack',
+    appName: 'Empreitada',
     appSubtitle: 'Construction Project Control',
     project: 'Project',
     status: 'Status',

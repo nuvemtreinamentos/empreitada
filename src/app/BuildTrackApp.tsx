@@ -1,5 +1,6 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
 import React, { useState } from 'react';
+import logoAsset from '../assets/empreitada-logo.png.asset.json';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { ProjectListView, ProjectSummary } from './components/ProjectListView';
 import { OnboardingWizard, WizardFormData, BomItem, MilestoneItem } from './components/OnboardingWizard';
@@ -246,9 +247,8 @@ const DashboardContent: React.FC = () => {
       <header className="bg-white sticky top-0 z-40 border-b border-slate-200">
         <div className="w-[90%] mx-auto min-h-16 py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
           <div className="flex items-center justify-between gap-3 min-w-0">
-            <button type="button" onClick={handleBackToProjects} className="flex shrink-0 items-center gap-2" aria-label="BuildTrack — página inicial" title={t.projects.backToProjects}>
-              <Building2 className="h-6 w-6" />
-              <span className="font-display text-2xl italic">{t.appName}</span>
+            <button type="button" onClick={handleBackToProjects} className="flex shrink-0 items-center gap-2" aria-label="Empreitada — página inicial" title={t.projects.backToProjects}>
+              <img src={logoAsset.url} alt="Empreitada" width={1720} height={380} className="h-auto w-[165px] sm:w-[190px] shrink-0" />
             </button>
             {selectedProject && (
               <button type="button" onClick={() => setShowReport(true)} className="lg:hidden flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-indigo-700">
