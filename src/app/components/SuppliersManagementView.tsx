@@ -524,7 +524,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
               </span>
             </div>
             <h2 className="text-xl font-bold tracking-tight text-slate-800 flex items-center space-x-3">
-              <Truck className="h-7 w-7 shrink-0 text-indigo-600" />
+              <Truck className="h-7 w-7 shrink-0 text-slate-800" />
               <span>Gestão de Fornecedores & Cotações</span>
             </h2>
             <p className="text-xs md:text-sm text-slate-600 max-w-2xl">
@@ -536,14 +536,14 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
             <button
               type="button"
               onClick={() => setDiscoveryModalOpen(true)}
-              className="flex items-center space-x-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs shadow-md transition transform hover:-translate-y-0.5 cursor-pointer"
+              className="flex items-center space-x-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-full text-xs shadow-xs transition cursor-pointer"
             >
               <Sparkles className="h-4 w-4 text-amber-300 animate-pulse" />
               <span>Buscar Fornecedores Automaticamente</span>
             </button>
             <button
               onClick={handleOpenAddSupplier}
-              className="flex items-center space-x-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs shadow-md transition transform hover:-translate-y-0.5 cursor-pointer"
+              className="flex items-center space-x-2 px-4 py-2.5 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium rounded-full text-xs transition cursor-pointer"
             >
               <PlusCircle className="h-4 w-4" />
               <span>+ Novo Fornecedor</span>
@@ -639,8 +639,8 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
           {/* Suppliers Grid */}
           {filteredSuppliers.length === 0 ? (
             <div className="bg-white rounded-2xl border-2 border-dashed border-slate-200 p-12 text-center space-y-4">
-              <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto border border-indigo-100">
-                <Truck className="h-8 w-8 text-indigo-600" />
+              <div className="w-16 h-16 bg-slate-100 text-slate-800 rounded-2xl flex items-center justify-center mx-auto border border-slate-200">
+                <Truck className="h-8 w-8 text-slate-800" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-slate-800">
@@ -657,7 +657,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                 <button
                   type="button"
                   onClick={() => setDiscoveryModalOpen(true)}
-                  className="flex items-center space-x-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-sm transition cursor-pointer"
+                  className="flex items-center space-x-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-full text-xs shadow-xs transition cursor-pointer"
                 >
                   <Sparkles className="h-4 w-4 text-amber-300" />
                   <span>Buscar Fornecedores Automaticamente</span>
@@ -665,7 +665,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                 <button
                   type="button"
                   onClick={handleOpenAddSupplier}
-                  className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs border border-slate-200 transition cursor-pointer"
+                  className="px-5 py-2.5 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium rounded-full text-xs transition cursor-pointer"
                 >
                   + Cadastrar Manualmente
                 </button>

@@ -377,7 +377,7 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
                 type="button"
                 onClick={handleExecuteSearch}
                 disabled={isSearching || !city.trim() || state.trim().length !== 2}
-                className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-medium rounded-xl text-sm shadow-sm transition-all hover:shadow-md cursor-pointer"
+                className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white font-medium rounded-full text-xs shadow-xs transition cursor-pointer"
               >
                 {isSearching ? (
                   <>

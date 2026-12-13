@@ -772,7 +772,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
               }
               setIsComparatorOpen(true);
             }}
-            className="flex items-center justify-center space-x-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+            className="flex items-center justify-center space-x-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-xs font-medium shadow-xs transition"
           >
             <TrendingUp className="h-4 w-4" />
             <span>Abrir Comparador Antes vs. Depois</span>

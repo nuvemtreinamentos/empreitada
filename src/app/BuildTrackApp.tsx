@@ -251,20 +251,20 @@ const DashboardContent: React.FC = () => {
               <img src={empreitadaLogo} alt="Empreitada" width={1720} height={380} className="h-auto w-[165px] sm:w-[190px] shrink-0" />
             </button>
             {selectedProject && (
-              <button type="button" onClick={() => setShowReport(true)} className="lg:hidden flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-indigo-700">
+              <button type="button" onClick={() => setShowReport(true)} className="lg:hidden flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900">
                 <FileText className="h-4 w-4" />
                 <span>{t.nav.report}</span>
               </button>
             )}
           </div>
           <nav aria-label="Navegação principal" className="flex flex-wrap justify-center items-center gap-1 sm:gap-2 text-sm font-semibold min-w-0">
-            <button type="button" onClick={handleBackToProjects} aria-current={!showSuppliers && !showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${!showSuppliers && !showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700'}`}>{t.projects.title}</button>
-            <button type="button" onClick={() => { setShowWizard(false); setShowPricing(false); setShowSuppliers(true); }} aria-current={showSuppliers ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showSuppliers ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700'}`}>{t.projects.suppliers || 'Fornecedores'}</button>
-            <button type="button" onClick={() => { setShowWizard(false); setShowSuppliers(false); setShowPricing(true); }} aria-current={showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700'}`}>Precificação &amp; Pagamento</button>
+            <button type="button" onClick={handleBackToProjects} aria-current={!showSuppliers && !showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${!showSuppliers && !showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900'}`}>{t.projects.title}</button>
+            <button type="button" onClick={() => { setShowWizard(false); setShowPricing(false); setShowSuppliers(true); }} aria-current={showSuppliers ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showSuppliers ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900'}`}>{t.projects.suppliers || 'Fornecedores'}</button>
+            <button type="button" onClick={() => { setShowWizard(false); setShowSuppliers(false); setShowPricing(true); }} aria-current={showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900'}`}>Precificação &amp; Pagamento</button>
           </nav>
           <div className="hidden lg:flex justify-end">
             {selectedProject && (
-              <button type="button" onClick={() => setShowReport(true)} className="flex items-center gap-1 text-sm font-semibold text-slate-700 hover:text-indigo-700">
+              <button type="button" onClick={() => setShowReport(true)} className="flex items-center gap-1 text-sm font-semibold text-slate-700 hover:text-slate-900">
                 <FileText className="h-4 w-4" />
                 <span>{t.nav.report}</span>
               </button>
@@ -296,7 +296,7 @@ const DashboardContent: React.FC = () => {
           <ContractorPricingSettingsModal isOpen onClose={() => setShowPricing(false)} displayMode="page" />
         ) : (
           <section className="w-full min-w-0 bg-white rounded-2xl shadow-2xl border border-slate-200">
-            <div className="rounded-t-2xl p-4 sm:p-6 bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-start gap-3">
+            <div className="rounded-t-2xl p-4 sm:p-6 bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-start gap-3">
               <div className="shrink-0 p-2.5 bg-amber-500/20 rounded-xl border border-amber-400/30 text-amber-300">
                 {showSuppliers ? <Truck className="w-6 h-6" /> : <Building2 className="w-6 h-6" />}
               </div>

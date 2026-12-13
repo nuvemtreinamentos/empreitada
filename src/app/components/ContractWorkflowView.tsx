@@ -755,7 +755,7 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
             <button
               onClick={handleGenerateDraft}
               disabled={isUploading}
-              className="w-full sm:w-auto flex items-center justify-center space-x-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm transition"
+              className="w-full sm:w-auto flex items-center justify-center space-x-2 px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-xs font-medium shadow-xs transition"
             >
               <FileCheck2 className="h-4 w-4" />
               <span>Gerar Minuta Oficial & Iniciar Assinatura Gov.BR →</span>
@@ -808,7 +808,7 @@ export const ContractWorkflowView: React.FC<ContractWorkflowViewProps> = ({ proj
                 href="https://assinador.iti.br"
                 target="_blank"
                 rel="noreferrer"
-                className="mt-2 inline-flex items-center space-x-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-[11px]"
+                className="mt-2 inline-flex items-center space-x-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-full text-[11px] transition"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 <span>Abrir assinador.iti.br</span>

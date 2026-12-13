@@ -60,7 +60,7 @@ export const SnapshotComparatorModal: React.FC<SnapshotComparatorModalProps> = (
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-sm"
+                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-full transition cursor-pointer shadow-xs"
               >
                 Entendi, voltar para fotos
               </button>
