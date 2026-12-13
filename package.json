@@ -77,10 +77,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
-<<<<<<< HEAD
-    "@lovable.dev/vite-tanstack-config": "2.28.0",
-=======
->>>>>>> b004445 (Integrate Nike redesign and TanStack Start preserving C# backend and full-stack assets)
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^22.16.5",
