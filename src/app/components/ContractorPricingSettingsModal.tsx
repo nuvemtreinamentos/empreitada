@@ -465,12 +465,12 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
             Esta configuração é salva globalmente e se aplica a todas as novas obras e minutas de contrato.
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2 ml-auto">
             {!isMandatoryBlock && (
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2.5 border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-900 text-xs font-medium rounded-full cursor-pointer transition"
+                className="px-5 py-2.5 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 text-xs font-medium rounded-full cursor-pointer transition shadow-xs"
               >
                 Cancelar
               </button>
@@ -478,7 +478,7 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
             <button
               type="submit"
               form="pricing-settings-form"
-              className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-full shadow-xs transition-colors cursor-pointer"
+              className="flex items-center gap-2 px-6 py-2.5 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 text-xs font-medium rounded-full shadow-xs transition cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Salvar Política de Precificação & Desembolso</span>

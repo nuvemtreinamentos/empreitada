@@ -138,161 +138,80 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   };
 
   return (
-    <div className="space-y-10">
-      {/* Hero Visual Banner */}
-      <section className="relative w-full h-[46vh] min-h-[360px] max-h-[540px] rounded-2xl overflow-hidden bg-slate-900 shadow-xl border border-slate-800">
-        <img
-          src="/hero.jpg"
-          alt="Construção e canteiro de obras da Empreitada"
-          fetchPriority="high"
-          className="absolute inset-0 w-full h-full object-cover object-center"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent flex flex-col justify-end p-6 sm:p-10 text-white">
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 backdrop-blur-md border border-white/20 text-white w-fit mb-3">
-            <Building2 className="h-3.5 w-3.5 text-amber-400" />
-            <span>{projects.length} {projects.length === 1 ? 'Obra Monitorada' : 'Obras Monitoradas'} · Empreitada Multi-Site</span>
-          </span>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white max-w-3xl">
-            Gestão Completa de Obras & Canteiros
-          </h1>
-          <p className="text-sm sm:text-base text-slate-200 max-w-2xl mt-2 leading-relaxed">
-            Acompanhe o avanço físico em tempo real, automatize cotações com fornecedores da sua região, analise fotos com inteligência artificial e mantenha sua equipe e contratos sob controle.
+    <div className="space-y-6">
+      {/* Header e Ação Criar Projeto Alinhado à Direita */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Obras e Projetos</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            {projects.length} {projects.length === 1 ? 'obra cadastrada' : 'obras cadastradas'} no sistema
           </p>
         </div>
-      </section>
-
-      {/* Seção de Apresentação e Pilares de Utilidade */}
-      <section className="text-center max-w-4xl mx-auto space-y-6">
-        <div className="space-y-3">
-          <p className="text-xs uppercase tracking-wider font-bold text-slate-500">
-            Plataforma Integrada para Engenheiros, Construtores e Empreiteiros
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Controle de ponta a ponta: do planejamento à entrega das chaves
-          </h2>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl mx-auto">
-            A Empreitada conecta o canteiro ao escritório com ferramentas especializadas para o mercado brasileiro: cronograma físico-financeiro com caminho crítico, cotações automáticas de materiais, inspeção visual fotográfica com o modelo local Qwen3-VL, gestão de alojamento e alocação de equipes, e contratos jurídicos com fluxo de desembolso transparente.
-          </p>
-        </div>
-
-        {/* Pilares da Plataforma */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-left pt-2">
-          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
-            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
-              <Calendar className="w-4 h-4" />
-            </div>
-            <h3 className="text-xs font-bold text-slate-900">Cronograma & CPM</h3>
-            <p className="text-[11px] text-slate-500 leading-normal">
-              Caminho crítico, medição física executada e controle de folgas para evitar atrasos.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
-            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
-              <Truck className="w-4 h-4" />
-            </div>
-            <h3 className="text-xs font-bold text-slate-900">Compras & Insumos</h3>
-            <p className="text-[11px] text-slate-500 leading-normal">
-              Fila de compras, catálogo de fornecedores e disparo de cotações personalizadas.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
-            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
-              <Camera className="w-4 h-4" />
-            </div>
-            <h3 className="text-xs font-bold text-slate-900">Inspeção com IA</h3>
-            <p className="text-[11px] text-slate-500 leading-normal">
-              Análise visual de canteiro com modelo local Qwen3-VL e histórico de evolução.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
-            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
-              <Home className="w-4 h-4" />
-            </div>
-            <h3 className="text-xs font-bold text-slate-900">Equipe & Alojamento</h3>
-            <p className="text-[11px] text-slate-500 leading-normal">
-              Alocação de operários e busca de imóveis nas proximidades da construção.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
-            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
-              <DollarSign className="w-4 h-4" />
-            </div>
-            <h3 className="text-xs font-bold text-slate-900">Contratos Gov.BR</h3>
-            <p className="text-[11px] text-slate-500 leading-normal">
-              Minutas com validade jurídica, regimes de contratação e fluxo de pagamento.
-            </p>
-          </div>
-        </div>
-
-        {/* Ação rápida principal */}
-        <div className="pt-2 flex justify-center">
+        <div className="flex justify-end sm:ml-auto">
           <button
             type="button"
             onClick={onNewProject}
-            className="flex items-center gap-2 px-7 py-3 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-full text-sm shadow-xs transition"
+            className="flex items-center gap-2 px-5 h-10 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 rounded-full text-sm font-medium transition shadow-xs cursor-pointer"
           >
-            <PlusCircle className="w-4 h-4" />
+            <PlusCircle className="h-4 w-4" />
             <span>Novo Projeto (Assistente)</span>
           </button>
         </div>
-      </section>
+      </div>
 
-      {/* Seção de Obras: Busca, Filtros e Lista Expansível */}
-      <div className="space-y-6 pt-6 border-t border-slate-200">
       {/* Filter and Search Bar */}
-      <div className="flex flex-col items-stretch gap-4">
-        <div className="flex flex-wrap items-center gap-4">
-          <h2 className="text-2xl font-medium text-slate-900">Suas obras</h2>
+      <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full min-w-0">
+        <div className="flex flex-wrap items-center gap-2 w-full min-w-0 sm:flex-1">
+          <button
+            onClick={() => setStatusFilter('all')}
+            className={`px-5 h-10 rounded-full text-sm transition cursor-pointer ${
+              statusFilter === 'all'
+                ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium'
+            }`}
+          >
+            {`${t.projects.all} (${projects.length})`}
+          </button>
+          <button
+            onClick={() => setStatusFilter('in_progress')}
+            className={`px-5 h-10 rounded-full text-sm transition cursor-pointer ${
+              statusFilter === 'in_progress'
+                ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium'
+            }`}
+          >
+            {t.projects.active}
+          </button>
+          <button
+            onClick={() => setStatusFilter('at_risk')}
+            className={`px-5 h-10 rounded-full text-sm transition cursor-pointer ${
+              statusFilter === 'at_risk'
+                ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium'
+            }`}
+          >
+            {t.atRisk}
+          </button>
+          <button
+            onClick={() => setStatusFilter('planning')}
+            className={`px-5 h-10 rounded-full text-sm transition cursor-pointer ${
+              statusFilter === 'planning'
+                ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium'
+            }`}
+          >
+            {t.projects.planning}
+          </button>
         </div>
-        <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full min-w-0">
-          <div className="flex flex-wrap items-center gap-2 w-full min-w-0 sm:flex-1">
-            <button
-              onClick={() => setStatusFilter('all')}
-              className={`px-5 h-10 rounded-full text-sm font-medium whitespace-nowrap transition ${
-                statusFilter === 'all' ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
-              }`}
-            >
-              {`${t.projects.all} (${projects.length})`}
-            </button>
-            <button
-              onClick={() => setStatusFilter('in_progress')}
-              className={`px-5 h-10 rounded-full text-sm font-medium whitespace-nowrap transition ${
-                statusFilter === 'in_progress' ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
-              }`}
-            >
-              {t.projects.active}
-            </button>
-            <button
-              onClick={() => setStatusFilter('at_risk')}
-              className={`px-5 h-10 rounded-full text-sm font-medium whitespace-nowrap transition ${
-                statusFilter === 'at_risk' ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
-              }`}
-            >
-              {t.atRisk}
-            </button>
-            <button
-              onClick={() => setStatusFilter('planning')}
-              className={`px-5 h-10 rounded-full text-sm font-medium whitespace-nowrap transition ${
-                statusFilter === 'planning' ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
-              }`}
-            >
-              {t.projects.planning}
-            </button>
-          </div>
-          <div className="relative w-full sm:w-64 shrink-0">
-            <Search className="h-4 w-4 text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.projects.searchPlaceholder}
-              className="w-full pl-11 pr-4 h-10 text-sm bg-slate-100 hover:bg-slate-200 rounded-full focus:outline-hidden focus:bg-slate-200 text-slate-900 transition"
-            />
-          </div>
+        <div className="relative w-full sm:w-64 shrink-0">
+          <Search className="h-4 w-4 text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t.projects.searchPlaceholder}
+            className="w-full pl-11 pr-4 h-10 text-sm bg-slate-100 hover:bg-slate-200 rounded-full focus:outline-hidden focus:bg-slate-200 text-slate-900 transition"
+          />
         </div>
       </div>
 
@@ -490,7 +409,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                 onDeleteProject(project.id);
                               }
                             }}
-                            className="p-2 border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 rounded-full transition"
+                            className="p-2 border border-slate-300 bg-white text-slate-700 hover:text-rose-600 hover:border-rose-400 rounded-full transition cursor-pointer"
                             title="Excluir projeto"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -503,7 +422,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                             e.stopPropagation();
                             onSelectProject(project);
                           }}
-                          className="flex items-center space-x-1.5 px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-sm font-medium transition shadow-xs"
+                          className="flex items-center space-x-1.5 px-5 py-2 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 rounded-full text-sm font-medium transition shadow-xs cursor-pointer"
                         >
                           <span>{t.projects.openProject}</span>
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -517,9 +436,6 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
           })}
         </div>
       )}
-
-      </div>
-
     </div>
   );
 };

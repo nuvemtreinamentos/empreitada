@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import empreitadaLogo from '../assets/empreitada-logo.png';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { ProjectListView, ProjectSummary } from './components/ProjectListView';
+import { HomeExplanationView } from './components/HomeExplanationView';
 import { OnboardingWizard, WizardFormData, BomItem, MilestoneItem } from './components/OnboardingWizard';
 import { GanttView } from './components/GanttView';
 import { CrewCapacityView } from './components/CrewCapacityView';
@@ -12,6 +13,7 @@ import { SuppliersManagementView } from './components/SuppliersManagementView';
 import { WorkerHousingView } from './components/WorkerHousingView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
 import { ContractorPricingSettingsModal } from './components/ContractorPricingSettingsModal';
+import { getStoredContractorPricingSettings } from './types/contractorPricing';
 import { DocumentExtractionLog } from './types/extractionLogs';
 import { calculateExecutedProgress } from './utils/projectProgress';
 import {
@@ -48,27 +50,62 @@ const DashboardContent: React.FC = () => {
     return [];
   });
 
-  // By default, selectedProject starts as null so initial load shows only the list of projects
+  // By default, selectedProject starts as null so initial load shows home/explanation view
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
+  const [currentView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing'>('home');
   const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [showWizard, setShowWizard] = useState(false);
-  const [showSuppliers, setShowSuppliers] = useState(false);
   const [showReport, setShowReport] = useState(false);
-  const [showPricing, setShowPricing] = useState(false);
+
+  const handleStartFromHome = () => {
+    const pricing = getStoredContractorPricingSettings();
+    if (pricing && pricing.isConfigured) {
+      setCurrentView('projects');
+    } else {
+      setCurrentView('pricing');
+    }
+  };
+
+  const handleGoHome = () => {
+    setSelectedProject(null);
+    setShowWizard(false);
+    setShowReport(false);
+    setCurrentView('home');
+  };
+
+  const handleGoProjects = () => {
+    setSelectedProject(null);
+    setShowWizard(false);
+    setShowReport(false);
+    setCurrentView('projects');
+  };
+
+  const handleGoSuppliers = () => {
+    setSelectedProject(null);
+    setShowWizard(false);
+    setShowReport(false);
+    setCurrentView('suppliers');
+  };
+
+  const handleGoPricing = () => {
+    setSelectedProject(null);
+    setShowWizard(false);
+    setShowReport(false);
+    setCurrentView('pricing');
+  };
 
   const handleSelectProject = (project: ProjectSummary) => {
     setSelectedProject(project);
-    setShowSuppliers(false);
-    setShowPricing(false);
+    setShowWizard(false);
+    setCurrentView('projects');
     setActiveTab('dashboard');
   };
 
   const handleBackToProjects = () => {
     setSelectedProject(null);
-    setShowSuppliers(false);
     setShowWizard(false);
     setShowReport(false);
-    setShowPricing(false);
+    setCurrentView('projects');
     setActiveTab('dashboard');
   };
 
@@ -228,18 +265,26 @@ const DashboardContent: React.FC = () => {
 
   const pageTitle = showWizard
     ? 'Novo Projeto (Assistente)'
-    : showSuppliers
+    : currentView === 'suppliers'
       ? 'Fornecedores e cotações'
-      : selectedProject
-        ? tabs.find((tab) => tab.id === activeTab)?.label || selectedProject.name
-        : 'Obras e projetos';
+      : currentView === 'pricing'
+        ? 'Precificação & Pagamento'
+        : currentView === 'home' && !selectedProject
+          ? 'Empreitada — Plataforma de Gestão de Obras'
+          : selectedProject
+            ? tabs.find((tab) => tab.id === activeTab)?.label || selectedProject.name
+            : 'Obras e projetos';
   const pageDescription = showWizard
     ? 'Configure as informações da sua obra.'
-    : showSuppliers
+    : currentView === 'suppliers'
       ? 'Gerencie fornecedores e cotações das suas obras.'
-      : selectedProject
-        ? selectedProject.name
-        : 'Acompanhe e gerencie suas obras.';
+      : currentView === 'pricing'
+        ? 'Configure a precificação padrão do empreiteiro e condições de pagamento.'
+        : currentView === 'home' && !selectedProject
+          ? 'Entenda o funcionamento completo da plataforma para gestão integrada de canteiros de obra.'
+          : selectedProject
+            ? selectedProject.name
+            : 'Acompanhe e gerencie suas obras.';
 
   return (
     <div className="nike-app min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
@@ -247,7 +292,7 @@ const DashboardContent: React.FC = () => {
       <header className="bg-white sticky top-0 z-40 border-b border-slate-200">
         <div className="w-[90%] mx-auto min-h-16 py-3 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
           <div className="flex items-center justify-between gap-3 min-w-0">
-            <button type="button" onClick={handleBackToProjects} className="flex shrink-0 items-center gap-2" aria-label="Empreitada — página inicial" title={t.projects.backToProjects}>
+            <button type="button" onClick={handleGoHome} className="flex shrink-0 items-center gap-2" aria-label="Empreitada — página inicial" title="Empreitada — página inicial">
               <img src={empreitadaLogo} alt="Empreitada" width={1720} height={380} className="h-auto w-[165px] sm:w-[190px] shrink-0" />
             </button>
             {selectedProject && (
@@ -258,9 +303,54 @@ const DashboardContent: React.FC = () => {
             )}
           </div>
           <nav aria-label="Navegação principal" className="flex flex-wrap justify-center items-center gap-1 sm:gap-2 text-sm font-semibold min-w-0">
-            <button type="button" onClick={handleBackToProjects} aria-current={!showSuppliers && !showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${!showSuppliers && !showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900'}`}>{t.projects.title}</button>
-            <button type="button" onClick={() => { setShowWizard(false); setShowPricing(false); setShowSuppliers(true); }} aria-current={showSuppliers ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showSuppliers ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900'}`}>{t.projects.suppliers || 'Fornecedores'}</button>
-            <button type="button" onClick={() => { setShowWizard(false); setShowSuppliers(false); setShowPricing(true); }} aria-current={showPricing ? 'page' : undefined} className={`px-3 py-2 rounded-xl transition ${showPricing ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900'}`}>Precificação &amp; Pagamento</button>
+            <button
+              type="button"
+              onClick={handleGoHome}
+              aria-current={currentView === 'home' && !selectedProject ? 'page' : undefined}
+              className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
+                currentView === 'home' && !selectedProject
+                  ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                  : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
+              }`}
+            >
+              Início
+            </button>
+            <button
+              type="button"
+              onClick={handleGoProjects}
+              aria-current={(currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' ? 'page' : undefined}
+              className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
+                (currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing'
+                  ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                  : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
+              }`}
+            >
+              {t.projects.title}
+            </button>
+            <button
+              type="button"
+              onClick={handleGoSuppliers}
+              aria-current={currentView === 'suppliers' ? 'page' : undefined}
+              className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
+                currentView === 'suppliers'
+                  ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                  : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
+              }`}
+            >
+              {t.projects.suppliers || 'Fornecedores'}
+            </button>
+            <button
+              type="button"
+              onClick={handleGoPricing}
+              aria-current={currentView === 'pricing' ? 'page' : undefined}
+              className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
+                currentView === 'pricing'
+                  ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                  : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
+              }`}
+            >
+              Precificação &amp; Pagamento
+            </button>
           </nav>
           <div className="hidden lg:flex justify-end">
             {selectedProject && (
@@ -272,14 +362,14 @@ const DashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {selectedProject && !showWizard && !showSuppliers && !showPricing && (
+        {selectedProject && !showWizard && currentView !== 'suppliers' && currentView !== 'pricing' && (
           <div className="max-w-[1440px] mx-auto px-6 flex gap-7 overflow-x-auto text-[15px] font-medium">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={`py-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition ${
-                  activeTab === tab.id ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'
+                  activeTab === tab.id ? 'border-slate-900 text-slate-900 font-bold' : 'border-transparent text-slate-500 hover:text-slate-900'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -292,13 +382,13 @@ const DashboardContent: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
-        {showPricing ? (
-          <ContractorPricingSettingsModal isOpen onClose={() => setShowPricing(false)} displayMode="page" />
+        {currentView === 'pricing' ? (
+          <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />
         ) : (
           <section className="w-full min-w-0 bg-white rounded-2xl shadow-2xl border border-slate-200">
             <div className="rounded-t-2xl p-4 sm:p-6 bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-start gap-3">
               <div className="shrink-0 p-2.5 bg-amber-500/20 rounded-xl border border-amber-400/30 text-amber-300">
-                {showSuppliers ? <Truck className="w-6 h-6" /> : <Building2 className="w-6 h-6" />}
+                {currentView === 'suppliers' ? <Truck className="w-6 h-6" /> : <Building2 className="w-6 h-6" />}
               </div>
               <div className="min-w-0">
                 <h1 className="text-xl font-bold tracking-tight break-words">{pageTitle}</h1>
@@ -311,15 +401,23 @@ const DashboardContent: React.FC = () => {
             onComplete={handleCreateProject}
             onCancel={() => setShowWizard(false)}
           />
-        ) : showSuppliers ? (
+        ) : currentView === 'suppliers' ? (
           <SuppliersManagementView
             projects={projects}
-            onBack={() => setShowSuppliers(false)}
+            onBack={() => setCurrentView('projects')}
             onUpdateProjectMaterials={(projId, mats) => handleUpdateProjectMaterials(projId, mats)}
             initialProjectId={selectedProject?.id}
           />
+        ) : currentView === 'home' && !selectedProject ? (
+          <HomeExplanationView
+            onStart={handleStartFromHome}
+            onStartProjects={() => setCurrentView('projects')}
+            onOpenPricing={() => setCurrentView('pricing')}
+            onNewProject={() => setShowWizard(true)}
+            projectsCount={projects.length}
+          />
         ) : !selectedProject ? (
-          /* Initial Load: Only Project List View */
+          /* Projects List View */
           <ProjectListView
             projects={projects}
             onSelectProject={handleSelectProject}
@@ -336,7 +434,7 @@ const DashboardContent: React.FC = () => {
                   <div className="flex items-center space-x-3">
                     <button
                       onClick={handleBackToProjects}
-                      className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-800 transition"
+                      className="p-2 border border-slate-300 bg-white hover:bg-slate-100 hover:border-slate-900 rounded-full text-slate-900 transition shadow-xs"
                       title="Voltar para a lista de projetos"
                     >
                       <ArrowLeft className="h-4 w-4" />
@@ -367,11 +465,11 @@ const DashboardContent: React.FC = () => {
                   <div className="flex items-center space-x-3">
                     <button
                       type="button"
-                      onClick={() => setShowSuppliers(true)}
-                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold transition shadow-2xs"
+                      onClick={() => handleGoSuppliers()}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-100 hover:border-slate-900 text-slate-900 rounded-xl text-xs font-bold transition shadow-xs"
                       title="Gerenciar fornecedores e cotações"
                     >
-                      <Truck className="h-3.5 w-3.5 text-amber-500" />
+                      <Truck className="h-3.5 w-3.5 text-slate-900" />
                       <span>Fornecedores</span>
                     </button>
                     <span className="text-xs text-slate-500 font-mono">
@@ -379,7 +477,7 @@ const DashboardContent: React.FC = () => {
                     </span>
                     <button
                       onClick={handleBackToProjects}
-                      className="text-xs text-amber-600 hover:text-amber-700 font-bold hover:underline"
+                      className="text-xs text-slate-700 hover:text-slate-900 font-bold hover:underline"
                     >
                       {t.projects.backToProjects}
                     </button>

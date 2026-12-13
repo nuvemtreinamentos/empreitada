@@ -54,6 +54,7 @@ describe("Cadastro de projeto", () => {
     expect(within(screen.getByRole("region", { name: /envolvidos no projeto/i })).getByText(/Arquiteta: Beatriz/)).toBeVisible();
     unmount();
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
     fireEvent.click(screen.getByText("Obra real"));
     expect(within(screen.getByRole("region", { name: /envolvidos no projeto/i })).getByText(/Arquiteta: Beatriz.*contato real/)).toBeVisible();
   });
