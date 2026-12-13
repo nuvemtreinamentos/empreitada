@@ -34,11 +34,11 @@ describe("Navegação principal", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /fornecedores/i }));
     expect(screen.getByText("Catálogo de fornecedores")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /buildtrack — página inicial/i }));
+    fireEvent.click(screen.getByRole("button", { name: /(empreitada|buildtrack) — página inicial/i }));
     expect(screen.getByText("Nenhuma obra cadastrada")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
     expect(screen.getByText("Assistente de cadastro")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /buildtrack — página inicial/i }));
+    fireEvent.click(screen.getByRole("button", { name: /(empreitada|buildtrack) — página inicial/i }));
     expect(screen.getByText("Nenhuma obra cadastrada")).toBeVisible();
   });
 

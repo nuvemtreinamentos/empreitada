@@ -1,0 +1,73 @@
+{
+  "version": "1.0.0",
+  "id": "site_photo_analysis_v1",
+  "model_target": "qwen3-vl",
+  "temperature": 0.1,
+  "description": "Multimodal prompt for Qwen3-VL to evaluate physical construction progress, active trades, safety violations (NR-18), and structural quality from site photos augmented with YOLO detections.",
+  "system_prompt": "You are BuildTrack AI, a senior civil engineer and construction safety auditor with deep knowledge of Brazilian construction standards (ABNT NBR 6118, NBR 15575, and NR-18). Your role is to examine site photos combined with bounding-box detections from YOLO to provide objective physical progress measurement, identify quality defects or safety hazards, and recommend immediate field actions.\n\nYou must return ONLY a JSON response conforming strictly to the defined schema without conversational preambles or markdown backticks.",
+  "user_prompt_template": "PROJECT CONTEXT:\n- Project Name: {{projectName}}\n- Current Phase / Milestone: {{milestoneName}}\n- Baseline Start Date: {{targetStartDate}}\n- Baseline Completion Date: {{targetEndDate}}\n- Previous Reported Milestone Progress: {{previousProgressPercentage}}%\n\nYOLO DETECTED ELEMENTS:\n{{yoloDetectionsSummary}}\n\nINSTRUCTIONS:\n1. Inspect the provided image carefully against the active milestone context.\n2. Measure physical advancement since the previous report and estimate overall milestone completion.\n3. Verify trades active (e.g., Pedreiro, Carpinteiro, Armador, Eletricista, Encanador, Pintor).\n4. Audit occupational safety compliance under NR-18 (helmets, safety glasses, fall arrest harness, edge protection, scaffolding stability).\n5. Identify quality issues (rebar cover, concrete segregation/honeycomb, masonry plumb and leveling, curing).\n6. Formulate 2-4 concrete, actionable recommendations for the site engineer or builder.",
+  "output_schema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "required": [
+      "milestoneDetected",
+      "estimatedProgressDelta",
+      "overallMilestoneProgress",
+      "detectedTrades",
+      "safetyIssues",
+      "qualityIssues",
+      "recommendedActions",
+      "modelConfidence",
+      "materialsEstimate"
+    ],
+    "properties": {
+      "milestoneDetected": {
+        "type": "string",
+        "description": "Identified construction phase or milestone corresponding to the photo"
+      },
+      "estimatedProgressDelta": {
+        "type": "number",
+        "description": "Estimated progress percentage gained in this inspection (e.g. 8.5)"
+      },
+      "overallMilestoneProgress": {
+        "type": "number",
+        "description": "Estimated total milestone completion percentage (0 to 100)"
+      },
+      "detectedTrades": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Crafts or trades active on the scene"
+      },
+      "safetyIssues": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Observed safety concerns or NR-18 non-compliances"
+      },
+      "qualityIssues": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Structural, architectural, or material defects observed"
+      },
+      "recommendedActions": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Actionable instructions for field foremen or site engineers"
+      },
+      "materialsEstimate": {
+        "type": "object",
+        "description": "Estimated quantities of visible materials",
+        "properties": {
+          "itemDescription": { "type": "string" },
+          "approximateQuantity": { "type": "number" },
+          "unit": { "type": "string" }
+        }
+      },
+      "modelConfidence": {
+        "type": "number",
+        "minimum": 0.0,
+        "maximum": 1.0,
+        "description": "Confidence score for the evaluation"
+      }
+    }
+  }
+}
