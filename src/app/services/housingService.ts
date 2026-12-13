@@ -1,5 +1,6 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
 import { WorkerHousingProperty, HousingMcpConnectorConfig, HousingSearchFilters } from '../types/housing';
+import { getApiUrl } from './apiClient';
 
 export const MCP_CONFIG_STORAGE_KEY = 'buildtrack_housing_mcp_configs';
 export const HOUSING_PROPERTIES_STORAGE_KEY = 'buildtrack_housing_properties';
@@ -276,7 +277,7 @@ export async function searchRealHousingProperties(params: {
   keywords?: string;
 }): Promise<WorkerHousingProperty[]> {
   try {
-    const response = await fetch('http://localhost:5000/api/housing/search', {
+    const response = await fetch(getApiUrl('/api/housing/search'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

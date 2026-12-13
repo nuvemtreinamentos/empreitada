@@ -11,7 +11,19 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({ server: { entry: "server" } }),
     react(),
-    nitro(),
+    nitro({
+      devProxy: {
+        "/api": {
+          target: "http://localhost:5000",
+          changeOrigin: true,
+        },
+      },
+      routeRules: {
+        "/api/**": {
+          proxy: "http://localhost:5000/api/**",
+        },
+      },
+    }),
   ],
   server: {
     port: 3000,

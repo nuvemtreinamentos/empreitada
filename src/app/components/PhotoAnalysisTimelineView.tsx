@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { SiteSnapshot } from '../types/snapshot';
 import { SnapshotComparatorModal } from './SnapshotComparatorModal';
+import { apiFetch, getApiUrl } from '../services/apiClient';
 
 interface AnalysisResult {
   stage: string;
@@ -292,7 +293,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       formData.append('projectName', project?.name || 'Projeto Atual');
       formData.append('milestoneName', project?.currentMilestone || '');
 
-      const response = await fetch('/api/site-photos/analyze-direct', {
+      const response = await apiFetch('/api/site-photos/analyze-direct', {
         method: 'POST',
         body: formData
       });
@@ -368,7 +369,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
     // Background sync to .NET API
     try {
-      fetch('http://localhost:5000/api/snapshots', {
+      fetch(getApiUrl('/api/snapshots'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

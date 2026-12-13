@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { ProjectSummary } from './ProjectListView';
 import { Supplier, DiscoveredSupplier } from '../types/supplier';
+import { apiFetch } from '../services/apiClient';
 import {
   MapPin,
   Search,
@@ -99,7 +100,7 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
     setSelectedIds(new Set());
 
     try {
-      const response = await fetch('/api/suppliers/discover', {
+      const response = await apiFetch('/api/suppliers/discover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
