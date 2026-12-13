@@ -16,7 +16,11 @@ import {
   Layers,
   Trash2,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Camera,
+  PlusCircle,
+  Truck,
+  DollarSign
 } from 'lucide-react';
 
 import { BomItem, MilestoneItem, CrewItem, SupplierItem, ProjectParticipant } from './OnboardingWizard';
@@ -134,15 +138,115 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   };
 
   return (
-    <div>
-      <div className="space-y-6">
+    <div className="space-y-10">
+      {/* Hero Visual Banner */}
+      <section className="relative w-full h-[46vh] min-h-[360px] max-h-[540px] rounded-2xl overflow-hidden bg-slate-900 shadow-xl border border-slate-800">
+        <img
+          src="/hero.jpg"
+          alt="Construção e canteiro de obras da Empreitada"
+          fetchPriority="high"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent flex flex-col justify-end p-6 sm:p-10 text-white">
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 backdrop-blur-md border border-white/20 text-white w-fit mb-3">
+            <Building2 className="h-3.5 w-3.5 text-amber-400" />
+            <span>{projects.length} {projects.length === 1 ? 'Obra Monitorada' : 'Obras Monitoradas'} · Empreitada Multi-Site</span>
+          </span>
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white max-w-3xl">
+            Gestão Completa de Obras & Canteiros
+          </h1>
+          <p className="text-sm sm:text-base text-slate-200 max-w-2xl mt-2 leading-relaxed">
+            Acompanhe o avanço físico em tempo real, automatize cotações com fornecedores da sua região, analise fotos com inteligência artificial e mantenha sua equipe e contratos sob controle.
+          </p>
+        </div>
+      </section>
+
+      {/* Seção de Apresentação e Pilares de Utilidade */}
+      <section className="text-center max-w-4xl mx-auto space-y-6">
+        <div className="space-y-3">
+          <p className="text-xs uppercase tracking-wider font-bold text-slate-500">
+            Plataforma Integrada para Engenheiros, Construtores e Empreiteiros
+          </p>
+          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            Controle de ponta a ponta: do planejamento à entrega das chaves
+          </h2>
+          <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl mx-auto">
+            A Empreitada conecta o canteiro ao escritório com ferramentas especializadas para o mercado brasileiro: cronograma físico-financeiro com caminho crítico, cotações automáticas de materiais, inspeção visual fotográfica com o modelo local Qwen3-VL, gestão de alojamento e alocação de equipes, e contratos jurídicos com fluxo de desembolso transparente.
+          </p>
+        </div>
+
+        {/* Pilares da Plataforma */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-left pt-2">
+          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-bold text-slate-900">Cronograma & CPM</h3>
+            <p className="text-[11px] text-slate-500 leading-normal">
+              Caminho crítico, medição física executada e controle de folgas para evitar atrasos.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
+              <Truck className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-bold text-slate-900">Compras & Insumos</h3>
+            <p className="text-[11px] text-slate-500 leading-normal">
+              Fila de compras, catálogo de fornecedores e disparo de cotações personalizadas.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
+              <Camera className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-bold text-slate-900">Inspeção com IA</h3>
+            <p className="text-[11px] text-slate-500 leading-normal">
+              Análise visual de canteiro com modelo local Qwen3-VL e histórico de evolução.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
+              <Home className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-bold text-slate-900">Equipe & Alojamento</h3>
+            <p className="text-[11px] text-slate-500 leading-normal">
+              Alocação de operários e busca de imóveis nas proximidades da construção.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-1.5">
+            <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-900 font-bold">
+              <DollarSign className="w-4 h-4" />
+            </div>
+            <h3 className="text-xs font-bold text-slate-900">Contratos Gov.BR</h3>
+            <p className="text-[11px] text-slate-500 leading-normal">
+              Minutas com validade jurídica, regimes de contratação e fluxo de pagamento.
+            </p>
+          </div>
+        </div>
+
+        {/* Ação rápida principal */}
+        <div className="pt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={onNewProject}
+            className="flex items-center gap-2 px-7 py-3 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-full text-sm shadow-xs transition"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Novo Projeto (Assistente)</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Seção de Obras: Busca, Filtros e Lista Expansível */}
+      <div className="space-y-6 pt-6 border-t border-slate-200">
       {/* Filter and Search Bar */}
       <div className="flex flex-col items-stretch gap-4">
         <div className="flex flex-wrap items-center gap-4">
-          <h1 className="text-2xl font-medium text-slate-900">Suas obras</h1>
-          <button type="button" onClick={onNewProject} className="px-5 h-10 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-sm font-medium whitespace-nowrap transition">
-            Novo Projeto (Assistente)
-          </button>
+          <h2 className="text-2xl font-medium text-slate-900">Suas obras</h2>
         </div>
         <div className="flex flex-col-reverse sm:flex-row items-center gap-3 w-full min-w-0">
           <div className="flex flex-wrap items-center gap-2 w-full min-w-0 sm:flex-1">
