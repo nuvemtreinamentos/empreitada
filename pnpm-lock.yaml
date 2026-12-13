@@ -89,6 +89,9 @@ importers:
       '@radix-ui/react-tooltip':
         specifier: ^1.2.8
         version: 1.4.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@supabase/supabase-js':
+        specifier: ^2.48.1
+        version: 2.119.2
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.1.7(@types/node@22.20.8)(jiti@2.7.0)(terser@5.51.4))
@@ -330,21 +333,9 @@ importers:
         specifier: ^6.1.0
         version: 6.4.6(@types/node@22.20.8)(jiti@1.21.7)(lightningcss@1.27.0)(terser@5.51.4)
 
-  packages/api-client:
-    dependencies:
-      '@buildtrack/shared-types':
-        specifier: workspace:*
-        version: link:../shared-types
-    devDependencies:
-      typescript:
-        specifier: ^5.7.3
-        version: 5.9.3
+  packages/api-client: {}
 
-  packages/shared-types:
-    devDependencies:
-      typescript:
-        specifier: ^5.7.3
-        version: 5.9.3
+  packages/shared-types: {}
 
 packages:
 

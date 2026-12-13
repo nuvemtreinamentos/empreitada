@@ -1,3 +1,5 @@
+import { getSessionAccessToken } from '../context/AuthContext';
+
 /**
  * Centralized API client URL resolver and resilient fetcher.
  * Resolves API calls to backend (e.g. http://localhost:5000 in dev) or relative path with fallback.
@@ -34,17 +36,27 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
   const primaryUrl = getApiUrl(normalizedPath);
   const fallbackUrl = `http://localhost:5000${normalizedPath}`;
 
+  const token = getSessionAccessToken();
+  const headers = new Headers(init?.headers);
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const mergedInit: RequestInit = {
+    ...init,
+    headers,
+  };
+
   try {
-    const res = await fetch(primaryUrl, init);
+    const res = await fetch(primaryUrl, mergedInit);
     if (res.status === 404 && primaryUrl !== fallbackUrl) {
       console.warn(`[apiClient] Request to ${primaryUrl} returned 404. Falling back to ${fallbackUrl}`);
-      return await fetch(fallbackUrl, init);
+      return await fetch(fallbackUrl, mergedInit);
     }
     return res;
   } catch (err) {
     if (primaryUrl !== fallbackUrl) {
       console.warn(`[apiClient] Network failure on ${primaryUrl}, retrying on ${fallbackUrl}:`, err);
-      return await fetch(fallbackUrl, init);
+      return await fetch(fallbackUrl, mergedInit);
     }
     throw err;
   }

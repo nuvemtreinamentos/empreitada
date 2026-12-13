@@ -22,8 +22,19 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection") 
-            ?? "Host=localhost;Database=buildtrack;Username=postgres;Password=postgres";
+        var dbPassword = Environment.GetEnvironmentVariable("DB_PASSWORD") 
+            ?? configuration["DB_PASSWORD"];
+
+        string connectionString;
+        if (!string.IsNullOrWhiteSpace(dbPassword))
+        {
+            connectionString = $"Host=db.eogrxznevztlbipyibze.supabase.co;Port=5432;Database=postgres;Username=postgres;Password={dbPassword};SSL Mode=Require;Trust Server Certificate=true";
+        }
+        else
+        {
+            connectionString = configuration.GetConnectionString("DefaultConnection") 
+                ?? "Host=localhost;Port=54322;Database=postgres;Username=postgres;Password=postgres";
+        }
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));

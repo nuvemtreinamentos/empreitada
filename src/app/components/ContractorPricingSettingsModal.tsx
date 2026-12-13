@@ -95,7 +95,7 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
       <div className={`bg-white rounded-2xl shadow-2xl border border-slate-200 w-full flex flex-col overflow-hidden mx-auto ${displayMode === 'modal' ? 'max-w-4xl max-h-[92vh] animate-in fade-in zoom-in-95 duration-200' : ''}`}>
         
         {/* Modal Header */}
-        <div className="p-4 sm:p-6 bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-start justify-between gap-2 shrink-0">
+        <div className="p-4 sm:p-6 bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-start justify-between gap-2 shrink-0 border-b border-slate-700">
           <div className="flex items-start gap-3 min-w-0">
             <div className="shrink-0 p-2.5 bg-amber-500/20 backdrop-blur-md rounded-xl border border-amber-400/30 text-amber-300">
               <DollarSign className="w-6 h-6" />

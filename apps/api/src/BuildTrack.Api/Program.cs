@@ -6,6 +6,14 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Configure dynamic Supabase PostgreSQL connection string from DB_PASSWORD environment variable if present
+var dbPassword = Environment.GetEnvironmentVariable("DB_PASSWORD") ?? builder.Configuration["DB_PASSWORD"];
+if (!string.IsNullOrWhiteSpace(dbPassword))
+{
+    builder.Configuration["ConnectionStrings:DefaultConnection"] =
+        $"Host=db.eogrxznevztlbipyibze.supabase.co;Port=5432;Database=postgres;Username=postgres;Password={dbPassword};SSL Mode=Require;Trust Server Certificate=true";
+}
+
 // 1. Add Infrastructure (DbContext, Repositories, HTTP clients, Services)
 builder.Services.AddInfrastructure(builder.Configuration);
 

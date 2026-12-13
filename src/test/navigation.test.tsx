@@ -17,23 +17,27 @@ vi.mock("../app/components/ContractorPricingSettingsModal", () => ({
 describe("Navegação principal", () => {
   beforeEach(() => localStorage.clear());
 
-  it("exibe as 4 opções na barra superior e a explicação do sistema na página inicial com botão Começar", () => {
+  it("exibe o botão Entrar no cabeçalho, as 3 opções na barra de navegação e a explicação na página inicial com botão Começar", () => {
     render(<App />);
     const header = screen.getByRole("banner");
     const nav = screen.getByRole("navigation", { name: /navegação principal/i });
     const main = screen.getByRole("main");
 
-    // Barra de navegação principal tem 4 botões
+    // Botão de login no cabeçalho
+    expect(within(header).getByRole("button", { name: /entrar/i })).toBeVisible();
+
+    // Barra de navegação principal tem 3 botões (Início é acionado pelo logo)
     const navButtons = within(nav).getAllByRole("button");
-    expect(navButtons).toHaveLength(4);
-    expect(within(nav).getByRole("button", { name: /^início$/i })).toHaveAttribute("aria-current", "page");
+    expect(navButtons).toHaveLength(3);
+    expect(within(nav).queryByRole("button", { name: /^início$/i })).not.toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: /obras & projetos/i })).toBeVisible();
     expect(within(nav).getByRole("button", { name: /fornecedores/i })).toBeVisible();
     expect(within(nav).getByRole("button", { name: /precificação & pagamento/i })).toBeVisible();
 
-    // Na página inicial (Início), exibe a utilidade do sistema e o botão Começar, sem listagem de obras
+    // Na página inicial (Início), exibe a utilidade do sistema e o botão Começar, sem listagem de obras e sem botão novo projeto
     expect(within(main).getByText(/entenda o funcionamento completo da plataforma/i)).toBeVisible();
     expect(within(main).getByRole("button", { name: /começar/i })).toBeVisible();
+    expect(within(main).queryByRole("button", { name: /novo projeto/i })).not.toBeInTheDocument();
     expect(within(main).queryByText(/nenhuma obra cadastrada/i)).not.toBeInTheDocument();
   });
 

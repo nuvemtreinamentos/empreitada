@@ -13,6 +13,7 @@ describe("Cadastro de projeto", () => {
 
   it("começa sem dados de exemplo e persiste os envolvidos informados", () => {
     const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
     expect(screen.queryByText("Código Interno da Obra")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/nome do empreendimento/i)).toHaveValue("");

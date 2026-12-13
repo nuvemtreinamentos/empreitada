@@ -17,7 +17,6 @@ interface HomeExplanationViewProps {
   onStart?: () => void;
   onStartProjects?: () => void;
   onOpenPricing?: () => void;
-  onNewProject?: () => void;
   projectsCount?: number;
 }
 
@@ -25,7 +24,6 @@ export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
   onStart,
   onStartProjects,
   onOpenPricing,
-  onNewProject,
   projectsCount = 0
 }) => {
   const handleStart = () => {
@@ -189,16 +187,7 @@ export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
       </div>
 
       {/* Action Section: Aligned to the Right */}
-      <div className="flex flex-wrap items-center justify-end gap-3 pt-6 border-t border-slate-200">
-        {onNewProject && (
-          <button
-            type="button"
-            onClick={onNewProject}
-            className="flex items-center gap-2 px-6 py-3 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium rounded-full text-base transition shadow-xs cursor-pointer"
-          >
-            <span>Novo Projeto (Assistente)</span>
-          </button>
-        )}
+      <div className="flex items-center justify-end pt-6 border-t border-slate-200">
         <button
           type="button"
           onClick={handleStart}
