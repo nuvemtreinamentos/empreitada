@@ -25,26 +25,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
+
     // Initial fetch of active session
-    supabase.auth.getSession().then(({ data: { session: initialSession } }) => {
-      setSession(initialSession);
-      setUser(initialSession?.user ?? null);
-      currentSessionToken = initialSession?.access_token ?? null;
-      setLoading(false);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: initialSession } }) => {
+        if (!isMounted) return;
+        setSession(initialSession);
+        setUser(initialSession?.user ?? null);
+        currentSessionToken = initialSession?.access_token ?? null;
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.warn('Failed to fetch initial Supabase session:', err);
+        if (isMounted) {
+          setSession(null);
+          setUser(null);
+          currentSessionToken = null;
+          setLoading(false);
+        }
+      });
 
     // Listen to changes (sign in, sign out, token refresh)
-    const {
-      data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession);
-      setUser(newSession?.user ?? null);
-      currentSessionToken = newSession?.access_token ?? null;
-      setLoading(false);
-    });
+    let unsubscribeFn = () => {};
+    try {
+      const {
+        data: { subscription }
+      } = supabase.auth.onAuthStateChange((_event, newSession) => {
+        if (!isMounted) return;
+        setSession(newSession);
+        setUser(newSession?.user ?? null);
+        currentSessionToken = newSession?.access_token ?? null;
+        setLoading(false);
+      });
+      if (subscription) {
+        unsubscribeFn = () => subscription.unsubscribe();
+      }
+    } catch (err) {
+      console.warn('Failed to subscribe to Supabase auth changes:', err);
+    }
 
     return () => {
-      subscription.unsubscribe();
+      isMounted = false;
+      unsubscribeFn();
     };
   }, []);
 
