@@ -167,4 +167,22 @@ describe("Navegação principal", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Verificando sessão");
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
+
+  it("dados persistidos e tentativa de acesso direto não liberam páginas internas", () => {
+    authState.authenticated = false;
+    localStorage.setItem(
+      "buildtrack_projects",
+      JSON.stringify([{ id: "private", name: "Obra privada" }]),
+    );
+    const originalUrl = window.location.href;
+    window.history.replaceState({}, "", "/?view=projects&project=private");
+    try {
+      render(<App />);
+      expect(screen.queryByText("Obra privada")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /novo projeto/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Começar" })).toBeVisible();
+    } finally {
+      window.history.replaceState({}, "", originalUrl);
+    }
+  });
 });
