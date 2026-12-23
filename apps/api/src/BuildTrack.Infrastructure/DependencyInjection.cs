@@ -12,6 +12,7 @@ using BuildTrack.Infrastructure.Persistence;
 using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
 using BuildTrack.Infrastructure.Services.Messaging;
+using BuildTrack.Infrastructure.Services.Weather;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,6 +45,7 @@ public static class DependencyInjection
         // HTTP Clients & External Services
         services.AddHttpClient<ILlmProvider, OllamaLlmProvider>();
         services.AddHttpClient<IDetector, YoloDetectorService>();
+        services.AddHttpClient<WeatherService>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("HousingScraper")
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
             {

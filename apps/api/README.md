@@ -21,3 +21,23 @@ dotnet run --project src/BuildTrack.Api
 ```
 
 Swagger UI will be available at: `http://localhost:5000/swagger`
+
+## Previsão climática da obra
+
+`GET /api/weather/locations?city=São Paulo` busca cidades brasileiras no Open-Meteo.
+`GET /api/weather/forecast?latitude=-23.55&longitude=-46.63` retorna hoje e amanhã
+no fuso da localização, temperaturas (°C), chuva (mm e probabilidade), vento e
+rajadas (km/h), com recomendações para concretagem, pintura, trabalho em altura
+e calor. Chuva >= 5 mm ou probabilidade >= 60%, rajadas >= 40 km/h e máxima >=
+32 °C geram avisos orientativos, não autorizações de segurança.
+
+A home consulta ao abrir, atualiza a cada hora e na mudança de dia no fuso da
+obra; não há previsão fictícia ou fallback para medições ausentes. Falhas do
+provedor retornam 502/504 e são exibidas na interface.
+
+Fonte: [Open-Meteo](https://open-meteo.com/), dados sob CC BY 4.0.
+A API gratuita sem chave é restrita a uso **não comercial**, com limites de
+10.000 chamadas/dia, 5.000/hora e 600/minuto. Antes de uso comercial, contratar
+um plano e adaptar os endpoints/autenticação, ou usar outro provedor licenciado.
+Consulte os [termos](https://open-meteo.com/en/terms). Não há garantia de
+disponibilidade ou precisão; confirme condições locais com o responsável técnico.
