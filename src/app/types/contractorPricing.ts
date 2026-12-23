@@ -1,4 +1,4 @@
-import { getUserStorage } from '../services/userStorage';
+import { getUserStorage, flushUserStorage } from '../services/userStorage';
 
 export type ContractingRegime = 'labor_and_materials' | 'labor_only';
 export type LaborPricingBasis = 'per_m2' | 'fixed_global';
@@ -62,17 +62,14 @@ export function getStoredContractorPricingSettings(): ContractorPricingSettings 
   return DEFAULT_CONTRACTOR_PRICING_SETTINGS;
 }
 
-export function saveContractorPricingSettings(settings: ContractorPricingSettings): void {
-  try {
+export async function saveContractorPricingSettings(settings: ContractorPricingSettings): Promise<void> {
     const updated = {
       ...settings,
       isConfigured: true,
       updatedAt: new Date().toISOString()
     };
     getUserStorage().setItem(CONTRACTOR_PRICING_STORAGE_KEY, JSON.stringify(updated));
-  } catch (e) {
-    console.error('Erro ao salvar configurações de precificação do empreiteiro:', e);
-  }
+    await flushUserStorage();
 }
 
 export interface ProjectFinancialBreakdown {

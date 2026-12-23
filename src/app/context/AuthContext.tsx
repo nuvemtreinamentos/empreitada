@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { AuthError, type User, type Session } from "@supabase/supabase-js";
 import { supabase, authConfigurationError } from "../services/supabaseClient";
-import { setStorageUser } from "../services/userStorage";
+import { setStorageUser, hydrateUserStorage, flushUserStorage } from "../services/userStorage";
 
 interface AuthContextValue {
   user: User | null;
@@ -50,6 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setStorageUser(null);
       setSession(null);
       setUser(null);
+      let validated = false;
       try {
         if (next) {
           // getSession reads browser storage; getUser verifies the token with Supabase.
@@ -57,16 +58,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (error) throw error;
           if (!data.user || data.user.id !== next.user.id) throw new AuthError("Sessão inválida.");
           if (!isMounted || version !== revision) return;
+          validated = true;
+          currentSessionToken = next.access_token;
+          await hydrateUserStorage(data.user.id, next.access_token);
+          if (!isMounted || version !== revision) return;
           setSession(next);
           setUser(data.user);
-          currentSessionToken = next.access_token;
-          setStorageUser(data.user.id);
         }
         if (isMounted && version === revision) setAuthError(null);
       } catch (cause) {
         if (isMounted && version === revision) {
           console.warn("Falha ao validar sessão Supabase:", cause);
-          setAuthError("Não foi possível validar sua sessão. Entre novamente.");
+          currentSessionToken = null;
+          setStorageUser(null);
+          setAuthError(validated
+            ? "Não foi possível carregar/importar os dados do Supabase. Dados locais não confirmados foram preservados. Recarregue para tentar novamente."
+            : "Não foi possível validar sua sessão. Entre novamente.");
         }
       } finally {
         if (isMounted && version === revision) setLoading(false);
@@ -111,6 +118,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signIn = async (email: string, password: string) => {
     if (!supabase)
       return { error: new AuthError(authConfigurationError ?? "Autenticação indisponível.") };
+    try { await flushUserStorage(); } catch { return { error: new AuthError("Confirme as alterações no Supabase antes de trocar de conta.") }; }
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
@@ -129,6 +137,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
+    try { await flushUserStorage(); } catch {
+      setAuthError("Não foi possível confirmar suas alterações. Tente sincronizar antes de sair.");
+      return;
+    }
     if (supabase) {
       const { error } = await supabase.auth.signOut();
       if (error) {

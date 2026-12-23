@@ -81,7 +81,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
         }
       }
     } catch (e) {
-      console.warn('Failed to parse suppliers from localStorage:', e);
+      console.warn('Failed to parse suppliers from Supabase:', e);
     }
     return DEFAULT_SUPPLIERS;
   });
@@ -107,7 +107,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
         if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {
-      console.warn('Failed to parse quotations from localStorage:', e);
+      console.warn('Failed to parse quotations from Supabase:', e);
     }
     return [];
   });

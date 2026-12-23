@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { X, TrendingUp, Clock, Sliders, Layers, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { SiteSnapshot } from '../types/snapshot';
+import { SupabaseImage } from './SupabaseImage';
 
 interface SnapshotComparatorModalProps {
   isOpen: boolean;
@@ -222,7 +223,7 @@ export const SnapshotComparatorModal: React.FC<SnapshotComparatorModalProps> = (
               {/* The Container with 16:9 Aspect Ratio */}
               <div className="relative aspect-video w-full overflow-hidden">
                 {/* Target Image (After - Full width background) */}
-                <img
+                <SupabaseImage
                   src={target.photoUrl}
                   alt={target.title}
                   className="absolute inset-0 w-full h-full object-cover"
@@ -236,7 +237,7 @@ export const SnapshotComparatorModal: React.FC<SnapshotComparatorModalProps> = (
                   className="absolute inset-y-0 left-0 overflow-hidden"
                   style={{ width: `${sliderPosition}%` }}
                 >
-                  <img
+                  <SupabaseImage
                     src={baseline.photoUrl}
                     alt={baseline.title}
                     className="absolute inset-y-0 left-0 h-full max-w-none object-cover"
@@ -291,7 +292,7 @@ export const SnapshotComparatorModal: React.FC<SnapshotComparatorModalProps> = (
                   <span className="text-xs font-semibold text-slate-600">{baseline.date}</span>
                 </div>
                 <div className="relative aspect-video bg-slate-900">
-                  <img
+                  <SupabaseImage
                     src={baseline.photoUrl}
                     alt={baseline.title}
                     className="w-full h-full object-cover"
@@ -325,7 +326,7 @@ export const SnapshotComparatorModal: React.FC<SnapshotComparatorModalProps> = (
                   <span className="text-xs font-semibold text-emerald-800">{target.date}</span>
                 </div>
                 <div className="relative aspect-video bg-slate-900">
-                  <img
+                  <SupabaseImage
                     src={target.photoUrl}
                     alt={target.title}
                     className="w-full h-full object-cover"

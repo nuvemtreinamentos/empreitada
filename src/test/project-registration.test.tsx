@@ -1,8 +1,9 @@
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
-import { setStorageUser, getUserStorage } from "../app/services/userStorage";
+import { setStorageUser, getUserStorage, hydrateUserStorage, getStorageSyncStatus } from "../app/services/userStorage";
+import { installRemoteDataFixture } from "./remote-data-fixture";
 
 vi.mock("../app/context/AuthContext", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -24,12 +25,15 @@ vi.mock("../app/components/PhotoAnalysisTimelineView", () => ({
 }));
 
 describe("Cadastro de projeto", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    installRemoteDataFixture();
     localStorage.clear();
-    setStorageUser("test-user");
+    setStorageUser(null);
+    await hydrateUserStorage("test-user", "test-user");
   });
 
-  it("começa sem dados de exemplo e persiste os envolvidos informados", () => {
+  it("começa sem dados de exemplo e persiste os envolvidos informados", async () => {
     const { unmount } = render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
@@ -69,6 +73,7 @@ describe("Cadastro de projeto", () => {
     fireEvent.click(screen.getByRole("button", { name: /8\. revisão/i }));
     expect(screen.getByText(/Arquiteta:/).parentElement).toHaveTextContent("Beatriz");
     fireEvent.click(screen.getByRole("button", { name: /criar e salvar obra/i }));
+    await waitFor(() => expect(getStorageSyncStatus().pending).toBe(0));
 
     const [saved] = JSON.parse(getUserStorage().getItem("buildtrack_projects")!);
     expect(saved).toMatchObject({

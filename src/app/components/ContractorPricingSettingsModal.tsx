@@ -59,7 +59,7 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     // Validation
@@ -83,7 +83,10 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
       return;
     }
 
-    saveContractorPricingSettings(formData);
+    try { await saveContractorPricingSettings(formData); } catch {
+      setValidationError('A gravação no Supabase não foi confirmada. Tente sincronizar novamente.');
+      return;
+    }
     if (onSaved) {
       onSaved(formData);
     }

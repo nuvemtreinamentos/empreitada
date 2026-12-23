@@ -45,7 +45,8 @@ interface PhotoAnalysisTimelineViewProps {
   onViewFullPhotos?: () => void;
 }
 
-import { getUserStorage } from '../services/userStorage';
+import { getUserStorage, persistSourceFiles } from '../services/userStorage';
+import { SupabaseImage } from './SupabaseImage';
 
 export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps> = ({
   project,
@@ -93,7 +94,6 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   const [selectedBaselineId, setSelectedBaselineId] = useState<string | undefined>();
   const [selectedTargetId, setSelectedTargetId] = useState<string | undefined>();
 
-  // Sync snapshots to localStorage when modified
   useEffect(() => {
     try {
       userStorage.setItem(storageKey, JSON.stringify(snapshots));
@@ -144,7 +144,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
           <div className="space-y-3.5 flex-1 flex flex-col justify-between">
             {/* Image (Widescreen 16:9, clean, no boxes, no buttons) */}
             <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shadow-2xs">
-              <img
+              <SupabaseImage
                 src={displayPhoto}
                 alt="Última foto da inspeção do canteiro"
                 className="w-full h-full object-cover"
@@ -239,7 +239,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
     fileInputRef.current?.click();
   };
 
-  const processUploadedFile = (file: File) => {
+  const processUploadedFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       alert('Por favor, selecione um arquivo de imagem válido (JPG, PNG, WebP).');
       return;
@@ -248,6 +248,12 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
     setPhotoName(file.name);
     setIsApproved(false);
     setApprovalNotice(null);
+    try {
+      await persistSourceFiles([file], { projectName: project?.name || '', projectId: project?.id });
+    } catch {
+      alert('O upload privado no Supabase não foi confirmado. Tente sincronizar antes de continuar.');
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -507,7 +513,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
             }`}
           >
             {photoUrl ? (
-              <img
+              <SupabaseImage
                 src={photoUrl}
                 alt="Foto do Canteiro em Orientação Horizontal"
                 className="w-full h-full object-contain bg-slate-950"
@@ -814,7 +820,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
                 >
                   {/* Image Header with Progress Badge */}
                   <div className="relative aspect-video bg-slate-900 group overflow-hidden">
-                    <img
+                    <SupabaseImage
                       src={snap.photoUrl}
                       alt={snap.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition duration-300"

@@ -3,6 +3,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthError, type Session, type User } from "@supabase/supabase-js";
 import { AuthProvider, getSessionAccessToken, useAuth } from "../app/context/AuthContext";
+import { installRemoteDataFixture } from "./remote-data-fixture";
+import * as apiClient from "../app/services/apiClient";
 
 const sdk = vi.hoisted(() => ({
   configured: true,
@@ -65,6 +67,8 @@ function Probe() {
 
 describe("Sessão Supabase sem bypass", () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
+    installRemoteDataFixture();
     vi.clearAllMocks();
     sdk.configured = true;
     sdk.listener = null;
@@ -149,6 +153,14 @@ describe("Sessão Supabase sem bypass", () => {
     expect(await screen.findByText("Deslogado")).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("configure o .env");
     expect(sdk.getSession).not.toHaveBeenCalled();
+    expect(getSessionAccessToken()).toBeNull();
+  });
+  it("não libera telas com armazenamento vazio quando a API de dados falha", async () => {
+    sdk.getSession.mockResolvedValue({ data: { session }, error: null });
+    vi.spyOn(apiClient, "apiFetch").mockResolvedValue(new Response(null, { status: 503 }));
+    render(<AuthProvider><Probe /></AuthProvider>);
+    expect(await screen.findByText("Deslogado")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("carregar/importar");
     expect(getSessionAccessToken()).toBeNull();
   });
 });

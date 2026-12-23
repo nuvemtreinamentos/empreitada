@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect, useSyncExternalStore } from 'react';
 import { translations, Locale } from './translations';
+import { getUserStorage, subscribeStorageSync, getStorageSyncStatus } from '../services/userStorage';
 
 interface LanguageContextType {
   locale: Locale;
@@ -10,7 +11,18 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [locale, setLocale] = useState<Locale>('pt-BR');
+  const [locale, updateLocale] = useState<Locale>('pt-BR');
+  const status = useSyncExternalStore(subscribeStorageSync, getStorageSyncStatus, getStorageSyncStatus);
+  useEffect(() => {
+    if (status.ready) {
+      const saved = getUserStorage().getItem('buildtrack_locale');
+      updateLocale(saved && saved in translations ? saved as Locale : 'pt-BR');
+    }
+  }, [status.ready]);
+  const setLocale = (next: Locale) => {
+    updateLocale(next);
+    if (status.ready) getUserStorage().setItem('buildtrack_locale', next);
+  };
 
   const value = {
     locale,

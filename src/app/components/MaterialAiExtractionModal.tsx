@@ -24,6 +24,7 @@ import { ProjectSummary } from './ProjectListView';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { ExtractionLogsModal } from './ExtractionLogsModal';
 import { apiFetch } from '../services/apiClient';
+import { persistSourceFiles } from '../services/userStorage';
 
 interface MaterialAiExtractionModalProps {
   isOpen: boolean;
@@ -216,6 +217,9 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
           fileName: doc.mergedResult?.fileName || `${typeKey}-consolidado.pdf`,
           base64Content: doc.mergedResult?.mergedBase64 || ''
         };
+      });
+      await persistSourceFiles(attachedTypes.flatMap((typeKey) => projectDocs[typeKey].rawFiles.map((item) => item.file)), {
+        projectName: project.name, projectId: project.id,
       });
 
       const response = await apiFetch('/api/bom/extract-from-documents', {

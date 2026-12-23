@@ -2,7 +2,8 @@ import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
-import { setStorageUser, getUserStorage } from "../app/services/userStorage";
+import { setStorageUser, hydrateUserStorage } from "../app/services/userStorage";
+import { installRemoteDataFixture } from "./remote-data-fixture";
 
 const authState = vi.hoisted(() => ({ authenticated: true, loading: false }));
 vi.mock("../app/context/AuthContext", () => ({
@@ -31,9 +32,12 @@ vi.mock("../app/components/ContractorPricingSettingsModal", () => ({
 }));
 
 describe("Navegação principal", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    installRemoteDataFixture();
     localStorage.clear();
-    setStorageUser("test-user");
+    setStorageUser(null);
+    await hydrateUserStorage("test-user", "test-user");
     authState.authenticated = true;
     authState.loading = false;
   });

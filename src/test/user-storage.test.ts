@@ -1,54 +1,135 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { getUserStorage, setStorageUser } from "../app/services/userStorage";
-import {
-  getStoredContractorPricingSettings,
-  saveContractorPricingSettings,
-  DEFAULT_CONTRACTOR_PRICING_SETTINGS,
-} from "../app/types/contractorPricing";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { getUserStorage, setStorageUser, hydrateUserStorage, flushUserStorage, getStorageSyncStatus, retryUserStorage, persistSourceFiles } from "../app/services/userStorage";
+import { installRemoteDataFixture } from "./remote-data-fixture";
 
-describe("Isolamento do cache por usuário validado", () => {
+describe("Persistência Supabase por usuário", () => {
+  let api: ReturnType<typeof installRemoteDataFixture>;
   beforeEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
     setStorageUser(null);
+    vi.stubGlobal("crypto", webcrypto);
+    api = installRemoteDataFixture();
   });
-  it("separa obras, fotos, preços e fornecedores entre dois usuários", () => {
-    const a = getUserStorage(localStorage, "user-a"),
-      b = getUserStorage(localStorage, "user-b");
-    for (const key of [
-      "buildtrack_projects",
-      "buildtrack_snapshots_obra",
-      "buildtrack_suppliers",
-      "buildtrack_crew_obra",
-      "buildtrack_contract_obra",
-    ]) {
-      a.setItem(key, "dados A");
-      expect(b.getItem(key)).toBeNull();
-      b.setItem(key, "dados B");
-      expect(a.getItem(key)).toBe("dados A");
-    }
-    setStorageUser("user-a");
-    saveContractorPricingSettings({ ...DEFAULT_CONTRACTOR_PRICING_SETTINGS, laborRatePerM2: 100 });
-    setStorageUser("user-b");
-    expect(getStoredContractorPricingSettings().isConfigured).toBe(false);
-    setStorageUser("user-a");
-    expect(getStoredContractorPricingSettings().laborRatePerM2).toBe(100);
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); setStorageUser(null); });
+
+  it("persiste remotamente e não grava dados de negócio no navegador", async () => {
+    await hydrateUserStorage("a", "a");
+    getUserStorage().setItem("buildtrack_projects", '[{"id":"real"}]');
+    await flushUserStorage();
+    expect(localStorage.length).toBe(0);
+    expect(api.users.get("a")?.get("buildtrack_projects")?.value).toBe('[{"id":"real"}]');
+    setStorageUser(null);
+    await hydrateUserStorage("a", "a");
+    expect(getUserStorage().getItem("buildtrack_projects")).toBe('[{"id":"real"}]');
   });
-  it("preserva dados legados sem dono sem atribuir a nenhum usuário", () => {
-    localStorage.setItem("buildtrack_projects", "legado sem dono");
-    expect(getUserStorage(localStorage, "user-a").getItem("buildtrack_projects")).toBeNull();
-    expect(getUserStorage(localStorage, "user-b").getItem("buildtrack_projects")).toBeNull();
-    expect(localStorage.getItem("buildtrack_projects")).toBe("legado sem dono");
-  });
-  it("callback antigo conserva o proprietário original após trocar de conta", () => {
-    setStorageUser("user-a");
+  it("troca de conta sem reaproveitar dados e bloqueia callback da identidade anterior", async () => {
+    await hydrateUserStorage("a", "a");
     const old = getUserStorage();
-    setStorageUser("user-b");
-    old.setItem("photo", "resultado A");
-    expect(getUserStorage().getItem("photo")).toBeNull();
-    expect(getUserStorage(localStorage, "user-a").getItem("photo")).toBe("resultado A");
+    old.setItem("photos", "A");
+    await flushUserStorage();
+    await hydrateUserStorage("b", "b");
+    expect(getUserStorage().getItem("photos")).toBeNull();
+    expect(() => old.setItem("photos", "old")).toThrow("Sessão validada");
+    getUserStorage().setItem("photos", "B");
+    await flushUserStorage();
+    expect(api.users.get("a")?.get("photos")?.value).toBe("A");
+    expect(api.users.get("b")?.get("photos")?.value).toBe("B");
+  });
+  it("importa somente chaves próprias e apaga somente após confirmação", async () => {
+    localStorage.setItem("buildtrack_user:a:projects", "own");
+    localStorage.setItem("buildtrack_user:b:projects", "other");
+    localStorage.setItem("buildtrack_projects", "unowned");
+    await hydrateUserStorage("a", "a");
+    expect(api.users.get("a")?.get("projects")?.value).toBe("own");
+    expect(localStorage.getItem("buildtrack_user:a:projects")).toBeNull();
+    expect(localStorage.length).toBe(0);
+    expect(api.calls.filter((call) => call.path === "/api/legacy-data/quarantine")).toHaveLength(2);
+    expect([...api.users.get("a")!.values()].some((doc) => doc.value === "other" || doc.value === "unowned")).toBe(false);
+  });
+  it("preserva divergência em documento remoto sem sobrescrever valores atuais", async () => {
+    await hydrateUserStorage("a", "a");
+    getUserStorage().setItem("projects", "remote");
+    await flushUserStorage();
+    localStorage.setItem("buildtrack_user:a:projects", "legacy");
+    await hydrateUserStorage("a", "a");
+    expect(api.users.get("a")?.get("projects")?.value).toBe("remote");
+    expect([...api.users.get("a")!.values()].some((doc) => doc.key.includes(":legacy-import:") && doc.value === "legacy")).toBe(true);
+    expect(localStorage.length).toBe(0);
+  });
+  it("falha de migração não apaga origem e não libera armazenamento vazio", async () => {
+    localStorage.setItem("buildtrack_user:a:projects", "own");
+    const normal = api.spy.getMockImplementation()!;
+    api.spy.mockImplementation(async (path, init) => init?.method === "PUT" ? new Response(null, { status: 503 }) : normal(path, init));
+    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("503");
+    expect(localStorage.getItem("buildtrack_user:a:projects")).toBe("own");
+    expect(getStorageSyncStatus().ready).toBe(false);
+  });
+  it("erro de gravação permanece explícito e a tentativa seguinte confirma a fila", async () => {
+    await hydrateUserStorage("a", "a");
+    const normal = api.spy.getMockImplementation()!;
+    api.spy.mockImplementation(async (path, init) => init?.method === "PUT" ? new Response(null, { status: 503 }) : normal(path, init));
+    getUserStorage().setItem("projects", "pending");
+    await expect(flushUserStorage()).rejects.toThrow("503");
+    expect(getStorageSyncStatus().pending).toBe(1);
+    expect(localStorage.length).toBe(0);
+    api.spy.mockImplementation(normal);
+    await retryUserStorage();
+    expect(getStorageSyncStatus().pending).toBe(0);
+    expect(api.users.get("a")?.get("projects")?.value).toBe("pending");
+  });
+  it("fotos persistem como referência privada, nunca base64 ou URL temporária", async () => {
+    await hydrateUserStorage("a", "a");
+    getUserStorage().setItem("photos", JSON.stringify([{ photoUrl: "data:image/png;base64,YQ==" }]));
+    await flushUserStorage();
+    const saved = api.users.get("a")!.get("photos")!.value;
+    expect(saved).toContain("supabase-file:a/");
+    expect(saved).not.toContain("data:image");
+    expect(saved).not.toContain("https://");
+    expect(getUserStorage().getItem("photos")).toContain("https://storage.example.test/");
+  });
+  it("distingue gravação confirmada de falha no link privado e não repete o upload", async () => {
+    await hydrateUserStorage("a", "a");
+    const normal = api.spy.getMockImplementation()!;
+    api.spy.mockImplementation(async (path, init) => path === "/api/user-files/resolve"
+      ? new Response(null, { status: 503 }) : normal(path, init));
+    getUserStorage().setItem("photos", JSON.stringify([{ image: "data:image/png;base64,YQ==" }]));
+    await expect(flushUserStorage()).rejects.toThrow("Dados gravados no Supabase");
+    expect(api.users.get("a")!.get("photos")!.value).toContain("supabase-file:");
+    api.spy.mockImplementation(normal);
+    await retryUserStorage();
+    expect(api.calls.filter((call) => call.path === "/api/user-files")).toHaveLength(1);
+    expect(getStorageSyncStatus().pending).toBe(0);
+  });
+  it("preserva arquivos fonte no inventário remoto antes da extração", async () => {
+    await hydrateUserStorage("a", "a");
+    await persistSourceFiles([new File(["pdf"], "project.pdf", { type: "application/pdf" })], { projectName: "Obra" });
+    const saved = api.users.get("a")!.get("buildtrack_source_files")!.value;
+    expect(saved).toContain("project.pdf");
+    expect(saved).toContain("supabase-file:a/");
+    expect(saved).not.toContain("data:");
+    expect(localStorage.length).toBe(0);
   });
   it("sem sessão não lê nem escreve dados internos", () => {
-    expect(getUserStorage().getItem("buildtrack_projects")).toBeNull();
-    expect(() => getUserStorage().setItem("buildtrack_projects", "x")).toThrow("Sessão validada");
+    expect(getUserStorage().getItem("projects")).toBeNull();
+    expect(() => getUserStorage().setItem("projects", "x")).toThrow("Sessão validada");
+  });
+  it("somente a sessão Auth continua no navegador após importação completa", async () => {
+    localStorage.setItem("sb-fixture-auth-token", "auth-session");
+    localStorage.setItem("buildtrack_user:a:projects", "own");
+    localStorage.setItem("buildtrack_old", "unowned");
+    await hydrateUserStorage("a", "a");
+    expect(localStorage.length).toBe(1);
+    expect(localStorage.getItem("sb-fixture-auth-token")).toBe("auth-session");
+  });
+  it("sem confirmação do arquivo administrativo não apaga dados sem dono", async () => {
+    localStorage.setItem("buildtrack_old", "unowned");
+    const normal = api.spy.getMockImplementation()!;
+    api.spy.mockImplementation(async (path, init) => path === "/api/legacy-data/quarantine"
+      ? new Response(null, { status: 503 }) : normal(path, init));
+    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("503");
+    expect(localStorage.getItem("buildtrack_old")).toBe("unowned");
+    expect(api.users.get("a")?.has("buildtrack_old")).toBe(false);
   });
 });

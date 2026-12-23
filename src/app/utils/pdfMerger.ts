@@ -83,10 +83,7 @@ export async function mergePdfFiles(
 
   // Se nenhum arquivo conseguiu gerar páginas
   if (totalPages === 0) {
-    const page = mergedPdf.addPage([841.89, 595.28]);
-    const font = await mergedPdf.embedFont(StandardFonts.HelveticaBold);
-    page.drawText('PROJETO CONSOLIDADO - BUILDTRACK', { x: 50, y: 500, size: 18, font, color: rgb(0, 0, 0) });
-    totalPages = 1;
+    throw new Error('Nenhuma página válida encontrada nos arquivos. Não foi gerado PDF fictício.');
   }
 
   const mergedBytes = await mergedPdf.save();

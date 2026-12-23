@@ -18,7 +18,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { getStoredContractorPricingSettings } from './types/contractorPricing';
 import { DocumentExtractionLog } from './types/extractionLogs';
 import { calculateExecutedProgress } from './utils/projectProgress';
-import { getUserStorage } from './services/userStorage';
+import { getUserStorage, flushUserStorage } from './services/userStorage';
+import { UserDataSyncStatus } from './components/UserDataSyncStatus';
 import {
   Building2,
   Users,
@@ -43,7 +44,7 @@ const DashboardContent: React.FC = () => {
   const userStorage = getUserStorage();
   const [showAuthModal, setShowAuthModal] = useState(false);
 
-  // Persistent list of projects initialized from localStorage
+  // Data is hydrated from Supabase before the authenticated dashboard mounts.
   const [projects, setProjects] = useState<ProjectSummary[]>(() => {
     try {
       const saved = userStorage.getItem(STORAGE_KEY);
@@ -67,8 +68,25 @@ const DashboardContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [wizardRequested, setShowWizard] = useState(false);
   const [reportRequested, setShowReport] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
   const showWizard = authenticated && wizardRequested;
   const showReport = authenticated && reportRequested;
+  useEffect(() => {
+    const reloadConfirmedProjects = () => {
+      if (!authenticated) return;
+      try {
+        const confirmed = JSON.parse(userStorage.getItem(STORAGE_KEY) || '[]');
+        if (!Array.isArray(confirmed)) throw new Error('Formato de obras inválido.');
+        setProjects(confirmed);
+        setSelectedProject((previous) => previous ? confirmed.find((item) => item.id === previous.id) ?? null : null);
+        setDataError(null);
+      } catch {
+        setDataError('Não foi possível apresentar os dados de obras confirmados no Supabase.');
+      }
+    };
+    window.addEventListener('buildtrack-storage-synced', reloadConfirmedProjects);
+    return () => window.removeEventListener('buildtrack-storage-synced', reloadConfirmedProjects);
+  }, [authenticated]);
 
   useEffect(() => {
     if (!authLoading && !authenticated) {
@@ -135,7 +153,7 @@ const DashboardContent: React.FC = () => {
     setActiveTab('dashboard');
   };
 
-  const handleCreateProject = (formData: WizardFormData) => {
+  const handleCreateProject = async (formData: WizardFormData) => {
     const totalWorkers = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
     const firstMilestone = formData.milestones[0]?.name || '';
     const locationStr = [formData.neighborhood, formData.city, formData.state].filter(Boolean).join(', ');
@@ -181,9 +199,10 @@ const DashboardContent: React.FC = () => {
     const updatedProjects = [newProject, ...projects];
     try {
       userStorage.setItem(STORAGE_KEY, JSON.stringify(updatedProjects));
+      await flushUserStorage();
     } catch (e) {
-      console.error('Failed to save project to localStorage:', e);
-      alert('Não foi possível salvar a obra neste navegador. Verifique o armazenamento e tente novamente.');
+      console.error('Failed to confirm project in Supabase:', e);
+      alert('A gravação no Supabase não foi confirmada. Use Tentar sincronizar antes de fechar a página.');
       return;
     }
 
@@ -422,9 +441,11 @@ const DashboardContent: React.FC = () => {
           </div>
         )}
       </header>
+      {authenticated && <UserDataSyncStatus />}
 
       {/* Main Content Area */}
       <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
+        {dataError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{dataError}</p>}
         {authError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{authError}</p>}
         {currentView === 'pricing' ? (
           <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />

@@ -38,6 +38,7 @@ export interface WorkerHousingViewProps {
 }
 
 import { getUserStorage } from '../services/userStorage';
+import { SupabaseImage } from './SupabaseImage';
 
 export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project }) => {
   const userStorage = getUserStorage();
@@ -60,7 +61,6 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
     }
   };
 
-  // Load project workers from localStorage
   const crewStorageKey = `buildtrack_crew_${projectId}`;
   const [projectWorkers] = useState<any[]>(() => {
     try {
@@ -714,7 +714,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
                   {/* Image and Badges Header */}
                   <div className="relative h-48 bg-slate-100 overflow-hidden">
                     {prop.photos && prop.photos.length > 0 ? (
-                      <img
+                      <SupabaseImage
                         src={prop.photos[0]}
                         alt={prop.title}
                         className="w-full h-full object-cover"

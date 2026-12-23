@@ -46,33 +46,57 @@ Consulte os limites e a licença do Open-Meteo em `apps/api/README.md`.
 
 ## Isolamento por usuário
 
-Todos os caches internos usam chaves `buildtrack_user:<id>:<chave>` após validação
-da sessão. Trocar de conta remonta a aplicação e não reaproveita estado em memória.
-Obras, preços, fornecedores, cotações, equipes, fotos e alojamentos ficam separados.
-Chaves antigas sem dono continuam no navegador, mas não são lidas nem migradas
-automaticamente: ninguém recebe dados legados só por entrar primeiro.
+Os dados de negócio são documentos por usuário no PostgreSQL do Supabase,
+acessados pela API C# (`/api/user-data`). Obras, preços, fornecedores, cotações,
+equipes, alojamentos, histórico, rascunhos e preferências não são gravados em
+localStorage, IndexedDB ou banco local. O navegador mantém apenas estado transitório
+da tela/fila; a sessão do Supabase Auth é a única persistência normal no navegador.
+Trocar de conta remonta a aplicação sem reutilizar dados da conta anterior.
+
+O login carrega os documentos remotos antes de liberar as telas internas. A fila
+mostra pendências e erros, permite tentar novamente e avisa antes de sair com
+alterações pendentes. Criação de obra, precificação e saída da conta aguardam
+confirmação remota; falha de rede não é apresentada como sucesso.
+
+Dados antigos em `buildtrack_user:<id>:<chave>` são importados somente para o dono
+da sessão validada. Divergências são preservadas em documentos de importação
+exportáveis, sem sobrescrever a versão remota. Chaves `buildtrack_*` sem dono
+verificado ou de outras contas seguem para quarentena administrativa no Supabase,
+sem leitura pela conta que as enviou nem atribuição de propriedade. A recuperação
+exige verificação pelo administrador. Cada origem local só é removida depois
+da confirmação de gravação; se a importação falhar, permanece intacta para repetição.
+
+Fotos e arquivos originais são enviados por `/api/user-files` ao bucket privado
+`buildtrack-private` do Supabase Storage, usando o JWT do usuário e a chave pública
+do servidor. Documentos guardam referências estáveis, não base64 nem URLs expiradas.
+URLs assinadas servem apenas para exibição temporária; arquivos preservados podem
+ser abertos pelo indicador de sincronização.
 
 A API exige JWT Supabase com assinatura JWKS, emissor, audiência `authenticated`
 e validade verificados. Configure `SUPABASE_URL` e `SUPABASE_JWKS_URL` no ambiente
 **do backend**, sem expor `SUPABASE_SECRET_KEY` ao frontend. Somente health e
 documentação são públicos. EF filtra todas as entidades por `owner_user_id`,
 atribui o dono no servidor e rejeita gravações/referências de outro usuário.
-Contratos, snapshots e logs em memória também são separados por usuário;
-esses dados em memória não sobrevivem a reinícios do backend.
+Contratos, snapshots e logs também são persistidos no Supabase e separados
+por usuário; não há dicionários estáticos usados como banco.
 
 Para um Supabase vazio ou parcialmente criado, cole **todo**
 `supabase/bootstrap_api.sql` no SQL Editor, como administrador. O script gerado
-do modelo EF cria as 16 tabelas que a API consulta, completa colunas ausentes,
-índices, ownership e RLS; pode ser executado novamente. Não apaga registros nem
+do modelo EF cria as tabelas que a API consulta, completa colunas ausentes,
+índices, ownership, RLS, quarentena e bucket privado; pode ser executado novamente.
+**Execute a versão atualizada mesmo se já tiver executado a versão anterior**:
+documentos, quarentena e Storage são necessários para esta integração.
+Não apaga registros nem
 atribui donos aos legados. A antiga migração de ownership sozinha pressupõe o
 schema base e não inicializa um banco vazio.
 
-A API usa Npgsql/PostgreSQL, não EF InMemory. Sem configuração de banco, aponta
-para o Supabase **local** em `localhost:54322`, não para o projeto remoto.
+A API usa Npgsql/PostgreSQL, não EF InMemory. Não há fallback para PostgreSQL
+local: configuração ausente/inválida interrompe a inicialização com erro claro.
 Configure a conexão de banco no processo C#; URL/JWKS/publishable/secret key
 não substituem a senha do PostgreSQL. Veja os passos, prioridades de configuração
 e limites de persistência em `apps/api/README.md`. O código não aplica SQL remoto
-automaticamente.
+automaticamente. Configure também `SUPABASE_PUBLISHABLE_KEY` no backend para Storage;
+`SUPABASE_SECRET_KEY` nunca deve ir para o bundle do frontend.
 
 Não há catálogo fictício de fornecedores/imóveis nem seed demonstrativo.
 Integrações indisponíveis retornam erros explícitos, não envios, assinaturas,

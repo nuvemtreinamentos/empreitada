@@ -35,6 +35,7 @@ import { PdfViewerModal } from './PdfViewerModal';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { ExtractionLogsModal } from './ExtractionLogsModal';
 import { apiFetch } from '../services/apiClient';
+import { persistSourceFiles } from '../services/userStorage';
 
 export interface WizardFormData {
   name: string;
@@ -213,6 +214,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }));
 
     try {
+      await persistSourceFiles(added.map((item) => item.file), { projectName: formData.name, documentType: type });
       const typeTitles: Record<string, string> = {
         executive: 'projeto-executivo-consolidado.pdf',
         structural: 'projeto-estrutural-consolidado.pdf',
