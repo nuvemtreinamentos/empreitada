@@ -1,0 +1,153 @@
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace BuildTrack.Infrastructure.Persistence;
+
+public static class DatabaseBootstrap
+{
+    public static string Generate(ApplicationDbContext context)
+    {
+        var tables = context.Model.GetRelationalModel().Tables.OrderBy(table => table.Name).ToArray();
+        var sql = new StringBuilder("""
+            -- Generated from ApplicationDbContext. Do not edit by hand.
+            -- Paste this whole file into Supabase SQL Editor as an administrator.
+            -- Additive: no drops, deletes, owner backfills, or automatic reassignment.
+            -- Missing columns on existing tables remain nullable to preserve legacy rows.
+            BEGIN;
+            CREATE SCHEMA IF NOT EXISTS public;
+
+            """);
+
+        foreach (var table in tables)
+        {
+            var definitions = table.Columns.Select(column =>
+                $"{Quote(column.Name)} {column.StoreType}{Default(column)}{(column.IsNullable ? "" : " NOT NULL")}").ToList();
+            if (table.PrimaryKey is { } key)
+                definitions.Add($"CONSTRAINT {Quote(key.Name)} PRIMARY KEY ({Columns(key.Columns)})");
+            sql.AppendLine($"CREATE TABLE IF NOT EXISTS {Name(table)} (\n    {string.Join(",\n    ", definitions)}\n);");
+        }
+
+        foreach (var table in tables)
+        {
+            foreach (var column in table.Columns)
+            {
+                // Existing unowned rows must not acquire fabricated required values.
+                sql.AppendLine($"ALTER TABLE {Name(table)} ADD COLUMN IF NOT EXISTS {Quote(column.Name)} {column.StoreType}{(column.Name == "id" ? Default(column) : "")};");
+            }
+            sql.AppendLine($$"""
+                DO $check$
+                DECLARE mismatch record;
+                BEGIN
+                  FOR mismatch IN
+                    SELECT actual.column_name, actual.udt_name
+                    FROM (VALUES
+                      {{string.Join(",\n      ", table.Columns.Select(column => $"({Literal(column.Name)}, ARRAY[{CompatibleTypes(column.StoreType)}]::text[])"))}}
+                    ) AS expected(column_name, allowed_types)
+                    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+                    WHERE actual.table_schema = {{Literal(table.Schema!)}} AND actual.table_name = {{Literal(table.Name)}}
+                      AND actual.udt_name <> ALL(expected.allowed_types)
+                  LOOP
+                    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+                      {{Literal(table.Name)}}, mismatch.column_name, mismatch.udt_name;
+                  END LOOP;
+                END $check$;
+                """);
+            if (table.PrimaryKey is { } key)
+                sql.AppendLine($$"""
+                    DO $key$
+                    BEGIN
+                      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = {{Literal(Name(table))}}::regclass AND contype = 'p') THEN
+                        ALTER TABLE {{Name(table)}} ADD CONSTRAINT {{Quote(key.Name)}} PRIMARY KEY ({{Columns(key.Columns)}});
+                      END IF;
+                    END $key$;
+                    """);
+        }
+
+        foreach (var table in tables)
+        {
+            foreach (var key in table.ForeignKeyConstraints.OrderBy(key => key.Name))
+                AddForeignKey(sql, table, key.Name, key.Columns, key.PrincipalTable, key.PrincipalColumns, key.OnDeleteAction.ToString());
+            sql.AppendLine($$"""
+                DO $owner$
+                BEGIN
+                  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = {{Literal(Name(table))}}::regclass AND conname = {{Literal(table.Name + "_owner_user_fk")}}) THEN
+                    ALTER TABLE {{Name(table)}} ADD CONSTRAINT {{Quote(table.Name + "_owner_user_fk")}}
+                      FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) NOT VALID;
+                  END IF;
+                END $owner$;
+                """);
+            foreach (var index in table.Indexes.OrderBy(index => index.Name))
+                sql.AppendLine($"CREATE {(index.IsUnique ? "UNIQUE " : "")}INDEX IF NOT EXISTS {Quote(index.Name)} ON {Name(table)} ({Columns(index.Columns)});");
+            sql.AppendLine($"CREATE INDEX IF NOT EXISTS {Quote(table.Name + "_owner_idx")} ON {Name(table)} (owner_user_id);");
+            sql.AppendLine($"ALTER TABLE {Name(table)} ALTER COLUMN owner_user_id SET DEFAULT auth.uid();");
+            sql.AppendLine($"ALTER TABLE {Name(table)} ENABLE ROW LEVEL SECURITY;");
+            sql.AppendLine($"ALTER TABLE {Name(table)} FORCE ROW LEVEL SECURITY;");
+            AddPolicy(sql, table, "owner_only_restrictive", "RESTRICTIVE", "public");
+            AddPolicy(sql, table, "owner_access", "PERMISSIVE", "authenticated");
+            sql.AppendLine($"GRANT SELECT, INSERT, UPDATE, DELETE ON {Name(table)} TO authenticated;");
+        }
+        sql.AppendLine("GRANT USAGE ON SCHEMA public TO authenticated;");
+        sql.AppendLine("COMMIT;");
+        return sql.ToString().Replace("\r\n", "\n");
+    }
+
+    private static void AddForeignKey(StringBuilder sql, ITable table, string name, IEnumerable<IColumn> columns,
+        ITable principal, IEnumerable<IColumn> principalColumns, string delete)
+    {
+        var action = delete switch { "Cascade" => "CASCADE", "SetNull" => "SET NULL", "Restrict" => "RESTRICT", _ => "NO ACTION" };
+        var from = columns.ToArray();
+        var to = principalColumns.ToArray();
+        sql.AppendLine($$"""
+            DO $fk$
+            BEGIN
+              IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                WHERE conrelid = {{Literal(Name(table))}}::regclass AND contype = 'f'
+                  AND confrelid = {{Literal(Name(principal))}}::regclass
+                  AND conkey = ARRAY[{{string.Join(", ", from.Select(column => $"(SELECT attnum FROM pg_attribute WHERE attrelid = {Literal(Name(table))}::regclass AND attname = {Literal(column.Name)})"))}}]::smallint[]
+                  AND confkey = ARRAY[{{string.Join(", ", to.Select(column => $"(SELECT attnum FROM pg_attribute WHERE attrelid = {Literal(Name(principal))}::regclass AND attname = {Literal(column.Name)})"))}}]::smallint[]
+              ) THEN
+                ALTER TABLE {{Name(table)}} ADD CONSTRAINT {{Quote(name)}} FOREIGN KEY ({{Columns(from)}})
+                  REFERENCES {{Name(principal)}} ({{Columns(to)}}) ON DELETE {{action}} NOT VALID;
+              END IF;
+            END $fk$;
+            """);
+    }
+
+    private static void AddPolicy(StringBuilder sql, ITable table, string name, string mode, string role) =>
+        sql.AppendLine($$"""
+            DO $policy$
+            BEGIN
+              IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = {{Literal(table.Schema!)}} AND tablename = {{Literal(table.Name)}} AND policyname = {{Literal(name)}} AND permissive <> {{Literal(mode)}}) THEN
+                RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = {{Literal(table.Schema!)}} AND tablename = {{Literal(table.Name)}} AND policyname = {{Literal(name)}}) THEN
+                CREATE POLICY {{Quote(name)}} ON {{Name(table)}} AS {{mode}} FOR ALL TO {{role}}
+                  USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+              ELSE
+                ALTER POLICY {{Quote(name)}} ON {{Name(table)}} TO {{role}}
+                  USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+              END IF;
+            END $policy$;
+            """);
+
+    private static string Default(IColumn column) =>
+        column.DefaultValueSql is { } value ? $" DEFAULT {value}" : "";
+    private static string CompatibleTypes(string type) => type switch
+    {
+        "text" => "'text', 'varchar', 'bpchar'",
+        "numeric" => "'numeric'",
+        "integer" => "'int4'",
+        "boolean" => "'bool'",
+        "uuid" => "'uuid'",
+        "date" => "'date'",
+        "timestamp with time zone" => "'timestamptz'",
+        "jsonb" => "'jsonb'",
+        _ => throw new NotSupportedException($"Review bootstrap compatibility for PostgreSQL type {type}.")
+    };
+    private static string Quote(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+    private static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
+    private static string Name(ITable table) => $"{Quote(table.Schema!)}.{Quote(table.Name)}";
+    private static string Columns(IEnumerable<IColumn> columns) => string.Join(", ", columns.Select(column => Quote(column.Name)));
+}

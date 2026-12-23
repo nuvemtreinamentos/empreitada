@@ -60,12 +60,19 @@ atribui o dono no servidor e rejeita gravações/referências de outro usuário.
 Contratos, snapshots e logs em memória também são separados por usuário;
 esses dados em memória não sobrevivem a reinícios do backend.
 
-Antes de usar o banco real, um administrador deve revisar e aplicar
-`supabase/migrations/20261223000001_user_ownership.sql` com credencial de banco
-autorizada. A migração é aditiva: não apaga dados nem atribui donos a registros
-legados. Ela acrescenta `owner_user_id` e políticas RLS restritivas. O código
-não aplica migrações automaticamente, nem usa a secret key como senha de banco.
-Sem a migração, o backend não pode consultar as novas colunas no banco existente.
+Para um Supabase vazio ou parcialmente criado, cole **todo**
+`supabase/bootstrap_api.sql` no SQL Editor, como administrador. O script gerado
+do modelo EF cria as 16 tabelas que a API consulta, completa colunas ausentes,
+índices, ownership e RLS; pode ser executado novamente. Não apaga registros nem
+atribui donos aos legados. A antiga migração de ownership sozinha pressupõe o
+schema base e não inicializa um banco vazio.
+
+A API usa Npgsql/PostgreSQL, não EF InMemory. Sem configuração de banco, aponta
+para o Supabase **local** em `localhost:54322`, não para o projeto remoto.
+Configure a conexão de banco no processo C#; URL/JWKS/publishable/secret key
+não substituem a senha do PostgreSQL. Veja os passos, prioridades de configuração
+e limites de persistência em `apps/api/README.md`. O código não aplica SQL remoto
+automaticamente.
 
 Não há catálogo fictício de fornecedores/imóveis nem seed demonstrativo.
 Integrações indisponíveis retornam erros explícitos, não envios, assinaturas,

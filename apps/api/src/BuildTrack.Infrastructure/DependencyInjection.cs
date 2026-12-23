@@ -17,6 +17,7 @@ using BuildTrack.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace BuildTrack.Infrastructure;
 
@@ -26,19 +27,7 @@ public static class DependencyInjection
     {
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
-        var dbPassword = Environment.GetEnvironmentVariable("DB_PASSWORD") 
-            ?? configuration["DB_PASSWORD"];
-
-        string connectionString;
-        if (!string.IsNullOrWhiteSpace(dbPassword))
-        {
-            connectionString = $"Host=db.eogrxznevztlbipyibze.supabase.co;Port=5432;Database=postgres;Username=postgres;Password={dbPassword};SSL Mode=Require;Trust Server Certificate=true";
-        }
-        else
-        {
-            connectionString = configuration.GetConnectionString("DefaultConnection") 
-                ?? "Host=localhost;Port=54322;Database=postgres;Username=postgres;Password=postgres";
-        }
+        var connectionString = ResolveConnectionString(configuration);
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
@@ -72,5 +61,30 @@ public static class DependencyInjection
         services.AddScoped<IContractService, ContractService>();
 
         return services;
+    }
+
+    public static string ResolveConnectionString(IConfiguration configuration)
+    {
+        var configured = configuration.GetConnectionString("DefaultConnection");
+        if (!string.IsNullOrWhiteSpace(configured))
+            return new NpgsqlConnectionStringBuilder(configured).ConnectionString;
+
+        var password = configuration["DB_PASSWORD"];
+        if (string.IsNullOrWhiteSpace(password))
+            return "Host=localhost;Port=54322;Database=postgres;Username=postgres;Password=postgres";
+
+        if (!Uri.TryCreate(configuration["SUPABASE_URL"], UriKind.Absolute, out var url)
+            || url.Scheme != Uri.UriSchemeHttps || !url.Host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("DB_PASSWORD requires a valid HTTPS SUPABASE_URL, or configure ConnectionStrings__DefaultConnection.");
+
+        return new NpgsqlConnectionStringBuilder
+        {
+            Host = $"db.{url.Host}",
+            Port = 5432,
+            Database = "postgres",
+            Username = "postgres",
+            Password = password,
+            SslMode = SslMode.Require
+        }.ConnectionString;
     }
 }

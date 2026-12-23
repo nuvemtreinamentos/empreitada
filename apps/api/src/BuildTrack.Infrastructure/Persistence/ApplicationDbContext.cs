@@ -4,6 +4,8 @@ using BuildTrack.Domain.Common;
 using System.Linq.Expressions;
 using System.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using System.Text.RegularExpressions;
 
 namespace BuildTrack.Infrastructure.Persistence;
 
@@ -38,6 +40,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.HasDefaultSchema("public");
 
         // Map to lowercase postgres snake_case naming
         modelBuilder.Entity<Organization>().ToTable("organizations");
@@ -88,8 +91,30 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .HasForeignKey(c => c.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        MapJson<BaselinePriceItem>(modelBuilder, nameof(BaselinePriceItem.MetadataJson), "metadata");
+        MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.DetectedElementsJson), "detected_elements");
+        MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.DetectedTradesJson), "detected_trades");
+        MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.SafetyIssuesJson), "safety_issues");
+        MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.QualityIssuesJson), "quality_issues");
+        MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.RecommendedActionsJson), "recommended_actions");
+        MapJson<MessageDraft>(modelBuilder, nameof(MessageDraft.TemplateParamsJson), "template_params");
+
         foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(entity => typeof(BaseEntity).IsAssignableFrom(entity.ClrType)))
         {
+            foreach (var property in entity.GetProperties())
+            {
+                if (property.GetColumnName() == property.Name)
+                    property.SetColumnName(ToSnakeCase(property.Name));
+                if (property.ClrType.IsEnum)
+                {
+                    var converter = typeof(SnakeCaseEnumConverter<>).MakeGenericType(property.ClrType);
+                    property.SetValueConverter((ValueConverter)Activator.CreateInstance(converter)!);
+                }
+            }
+            modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.Id)).HasDefaultValueSql("gen_random_uuid()");
+            modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.CreatedAt)).HasDefaultValueSql("now()");
+            modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.UpdatedAt)).HasDefaultValueSql("now()");
+            modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.OwnerUserId)).HasDefaultValueSql("auth.uid()");
             var parameter = Expression.Parameter(entity.ClrType, "entity");
             var owner = Expression.Property(parameter, nameof(BaseEntity.OwnerUserId));
             var user = Expression.Property(Expression.Constant(this), nameof(CurrentUserId));
@@ -100,6 +125,16 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             modelBuilder.Entity(entity.ClrType).HasQueryFilter(Expression.Lambda(allowed, parameter));
         }
     }
+
+    private static void MapJson<TEntity>(ModelBuilder builder, string property, string column) where TEntity : class =>
+        builder.Entity<TEntity>().Property<string>(property).HasColumnName(column).HasColumnType("jsonb");
+
+    internal static string ToSnakeCase(string value) =>
+        Regex.Replace(Regex.Replace(value, "([A-Z]+)([A-Z][a-z])", "$1_$2"), "([a-z0-9])([A-Z])", "$1_$2").ToLowerInvariant();
+
+    private sealed class SnakeCaseEnumConverter<TEnum>() : ValueConverter<TEnum, string>(
+        value => value.ToString() == "WhatsApp" ? "whatsapp" : ToSnakeCase(value.ToString()),
+        value => Enum.Parse<TEnum>(value.Replace("_", ""), true)) where TEnum : struct, Enum;
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

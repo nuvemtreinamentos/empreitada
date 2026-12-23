@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="..\..\..\..\supabase\bootstrap_api.sql" Link="bootstrap_api.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\supabase\migrations\*.sql" Link="schema-fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
