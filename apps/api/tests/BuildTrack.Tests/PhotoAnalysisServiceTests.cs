@@ -12,12 +12,32 @@ namespace BuildTrack.Tests;
 
 public class PhotoAnalysisServiceTests
 {
+    [Fact]
+    public async Task AnalyzeDirect_ModelFailureDoesNotInventProgressOrFindings()
+    {
+        using var context = CreateInMemoryDbContext();
+        var llm = new Mock<ILlmProvider>();
+        llm.Setup(provider => provider.GenerateStructuredAsync<StructuredPhotoAnalysisLlmOutput>(
+            It.IsAny<LlmPrompt>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmStructuredResponse<StructuredPhotoAnalysisLlmOutput>(false, null, "", "Model unavailable"));
+        var service = new PhotoAnalysisService(context, new Mock<IDetector>().Object, llm.Object,
+            NullLogger<PhotoAnalysisService>.Instance);
+        var result = await service.AnalyzeDirectAsync([1, 2, 3]);
+        Assert.False(result.Success);
+        Assert.Null(result.StageProgressPercent);
+        Assert.Null(result.OverallProgressPercent);
+        Assert.Empty(result.DetectedTrades);
+        Assert.Empty(result.SafetyIssues);
+        Assert.Equal("", result.FormattedSummary);
+        Assert.Contains("Model unavailable", result.ErrorMessage);
+    }
+
     private ApplicationDbContext CreateInMemoryDbContext()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
-        return new ApplicationDbContext(options);
+        return new ApplicationDbContext(options, new AuthenticatedTestUser());
     }
 
     [Fact]
@@ -25,7 +45,10 @@ public class PhotoAnalysisServiceTests
     {
         // Arrange
         using var context = CreateInMemoryDbContext();
-        var project = new Project { Name = "Casa Alvorada" };
+        var organization = new Organization { Name = "Test organization" };
+        context.Organizations.Add(organization);
+        await context.SaveChangesAsync();
+        var project = new Project { Name = "Casa Alvorada", OrganizationId = organization.Id };
         var milestone = new Milestone
         {
             ProjectId = project.Id,

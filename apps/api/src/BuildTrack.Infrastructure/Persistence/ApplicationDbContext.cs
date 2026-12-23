@@ -1,14 +1,21 @@
 using BuildTrack.Application.Common.Interfaces;
 using BuildTrack.Domain.Entities;
+using BuildTrack.Domain.Common;
+using System.Linq.Expressions;
+using System.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace BuildTrack.Infrastructure.Persistence;
 
 public class ApplicationDbContext : DbContext, IApplicationDbContext
 {
-    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+    private readonly ICurrentUser? _currentUser;
+    public Guid? CurrentUserId => _currentUser?.UserId;
+
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, ICurrentUser? currentUser = null)
         : base(options)
     {
+        _currentUser = currentUser;
     }
 
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -80,5 +87,64 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .WithMany(p => p.CrewAllocations)
             .HasForeignKey(c => c.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(entity => typeof(BaseEntity).IsAssignableFrom(entity.ClrType)))
+        {
+            var parameter = Expression.Parameter(entity.ClrType, "entity");
+            var owner = Expression.Property(parameter, nameof(BaseEntity.OwnerUserId));
+            var user = Expression.Property(Expression.Constant(this), nameof(CurrentUserId));
+            var allowed = Expression.AndAlso(
+                Expression.NotEqual(user, Expression.Constant(null, typeof(Guid?))),
+                Expression.Equal(owner, user));
+            modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.OwnerUserId)).HasColumnName("owner_user_id");
+            modelBuilder.Entity(entity.ClrType).HasQueryFilter(Expression.Lambda(allowed, parameter));
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnforceOwnershipAsync(default).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await EnforceOwnershipAsync(cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private async Task EnforceOwnershipAsync(CancellationToken cancellationToken)
+    {
+        var user = CurrentUserId ?? throw new SecurityException("Authenticated owner required.");
+        var entries = ChangeTracker.Entries<BaseEntity>()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
+        foreach (var entry in entries)
+        {
+            if (entry.State == EntityState.Added)
+            {
+                if (entry.Entity.OwnerUserId is Guid owner && owner != user)
+                    throw new SecurityException("Cannot create another user's data.");
+                entry.Entity.OwnerUserId = user;
+            }
+            else if (entry.OriginalValues.GetValue<Guid?>(nameof(BaseEntity.OwnerUserId)) != user
+                || entry.Entity.OwnerUserId != user)
+                throw new SecurityException("Cannot modify another user's or unowned data.");
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                var persisted = await entry.GetDatabaseValuesAsync(cancellationToken);
+                if (persisted is null || persisted.GetValue<Guid?>(nameof(BaseEntity.OwnerUserId)) != user)
+                    throw new SecurityException("Persisted data does not belong to the authenticated user.");
+            }
+
+            foreach (var foreignKey in entry.Metadata.GetForeignKeys())
+            {
+                if (!typeof(BaseEntity).IsAssignableFrom(foreignKey.PrincipalEntityType.ClrType)) continue;
+                var values = foreignKey.Properties.Select(property => entry.Property(property.Name).CurrentValue).ToArray();
+                if (values.Any(value => value is null)) continue;
+                var principal = await FindAsync(foreignKey.PrincipalEntityType.ClrType, values, cancellationToken);
+                if (principal is not BaseEntity parent || parent.OwnerUserId != user)
+                    throw new SecurityException("Referenced data does not belong to the authenticated user.");
+            }
+        }
     }
 }

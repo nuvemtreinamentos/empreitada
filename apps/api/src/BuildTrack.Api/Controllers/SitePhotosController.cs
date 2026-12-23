@@ -24,8 +24,8 @@ public class SitePhotosController : ControllerBase
     [HttpPost]
     public async Task<ActionResult> UploadPhoto([FromBody] UploadPhotoRequest request, CancellationToken ct)
     {
-        var dummyUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var photo = await _photoAnalysisService.RegisterPhotoAsync(dummyUserId, request, ct);
+        var userId = Guid.Parse(User.FindFirst("sub")!.Value);
+        var photo = await _photoAnalysisService.RegisterPhotoAsync(userId, request, ct);
         return Ok(photo);
     }
 

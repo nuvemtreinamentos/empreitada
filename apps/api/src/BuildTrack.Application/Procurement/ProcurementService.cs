@@ -29,17 +29,20 @@ public class ProcurementService : IProcurementService
     private readonly IEnumerable<IMessageChannel> _channels;
     private readonly ILlmProvider _llmProvider;
     private readonly ILogger<ProcurementService> _logger;
+    private readonly ICurrentUser? _currentUser;
 
     public ProcurementService(
         IApplicationDbContext context,
         IEnumerable<IMessageChannel> channels,
         ILlmProvider llmProvider,
-        ILogger<ProcurementService> logger)
+        ILogger<ProcurementService> logger,
+        ICurrentUser? currentUser = null)
     {
         _context = context;
         _channels = channels;
         _llmProvider = llmProvider;
         _logger = logger;
+        _currentUser = currentUser;
     }
 
     public async Task<List<BomItemDto>> GetBomByProjectAsync(Guid projectId, CancellationToken ct = default)
@@ -288,15 +291,25 @@ public class ProcurementService : IProcurementService
         return quote;
     }
 
-    private static readonly List<DocumentExtractionLogDto> _recentLogs = new();
+    private static readonly Dictionary<Guid, List<DocumentExtractionLogDto>> _recentLogs = new();
     private static readonly object _logsLock = new();
 
     public List<DocumentExtractionLogDto> GetRecentExtractionLogs()
     {
+        var userId = RequireLogUserId();
         lock (_logsLock)
         {
-            return _recentLogs.OrderByDescending(l => l.ProcessedAt).Take(20).ToList();
+            return _recentLogs.TryGetValue(userId, out var logs)
+                ? logs.OrderByDescending(l => l.ProcessedAt).Take(20).ToList()
+                : new List<DocumentExtractionLogDto>();
         }
+    }
+
+    private Guid RequireLogUserId()
+    {
+        if (_currentUser?.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user is required for extraction logs.");
+        return userId;
     }
 
     public async Task<List<ExtractedBomItemResult>> ExtractBomFromDocumentsAsync(
@@ -311,6 +324,7 @@ public class ProcurementService : IProcurementService
         ExtractBomDocumentsRequest request,
         CancellationToken ct = default)
     {
+        var logUserId = RequireLogUserId();
         var docSummaries = new List<string>();
         var images = new List<string>();
         var extractedDocTexts = new List<(string fileName, string docType, string text)>();
@@ -753,10 +767,12 @@ Retorne um objeto JSON estritamente no formato:
 
         lock (_logsLock)
         {
-            _recentLogs.InsertRange(0, docLogs);
-            if (_recentLogs.Count > 100)
+            if (!_recentLogs.TryGetValue(logUserId, out var logs))
+                _recentLogs[logUserId] = logs = new List<DocumentExtractionLogDto>();
+            logs.InsertRange(0, docLogs);
+            if (logs.Count > 100)
             {
-                _recentLogs.RemoveRange(100, _recentLogs.Count - 100);
+                logs.RemoveRange(100, logs.Count - 100);
             }
         }
 

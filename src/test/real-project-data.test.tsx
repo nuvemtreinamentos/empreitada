@@ -6,6 +6,8 @@ import { WeeklyReportModal } from '../app/components/WeeklyReportModal';
 import { ProjectSummary } from '../app/components/ProjectListView';
 import { calculateExecutedProgress } from '../app/utils/projectProgress';
 import { calculateProjectFinancialBreakdown, DEFAULT_CONTRACTOR_PRICING_SETTINGS } from '../app/types/contractorPricing';
+import * as apiClient from '../app/services/apiClient';
+import { searchRealHousingProperties } from '../app/services/housingService';
 
 const project: ProjectSummary = {
   id: 'real', name: 'Obra real', code: 'OBR', typology: '', location: '',
@@ -17,6 +19,20 @@ const project: ProjectSummary = {
 
 describe('dados reais da obra', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('não transforma falha da busca de imóveis em lista vazia bem-sucedida', async () => {
+    vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(new Response('', { status: 503 }));
+    await expect(searchRealHousingProperties({
+      city: 'Campinas', state: 'SP', radiusKm: 10, maxRent: 3000, minCapacity: 4,
+    })).rejects.toThrow('503');
+  });
+
+  it('recusa resposta inválida de imóveis em vez de inventar resultado vazio', async () => {
+    vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(new Response('{}', { status: 200 }));
+    await expect(searchRealHousingProperties({
+      city: 'Campinas', state: 'SP', radiusKm: 10, maxRent: 3000, minCapacity: 4,
+    })).rejects.toThrow('Resposta inválida');
+  });
 
   it('não inventa etapas para o cronograma vazio', () => {
     render(<GanttView project={project} />);

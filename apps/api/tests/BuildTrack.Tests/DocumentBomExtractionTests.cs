@@ -141,7 +141,8 @@ public class DocumentBomExtractionTests
             context,
             Enumerable.Empty<IMessageChannel>(),
             new DummyLlmProvider(),
-            NullLogger<ProcurementService>.Instance
+            NullLogger<ProcurementService>.Instance,
+            new AuthenticatedTestUser()
         );
 
         var pdfBytes = CreateSampleExecutivePdf();
@@ -195,7 +196,8 @@ public class DocumentBomExtractionTests
             context,
             Enumerable.Empty<IMessageChannel>(),
             new FailingLlmProvider(),
-            NullLogger<ProcurementService>.Instance
+            NullLogger<ProcurementService>.Instance,
+            new AuthenticatedTestUser()
         );
 
         var pdfBytes = CreateSampleExecutivePdf();
@@ -250,7 +252,8 @@ public class DocumentBomExtractionTests
             context,
             Enumerable.Empty<IMessageChannel>(),
             new FailingLlmProvider(),
-            NullLogger<ProcurementService>.Instance
+            NullLogger<ProcurementService>.Instance,
+            new AuthenticatedTestUser()
         );
 
         var pdfBytes = await File.ReadAllBytesAsync(realPdfPath);

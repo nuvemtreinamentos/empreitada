@@ -83,6 +83,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
   const [isSearching, setIsSearching] = useState(false);
   const [selectedPropertyForAllocation, setSelectedPropertyForAllocation] = useState<WorkerHousingProperty | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   // Active view tab: 'all' or 'favorites'
   const [activeTab, setActiveTab] = useState<'all' | 'favorites'>('all');
@@ -116,6 +117,8 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
 
   const handleRunRealSearch = async () => {
     setIsSearching(true);
+    setSearchError(null);
+    setSuccessBanner(null);
     try {
       const results = await searchRealHousingProperties({
         city,
@@ -155,13 +158,13 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
           return merged;
         });
 
-        setSuccessBanner(`✓ ${results.length} anúncio(s) real(is) encontrado(s) em ${city}/${state} via VivaReal e portais parceiros!`);
+        setSuccessBanner(`${results.length} anúncio(s) encontrado(s) em ${city}/${state}.`);
       } else {
-        setSuccessBanner(`✓ Consulta realizada nos portais imobiliários no raio de ${filters.radiusKm} km. Veja os links diretos para ZAP, VivaReal e OLX.`);
+        setSuccessBanner('Nenhum anúncio retornado. Você também pode abrir os links dos portais.');
       }
     } catch (e) {
       console.error('Erro na busca de imóveis:', e);
-      setSuccessBanner(`✓ Consulta concluída. Veja os links diretos para ZAP, VivaReal e OLX.`);
+      setSearchError('Não foi possível consultar imóveis. Use os links dos portais ou tente novamente.');
     } finally {
       setIsSearching(false);
       setTimeout(() => setSuccessBanner(null), 5000);
@@ -353,6 +356,11 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-4 rounded-xl flex items-center space-x-2 shadow-sm">
           <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
           <span className="font-bold text-xs">{successBanner}</span>
+        </div>
+      )}
+      {searchError && (
+        <div role="alert" className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl">
+          {searchError}
         </div>
       )}
 

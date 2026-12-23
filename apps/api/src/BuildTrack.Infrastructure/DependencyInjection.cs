@@ -13,6 +13,7 @@ using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
 using BuildTrack.Infrastructure.Services.Messaging;
 using BuildTrack.Infrastructure.Services.Weather;
+using BuildTrack.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddHttpContextAccessor();
+        services.AddScoped<ICurrentUser, CurrentUser>();
         var dbPassword = Environment.GetEnvironmentVariable("DB_PASSWORD") 
             ?? configuration["DB_PASSWORD"];
 
@@ -65,8 +68,8 @@ public static class DependencyInjection
         services.AddScoped<IProcurementLeadTimeService, ProcurementLeadTimeService>();
         services.AddScoped<ICrewCapacityForecastService, CrewCapacityForecastService>();
         services.AddScoped<IWeeklyReportGenerator, WeeklyReportGenerator>();
-        services.AddSingleton<ISnapshotService, SnapshotService>();
-        services.AddSingleton<IContractService, ContractService>();
+        services.AddScoped<ISnapshotService, SnapshotService>();
+        services.AddScoped<IContractService, ContractService>();
 
         return services;
     }

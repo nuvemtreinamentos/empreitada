@@ -1,29 +1,44 @@
 using System.Collections.Concurrent;
+using BuildTrack.Application.Common.Interfaces;
 
 namespace BuildTrack.Application.Snapshots;
 
 public class SnapshotService : ISnapshotService
 {
-    private static readonly ConcurrentDictionary<Guid, List<ProjectSnapshotDto>> _store = new();
+    private static readonly ConcurrentDictionary<(Guid UserId, Guid ProjectId), List<ProjectSnapshotDto>> _store = new();
+    private readonly ICurrentUser? _currentUser;
+
+    public SnapshotService(ICurrentUser? currentUser = null)
+    {
+        _currentUser = currentUser;
+    }
+
+    private Guid RequireUserId()
+    {
+        if (_currentUser?.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user is required.");
+        return userId;
+    }
 
     public Task<List<ProjectSnapshotDto>> GetSnapshotsByProjectAsync(Guid projectId, CancellationToken ct = default)
     {
-        if (!_store.TryGetValue(projectId, out var list))
+        var list = _store.GetOrAdd((RequireUserId(), projectId), _ => new List<ProjectSnapshotDto>());
+        lock (list)
         {
-            list = new List<ProjectSnapshotDto>();
-            _store.TryAdd(projectId, list);
+            return Task.FromResult(list.OrderBy(s => s.Date).Select(CopySnapshot).ToList());
         }
-
-        var ordered = list.OrderBy(s => s.Date).ToList();
-        return Task.FromResult(ordered);
     }
 
     public Task<ProjectSnapshotDto?> GetSnapshotByIdAsync(Guid snapshotId, CancellationToken ct = default)
     {
-        foreach (var list in _store.Values)
+        var userId = RequireUserId();
+        foreach (var entry in _store.Where(entry => entry.Key.UserId == userId))
         {
-            var match = list.FirstOrDefault(s => s.Id == snapshotId);
-            if (match != null) return Task.FromResult<ProjectSnapshotDto?>(match);
+            lock (entry.Value)
+            {
+                var match = entry.Value.FirstOrDefault(s => s.Id == snapshotId);
+                if (match != null) return Task.FromResult<ProjectSnapshotDto?>(CopySnapshot(match));
+            }
         }
 
         return Task.FromResult<ProjectSnapshotDto?>(null);
@@ -31,6 +46,7 @@ public class SnapshotService : ISnapshotService
 
     public Task<ProjectSnapshotDto> CreateSnapshotAsync(CreateSnapshotRequest request, CancellationToken ct = default)
     {
+        var userId = RequireUserId();
         var snapshot = new ProjectSnapshotDto(
             Id: Guid.NewGuid(),
             ProjectId: request.ProjectId,
@@ -40,16 +56,16 @@ public class SnapshotService : ISnapshotService
             OverallProgressPercent: request.OverallProgressPercent,
             ProgressDelta: request.ProgressDelta,
             PhotoUrl: request.PhotoUrl,
-            Observations: request.Observations ?? "Medição e registro fotográfico de acompanhamento de obra.",
-            DetectedElements: request.DetectedElements ?? new List<string> { "Alvenaria", "Estrutura", "EPI" },
-            SafetyItems: request.SafetyItems ?? new List<string> { "Capacete", "Bota", "Linha de Vida" },
+            Observations: request.Observations ?? string.Empty,
+            DetectedElements: request.DetectedElements?.ToList() ?? new List<string>(),
+            SafetyItems: request.SafetyItems?.ToList() ?? new List<string>(),
             ContractorNotes: request.ContractorNotes,
-            ClientApproved: true,
+            ClientApproved: false,
             CreatedAt: DateTime.UtcNow
         );
 
         _store.AddOrUpdate(
-            request.ProjectId,
+            (userId, request.ProjectId),
             _ => new List<ProjectSnapshotDto> { snapshot },
             (_, existing) =>
             {
@@ -61,12 +77,13 @@ public class SnapshotService : ISnapshotService
             }
         );
 
-        return Task.FromResult(snapshot);
+        return Task.FromResult(CopySnapshot(snapshot));
     }
 
     public Task<bool> DeleteSnapshotAsync(Guid snapshotId, CancellationToken ct = default)
     {
-        foreach (var key in _store.Keys)
+        var userId = RequireUserId();
+        foreach (var key in _store.Keys.Where(key => key.UserId == userId))
         {
             if (_store.TryGetValue(key, out var list))
             {
@@ -86,7 +103,7 @@ public class SnapshotService : ISnapshotService
         var baseline = await GetSnapshotByIdAsync(baselineId, ct);
         var comparison = await GetSnapshotByIdAsync(comparisonId, ct);
 
-        if (baseline == null || comparison == null) return null;
+        if (baseline == null || comparison == null || baseline.ProjectId != comparison.ProjectId) return null;
 
         // Ensure chronological order
         if (baseline.Date > comparison.Date)
@@ -107,7 +124,7 @@ public class SnapshotService : ISnapshotService
             advancedMilestones.Add(comparison.MilestoneName);
         }
 
-        var summary = $"Evolução física de +{progressDiff:F1}% em {days} dias ({baseline.Date:dd/MM/yyyy} a {comparison.Date:dd/MM/yyyy}). Avanço observado em {comparison.MilestoneName}.";
+        var summary = $"Variação do progresso registrado de {progressDiff:+0.0;-0.0;0.0}% em {days} dias ({baseline.Date:dd/MM/yyyy} a {comparison.Date:dd/MM/yyyy}), com base nos valores informados. Marco registrado: {comparison.MilestoneName}.";
 
         return new SnapshotComparisonDto(
             BaselineSnapshot: baseline,
@@ -118,4 +135,10 @@ public class SnapshotService : ISnapshotService
             SummaryNotes: summary
         );
     }
+
+    private static ProjectSnapshotDto CopySnapshot(ProjectSnapshotDto snapshot) => snapshot with
+    {
+        DetectedElements = snapshot.DetectedElements.ToList(),
+        SafetyItems = snapshot.SafetyItems.ToList()
+    };
 }

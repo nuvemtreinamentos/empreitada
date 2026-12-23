@@ -15,7 +15,7 @@ public class BaselinePriceServiceTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
-        return new ApplicationDbContext(options);
+        return new ApplicationDbContext(options, new AuthenticatedTestUser());
     }
 
     [Fact]

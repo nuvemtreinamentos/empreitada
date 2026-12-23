@@ -2,7 +2,11 @@ using BuildTrack.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using BuildTrack.Api.Security;
+using System.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,21 +29,44 @@ builder.Services.AddControllers()
     });
 
 // 3. Configure Supabase JWT Authentication
-var jwtSecret = builder.Configuration["Supabase:JwtSecret"] ?? "your-super-secret-jwt-key-with-at-least-32-chars-for-dev";
-var key = Encoding.UTF8.GetBytes(jwtSecret);
+var supabaseUrl = builder.Configuration["SUPABASE_URL"] ?? builder.Configuration["Supabase:Url"];
+var issuer = $"{supabaseUrl?.TrimEnd('/')}/auth/v1";
+var jwksAddress = builder.Configuration["SUPABASE_JWKS_URL"] ?? $"{issuer}/.well-known/jwks.json";
+if (!Uri.TryCreate(supabaseUrl, UriKind.Absolute, out var authority) || authority.Scheme != "https"
+    || !Uri.TryCreate(jwksAddress, UriKind.Absolute, out var jwks) || jwks.Scheme != "https"
+    || jwks.Host != authority.Host)
+    throw new InvalidOperationException("Configure HTTPS Supabase URL and JWKS on the same host.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.MapInboundClaims = false;
+        options.ConfigurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(
+            jwksAddress, new SupabaseJwksRetriever(issuer), new HttpDocumentRetriever { RequireHttps = true });
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(key),
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            ClockSkew = TimeSpan.Zero
+            ValidateIssuer = true,
+            ValidIssuer = issuer,
+            ValidateAudience = true,
+            ValidAudience = "authenticated",
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.RsaSha256],
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (!Guid.TryParse(context.Principal?.FindFirst("sub")?.Value, out var id) || id == Guid.Empty)
+                    context.Fail("Supabase subject must be a user UUID.");
+                return Task.CompletedTask;
+            }
         };
     });
+builder.Services.AddAuthorization(options =>
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 // 4. Configure Swagger
 builder.Services.AddEndpointsApiExplorer();
@@ -85,6 +112,22 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    try { await next(context); }
+    catch (SecurityException exception)
+    {
+        app.Logger.LogWarning(exception, "Ownership check rejected the operation.");
+        context.Response.StatusCode = 403;
+        await context.Response.WriteAsJsonAsync(new { error = "Dados indisponíveis para este usuário." });
+    }
+    catch (NotSupportedException exception)
+    {
+        app.Logger.LogWarning(exception, "Requested integration is unavailable.");
+        context.Response.StatusCode = 503;
+        await context.Response.WriteAsJsonAsync(new { error = "Integração não configurada; nenhum resultado foi simulado." });
+    }
+});
 
 // Always enable Swagger for testing & API documentation
 app.UseSwagger();
@@ -98,8 +141,8 @@ app.UseCors("AllowAll");
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/", () => Results.Redirect("/swagger/index.html"));
-app.MapGet("/swagger", () => Results.Redirect("/swagger/index.html"));
+app.MapGet("/", () => Results.Redirect("/swagger/index.html")).AllowAnonymous();
+app.MapGet("/swagger", () => Results.Redirect("/swagger/index.html")).AllowAnonymous();
 
 app.MapControllers();
 

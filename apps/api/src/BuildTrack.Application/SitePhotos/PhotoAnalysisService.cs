@@ -224,7 +224,7 @@ Analyze this construction site photo and return a JSON object with:
         try
         {
             var base64 = Convert.ToBase64String(photoBytes);
-            var activeStage = milestoneName ?? "Fundações & Terraplenagem";
+            var activeStage = milestoneName ?? "Etapa não informada";
 
             var systemPrompt = @"You are BuildTrack AI, an expert civil engineering vision inspector.
 Analyze construction site photos strictly in connection to the construction schedule and physical progress.
@@ -235,23 +235,23 @@ You must provide:
 3. overallProgressPercent: Estimated percentage completed of the entire construction project as a whole (0-100).
 4. formattedSummary: Summary in Portuguese following this exact format:
    ""[Descrição técnica dos serviços executados e ausentes na imagem]. Estimado [X]% concluído da [etapa], e [Y]% da construção como um todo.""
-   Example: ""Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo.""
+Do not assume a stage or invent measurements, findings or safety compliance. If progress cannot be estimated, return null for its percentage.
 Return strictly valid JSON matching the requested schema.";
 
-            var userPrompt = $@"Project: {projectName ?? "Residencial Obra"}
+            var userPrompt = $@"Project: {projectName ?? "Não informado"}
 Active Milestone/Stage: {activeStage}
 
 Analyze this construction site photo and return a JSON object with:
 {{
   ""milestoneDetected"": ""{activeStage}"",
   ""scheduleDescription"": ""string describing executed and absent/pending elements"",
-  ""stageProgressPercent"": 30.0,
-  ""overallProgressPercent"": 5.0,
-  ""formattedSummary"": ""Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado 30% concluído da fundação, e 5% da construção como um todo."",
+  ""stageProgressPercent"": null,
+  ""overallProgressPercent"": null,
+  ""formattedSummary"": ""Only findings supported by this photograph"",
   ""safetyIssues"": [""string""],
   ""qualityIssues"": [""string""],
   ""recommendedActions"": [""string""],
-  ""modelConfidence"": 0.95
+  ""modelConfidence"": 0
 }}";
 
             var prompt = new LlmPrompt(systemPrompt, userPrompt, new List<string> { base64 }, Temperature: 0.1);
@@ -260,17 +260,17 @@ Analyze this construction site photo and return a JSON object with:
             if (llmResponse.Success && llmResponse.Data != null)
             {
                 var data = llmResponse.Data;
-                var stageProgress = data.StageProgressPercent ?? (data.OverallMilestoneProgress > 0 ? data.OverallMilestoneProgress : 30.0m);
-                var overallProgress = data.OverallProgressPercent ?? (data.EstimatedProgressDelta > 0 ? data.EstimatedProgressDelta : 5.0m);
+                var stageProgress = data.StageProgressPercent ?? throw new InvalidDataException("O modelo não informou o progresso da etapa.");
+                var overallProgress = data.OverallProgressPercent ?? throw new InvalidDataException("O modelo não informou o progresso da obra.");
                 var stageName = string.IsNullOrWhiteSpace(data.MilestoneDetected) ? activeStage : data.MilestoneDetected;
                 
                 var scheduleDesc = !string.IsNullOrWhiteSpace(data.ScheduleDescription)
                     ? data.ScheduleDescription.Trim()
-                    : $"Serviços executados identificados na frente de {stageName}, com pendências de avanço para a próxima medição.";
+                    : "";
 
                 var formattedSum = !string.IsNullOrWhiteSpace(data.FormattedSummary)
                     ? data.FormattedSummary.Trim()
-                    : $"{scheduleDesc.TrimEnd('.')} Estimado {stageProgress:F0}% concluído da {stageName.ToLower()}, e {overallProgress:F0}% da construção como um todo.";
+                    : scheduleDesc;
 
                 return new DirectPhotoAnalysisResult(
                     Success: true,
@@ -280,10 +280,10 @@ Analyze this construction site photo and return a JSON object with:
                     OverallMilestoneProgress: stageProgress,
                     DetectedElements: new List<DetectedElementDto>(), // No contours/bounding boxes as requested
                     DetectedTrades: data.DetectedTrades ?? new List<string>(),
-                    SafetyIssues: (data.SafetyIssues != null && data.SafetyIssues.Any()) ? data.SafetyIssues : new List<string> { "NR-18: Uso de EPIs no canteiro em conformidade." },
-                    QualityIssues: (data.QualityIssues != null && data.QualityIssues.Any()) ? data.QualityIssues : new List<string> { "NBR 6118 / NBR 14931: Vistoriar alinhamento antes da liberação de concretagem." },
-                    RecommendedActions: (data.RecommendedActions != null && data.RecommendedActions.Any()) ? data.RecommendedActions : new List<string> { "Registrar no diário de obras e avançar medição física." },
-                    ModelConfidence: data.ModelConfidence > 0 ? data.ModelConfidence : 0.95m,
+                    SafetyIssues: data.SafetyIssues ?? [],
+                    QualityIssues: data.QualityIssues ?? [],
+                    RecommendedActions: data.RecommendedActions ?? [],
+                    ModelConfidence: data.ModelConfidence,
                     ErrorMessage: null,
                     ProcessedAt: DateTime.UtcNow,
                     ScheduleDescription: scheduleDesc,
@@ -294,47 +294,19 @@ Analyze this construction site photo and return a JSON object with:
             }
             else
             {
-                // Fallback structured analysis without bounding boxes
-                var stageProgress = 30.0m;
-                var overallProgress = 5.0m;
-                var scheduleDesc = "Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.";
-                var formattedSum = $"Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado {stageProgress:F0}% concluído da {activeStage.ToLower()}, e {overallProgress:F0}% da construção como um todo.";
-
-                return new DirectPhotoAnalysisResult(
-                    Success: true,
-                    ModelUsed: $"{_llmProvider.ProviderName} (Schedule Reasoning)",
-                    MilestoneDetected: activeStage,
-                    EstimatedProgressDelta: overallProgress,
-                    OverallMilestoneProgress: stageProgress,
-                    DetectedElements: new List<DetectedElementDto>(), // No contours/bounding boxes
-                    DetectedTrades: new List<string> { "Operário de Fundações", "Operador de Máquinas" },
-                    SafetyIssues: new List<string> { "NR-18: Área de escavação sinalizada e isolada no canteiro." },
-                    QualityIssues: new List<string> { "NBR 6122 (Fundações): Regularização do fundo das cavas para recebimento das armaduras." },
-                    RecommendedActions: new List<string> { "Concluir armação dos baldrames", "Agendar concretagem após conferência técnica" },
-                    ModelConfidence: 0.92m,
-                    ErrorMessage: llmResponse.ErrorMessage,
-                    ProcessedAt: DateTime.UtcNow,
-                    ScheduleDescription: scheduleDesc,
-                    StageProgressPercent: stageProgress,
-                    OverallProgressPercent: overallProgress,
-                    FormattedSummary: formattedSum
-                );
+                throw new InvalidDataException(llmResponse.ErrorMessage ?? "Análise indisponível no modelo.");
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Direct photo analysis failed");
-            var stageProgress = 30.0m;
-            var overallProgress = 5.0m;
-            var scheduleDesc = "Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem.";
-            var formattedSum = $"Perfurações realizadas e terra removida do canteiro de obras, sapatas e baldrames ausentes na imagem. Estimado {stageProgress:F0}% concluído da fundação, e {overallProgress:F0}% da construção como um todo.";
 
             return new DirectPhotoAnalysisResult(
                 Success: false,
                 ModelUsed: _llmProvider.ProviderName,
-                MilestoneDetected: milestoneName ?? "Fundações",
-                EstimatedProgressDelta: overallProgress,
-                OverallMilestoneProgress: stageProgress,
+                MilestoneDetected: milestoneName ?? "",
+                EstimatedProgressDelta: 0,
+                OverallMilestoneProgress: 0,
                 DetectedElements: new(),
                 DetectedTrades: new(),
                 SafetyIssues: new(),
@@ -343,10 +315,10 @@ Analyze this construction site photo and return a JSON object with:
                 ModelConfidence: 0,
                 ErrorMessage: ex.Message,
                 ProcessedAt: DateTime.UtcNow,
-                ScheduleDescription: scheduleDesc,
-                StageProgressPercent: stageProgress,
-                OverallProgressPercent: overallProgress,
-                FormattedSummary: formattedSum
+                ScheduleDescription: "",
+                StageProgressPercent: null,
+                OverallProgressPercent: null,
+                FormattedSummary: ""
             );
         }
     }

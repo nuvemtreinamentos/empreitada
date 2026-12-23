@@ -17,9 +17,8 @@ public class ProjectsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<ProjectSummaryDto>>> GetProjects([FromQuery] Guid? organizationId, CancellationToken ct)
     {
-        // For development/demo, default to a known organization GUID if not provided
-        var orgId = organizationId ?? Guid.Parse("11111111-1111-1111-1111-111111111111");
-        var projects = await _projectService.GetProjectsByOrgAsync(orgId, ct);
+        if (organizationId is null) return BadRequest(new { error = "Informe a organização cadastrada." });
+        var projects = await _projectService.GetProjectsByOrgAsync(organizationId.Value, ct);
         return Ok(projects);
     }
 

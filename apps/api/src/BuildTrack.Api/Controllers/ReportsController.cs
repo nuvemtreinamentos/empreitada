@@ -95,26 +95,12 @@ public class ReportsController : ControllerBase
             null
         )).ToList();
 
-        var demands = new List<WeeklyTradeDemand>
-        {
-            new("PED", "Pedreiro", 1, today, today.AddDays(6), 88m),
-            new("SRV", "Servente", 1, today, today.AddDays(6), 88m)
-        };
+        var demands = new List<WeeklyTradeDemand>();
 
         var crewResult = _crewService.Calculate4WeekForecast(workers, demands, today);
 
         // Procurement Items
-        var procurementItems = project.BomItems.Select(b => _leadTimeService.CalculateOrderByDate(
-            b.Id,
-            b.Name,
-            b.Category,
-            b.EstimatedQuantity,
-            b.Unit,
-            b.RequiredDate ?? today.AddDays(10),
-            supplierLeadTimeDays: 5,
-            safetyBufferDays: 2,
-            evaluationDate: today
-        )).ToList();
+        var procurementItems = new List<ProcurementScheduleItem>();
 
         var overallProgress = project.Milestones.Count > 0
             ? project.Milestones.Average(m => m.ProgressPercentage)
@@ -124,7 +110,7 @@ public class ReportsController : ControllerBase
             project.Id,
             project.Name,
             project.Address ?? "Canteiro de Obras",
-            "Eng. Thiago Alencar (CREA-SP)",
+            "",
             today,
             scheduleResult,
             crewResult,

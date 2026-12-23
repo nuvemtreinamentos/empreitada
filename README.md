@@ -36,12 +36,39 @@ interna abrem o login. Usuários autenticados entram na lista de obras e o logo
 retorna a ela. A perda da sessão oculta imediatamente as telas internas.
 
 Hoje e amanhã aparecem em cada linha da lista de obras, sem precisar expandi-la.
-A localização da obra é usada para consultar o clima; se faltar ou for ambígua,
-informe/selecione a cidade na própria linha. A previsão atualiza diariamente e a
+A cidade e o estado do cadastro são usados automaticamente ao carregar a lista:
+não há campo de cidade nem botão de consulta no clima. Se a localização faltar ou
+for ambígua, a linha pede a correção do cadastro, sem inventar uma cidade.
+Novas obras exigem cidade e estado. Sol, chuva e nuvem têm ícones grandes e coloridos.
+A previsão atualiza diariamente e a
 cada hora, com impactos orientativos disponíveis em “Impacto na obra”.
 Consulte os limites e a licença do Open-Meteo em `apps/api/README.md`.
 
-A proteção de navegação do frontend não substitui autorização no servidor.
-Atualmente os controllers da API C# não exigem autenticação e aceitam chamadas
-sem token; é necessário configurar autorização de endpoints antes de exposição
-pública de dados internos.
+## Isolamento por usuário
+
+Todos os caches internos usam chaves `buildtrack_user:<id>:<chave>` após validação
+da sessão. Trocar de conta remonta a aplicação e não reaproveita estado em memória.
+Obras, preços, fornecedores, cotações, equipes, fotos e alojamentos ficam separados.
+Chaves antigas sem dono continuam no navegador, mas não são lidas nem migradas
+automaticamente: ninguém recebe dados legados só por entrar primeiro.
+
+A API exige JWT Supabase com assinatura JWKS, emissor, audiência `authenticated`
+e validade verificados. Configure `SUPABASE_URL` e `SUPABASE_JWKS_URL` no ambiente
+**do backend**, sem expor `SUPABASE_SECRET_KEY` ao frontend. Somente health e
+documentação são públicos. EF filtra todas as entidades por `owner_user_id`,
+atribui o dono no servidor e rejeita gravações/referências de outro usuário.
+Contratos, snapshots e logs em memória também são separados por usuário;
+esses dados em memória não sobrevivem a reinícios do backend.
+
+Antes de usar o banco real, um administrador deve revisar e aplicar
+`supabase/migrations/20261223000001_user_ownership.sql` com credencial de banco
+autorizada. A migração é aditiva: não apaga dados nem atribui donos a registros
+legados. Ela acrescenta `owner_user_id` e políticas RLS restritivas. O código
+não aplica migrações automaticamente, nem usa a secret key como senha de banco.
+Sem a migração, o backend não pode consultar as novas colunas no banco existente.
+
+Não há catálogo fictício de fornecedores/imóveis nem seed demonstrativo.
+Integrações indisponíveis retornam erros explícitos, não envios, assinaturas,
+medições ou análises simuladas. Falhas do Ollama não geram progresso inventado.
+Percentuais de pagamento configuráveis, limiares climáticos e modelos de etapas
+são parâmetros de domínio, não observações reais de uma obra.

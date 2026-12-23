@@ -1,156 +1,98 @@
 using System.Collections.Concurrent;
 using System.Text;
+using BuildTrack.Application.Common.Interfaces;
 
 namespace BuildTrack.Application.Contracts;
 
 public class ContractService : IContractService
 {
-    private static readonly ConcurrentDictionary<Guid, ContractDto> _contracts = new();
+    private static readonly ConcurrentDictionary<(Guid UserId, Guid ProjectId), ContractDto> _contracts = new();
+    private readonly ICurrentUser? _currentUser;
+
+    public ContractService(ICurrentUser? currentUser = null)
+    {
+        _currentUser = currentUser;
+    }
+
+    private Guid RequireUserId()
+    {
+        if (_currentUser?.UserId is not Guid userId || userId == Guid.Empty)
+            throw new UnauthorizedAccessException("An authenticated user is required.");
+        return userId;
+    }
 
     public Task<ContractDto?> GetContractByProjectAsync(Guid projectId, CancellationToken ct = default)
     {
-        if (_contracts.TryGetValue(projectId, out var contract))
+        if (_contracts.TryGetValue((RequireUserId(), projectId), out var contract))
         {
-            return Task.FromResult<ContractDto?>(contract);
+            return Task.FromResult<ContractDto?>(CopyContract(contract));
         }
 
-        // Auto-generate initial draft if requested
-        var initial = CreateDefaultContract(projectId);
-        _contracts.TryAdd(projectId, initial);
-        return Task.FromResult<ContractDto?>(initial);
+        return Task.FromResult<ContractDto?>(null);
     }
 
     public Task<ContractDto> GenerateContractAsync(GenerateContractRequest request, CancellationToken ct = default)
     {
+        var userId = RequireUserId();
         var contract = CreateContractFromRequest(request);
-        _contracts[request.ProjectId] = contract;
-        return Task.FromResult(contract);
+        _contracts[(userId, request.ProjectId)] = contract;
+        return Task.FromResult(CopyContract(contract));
     }
 
     public Task<ContractDto> UploadContractorSignedAsync(UploadContractorSignedRequest request, CancellationToken ct = default)
     {
-        if (!_contracts.TryGetValue(request.ProjectId, out var current))
-        {
-            current = CreateDefaultContract(request.ProjectId);
-        }
-
-        var verificationCode = string.IsNullOrWhiteSpace(request.GovBrHash)
-            ? $"GOVBR-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpper()}"
-            : request.GovBrHash;
-
-        var updated = current with
-        {
-            Status = nameof(ContractStatus.ContractorSigned),
-            ContractorSignedPdfBase64 = request.PdfBase64,
-            ContractorSignedAt = DateTime.UtcNow,
-            ContractorGovBrVerification = verificationCode,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _contracts[request.ProjectId] = updated;
-        return Task.FromResult(updated);
+        RequireUserId();
+        throw new NotSupportedException("Gov.BR signature verification is unavailable. No signature was verified or contract status changed.");
     }
 
     public Task<WhatsAppSimulationResponse> SendContractToClientWhatsAppAsync(SendClientWhatsAppRequest request, CancellationToken ct = default)
     {
-        if (!_contracts.TryGetValue(request.ProjectId, out var current))
-        {
-            current = CreateDefaultContract(request.ProjectId);
-        }
-
-        var clientName = current.ClientName;
-        var downloadUrl = $"https://buildtrack.app/contracts/view/{current.Id}";
-        var govBrUrl = "https://assinador.iti.br";
-
-        var msgText = request.CustomMessage ??
-            $"Olá, {clientName}! O contrato de empreitada da sua obra ({current.ContractNumber}) já foi assinado pelo responsável técnico e está pronto para sua assinatura digital no Gov.BR.\n\n" +
-            $"📄 1. Baixe o contrato aqui: {downloadUrl}\n" +
-            $"✍️ 2. Assine gratuitamente pelo portal oficial Gov.BR: {govBrUrl}\n" +
-            $"📲 3. Após assinar, basta responder a esta mensagem anexando o PDF assinado pelo Gov.BR para validação e início das obras!";
-
-        var updated = current with
-        {
-            Status = nameof(ContractStatus.SentToClientWhatsApp),
-            WhatsAppDispatchedAt = DateTime.UtcNow,
-            WhatsAppMessagePreview = msgText,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _contracts[request.ProjectId] = updated;
-
-        return Task.FromResult(new WhatsAppSimulationResponse(
-            Success: true,
-            MessageSid: $"WA-{Guid.NewGuid().ToString("N")[..12]}",
-            ToPhone: current.ClientPhone,
-            MessageText: msgText,
-            DocumentDownloadUrl: downloadUrl,
-            SentAt: DateTime.UtcNow
-        ));
+        RequireUserId();
+        throw new NotSupportedException("WhatsApp transport is unavailable. No contract was sent or contract status changed.");
     }
 
     public Task<ContractDto> ReceiveClientSignedContractAsync(ReceiveClientSignedRequest request, CancellationToken ct = default)
     {
-        if (!_contracts.TryGetValue(request.ProjectId, out var current))
-        {
-            current = CreateDefaultContract(request.ProjectId);
-        }
-
-        var clientVerification = string.IsNullOrWhiteSpace(request.GovBrHash)
-            ? $"GOVBR-CLIENT-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpper()}"
-            : request.GovBrHash;
-
-        var updated = current with
-        {
-            Status = nameof(ContractStatus.Completed),
-            ClientSignedPdfBase64 = request.PdfBase64,
-            ClientSignedAt = DateTime.UtcNow,
-            ClientGovBrVerification = clientVerification,
-            CompletedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-
-        _contracts[request.ProjectId] = updated;
-        return Task.FromResult(updated);
+        RequireUserId();
+        throw new NotSupportedException("Gov.BR signature verification is unavailable. The contract was not marked signed or completed.");
     }
 
-    private static ContractDto CreateDefaultContract(Guid projectId)
+    private static ContractDto CopyContract(ContractDto contract) => contract with
     {
-        var req = new GenerateContractRequest(
-            ProjectId: projectId,
-            ContractorName: "Alcantara Engenharia & Construções Ltda.",
-            ContractorCnpjCpf: "44.912.834/0001-90",
-            ContractorCreaCau: "CREA-SP 5069871234/D",
-            ClientName: "Carlos Eduardo Mendes",
-            ClientCpf: "284.910.428-11",
-            ClientPhone: "+55 19 99821-4321",
-            ClientEmail: "carlos.mendes@email.com",
-            TotalValue: 720000m,
-            TotalAreaM2: 240m,
-            FloorsCount: 2,
-            Address: "Jardim das Palmeiras, Rua das Acácias, 140 - Campinas/SP",
-            Typology: "Residencial Unifamiliar Sobrado Alto Padrão"
-        );
-
-        return CreateContractFromRequest(req);
-    }
+        PhysicalFinancialSchedule = contract.PhysicalFinancialSchedule.ToList()
+    };
 
     private static ContractDto CreateContractFromRequest(GenerateContractRequest req)
     {
-        var totalValue = req.TotalValue ?? 720000m;
-        var schedule = GeneratePhysicalFinancialSchedule(totalValue);
+        if (req.ProjectId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(req.ContractorName) ||
+            string.IsNullOrWhiteSpace(req.ContractorCnpjCpf) ||
+            string.IsNullOrWhiteSpace(req.ContractorCreaCau) ||
+            string.IsNullOrWhiteSpace(req.ClientName) ||
+            string.IsNullOrWhiteSpace(req.ClientCpf) ||
+            string.IsNullOrWhiteSpace(req.Address) ||
+            string.IsNullOrWhiteSpace(req.Typology) ||
+            req.TotalValue is null or <= 0 ||
+            req.TotalAreaM2 is null or <= 0 ||
+            req.FloorsCount is null or <= 0)
+            throw new ArgumentException("Real contractor, client, project address, typology, price, area and floor count are required.");
+
+        var totalValue = req.TotalValue.Value;
+        // The request does not contain agreed stages or payment terms.
+        var schedule = new List<ContractScheduleItemDto>();
         var contractNumber = $"CTR-{DateTime.UtcNow.Year}-{req.ProjectId.ToString()[..4].ToUpper()}";
 
         var html = BuildContractLegalText(
             contractNumber: contractNumber,
-            contractor: req.ContractorName ?? "Alcantara Engenharia & Construções Ltda.",
-            contractorDoc: req.ContractorCnpjCpf ?? "44.912.834/0001-90",
-            crea: req.ContractorCreaCau ?? "CREA-SP 5069871234/D",
-            client: req.ClientName ?? "Carlos Eduardo Mendes",
-            clientDoc: req.ClientCpf ?? "284.910.428-11",
-            address: req.Address ?? "Jardim das Palmeiras, Rua das Acácias, 140 - Campinas/SP",
-            typology: req.Typology ?? "Residencial Unifamiliar Sobrado Alto Padrão",
-            areaM2: req.TotalAreaM2 ?? 240m,
-            floors: req.FloorsCount ?? 2,
+            contractor: req.ContractorName,
+            contractorDoc: req.ContractorCnpjCpf,
+            crea: req.ContractorCreaCau,
+            client: req.ClientName,
+            clientDoc: req.ClientCpf,
+            address: req.Address,
+            typology: req.Typology,
+            areaM2: req.TotalAreaM2.Value,
+            floors: req.FloorsCount.Value,
             totalValue: totalValue,
             schedule: schedule
         );
@@ -159,20 +101,20 @@ public class ContractService : IContractService
             Id: Guid.NewGuid(),
             ProjectId: req.ProjectId,
             ContractNumber: contractNumber,
-            ContractorName: req.ContractorName ?? "Alcantara Engenharia & Construções Ltda.",
-            ContractorCnpjCpf: req.ContractorCnpjCpf ?? "44.912.834/0001-90",
-            ContractorCreaCau: req.ContractorCreaCau ?? "CREA-SP 5069871234/D",
-            ContractorRepresentative: "Eng. Thiago Alcantara",
-            ClientName: req.ClientName ?? "Carlos Eduardo Mendes",
-            ClientCpf: req.ClientCpf ?? "284.910.428-11",
-            ClientPhone: req.ClientPhone ?? "+55 19 99821-4321",
-            ClientEmail: req.ClientEmail ?? "carlos.mendes@email.com",
-            ProjectAddress: req.Address ?? "Jardim das Palmeiras, Rua das Acácias, 140 - Campinas/SP",
-            Typology: req.Typology ?? "Residencial Unifamiliar Sobrado Alto Padrão",
-            TotalAreaM2: req.TotalAreaM2 ?? 240m,
-            FloorsCount: req.FloorsCount ?? 2,
+            ContractorName: req.ContractorName,
+            ContractorCnpjCpf: req.ContractorCnpjCpf,
+            ContractorCreaCau: req.ContractorCreaCau,
+            ContractorRepresentative: string.Empty,
+            ClientName: req.ClientName,
+            ClientCpf: req.ClientCpf,
+            ClientPhone: req.ClientPhone ?? string.Empty,
+            ClientEmail: req.ClientEmail ?? string.Empty,
+            ProjectAddress: req.Address,
+            Typology: req.Typology,
+            TotalAreaM2: req.TotalAreaM2.Value,
+            FloorsCount: req.FloorsCount.Value,
             TotalValue: totalValue,
-            Status: nameof(ContractStatus.AwaitingContractorGovBr),
+            Status: nameof(ContractStatus.Draft),
             PhysicalFinancialSchedule: schedule,
             ContractHtml: html,
             ContractPdfBase64: null,
@@ -188,44 +130,6 @@ public class ContractService : IContractService
             CreatedAt: DateTime.UtcNow,
             UpdatedAt: DateTime.UtcNow
         );
-    }
-
-    private static List<ContractScheduleItemDto> GeneratePhysicalFinancialSchedule(decimal totalValue)
-    {
-        var stages = new (string Name, decimal Pct, int Days, string Criteria)[]
-        {
-            ("1. Mobilização, Canteiro & Terraplenagem", 5.0m, 20, "Canteiro aprovado, terraplenagem e locação topográfica"),
-            ("2. Fundações Profundas & Baldrames", 15.0m, 35, "Estacas e vigas baldrames concretadas com impermeabilização"),
-            ("3. Estrutura de Concreto Armado (Pilares, Vigas & Lajes)", 25.0m, 60, "Desforma da última laje com ensaios de rompimento fck >= 30MPa"),
-            ("4. Alvenarias de Vedação & Vergas/Contravergas", 15.0m, 40, "Paredes levantadas e prontas para tubulações"),
-            ("5. Cobertura, Calhas & Impermeabilizações", 10.0m, 30, "Telhado estanque e impermeabilização com teste de lâmina d'água 72h"),
-            ("6. Instalações Elétricas & Hidrossanitárias (Passagem)", 10.0m, 35, "Tubulações passadas, quadros instalados e teste de pressão estanque"),
-            ("7. Revestimentos, Contrapisos & Esquadrias", 12.0m, 45, "Porcelanatos assentados e caixilhos/portas instalados"),
-            ("8. Pintura Geral, Louças & Limpeza Final / Entrega", 8.0m, 30, "Vistoria final do cliente aprovada e emissão de Habite-se")
-        };
-
-        var list = new List<ContractScheduleItemDto>();
-        decimal acc = 0;
-        int order = 1;
-
-        foreach (var s in stages)
-        {
-            acc += s.Pct;
-            var amount = Math.Round(totalValue * (s.Pct / 100m), 2);
-            list.Add(new ContractScheduleItemDto(
-                Id: $"sched-{order}",
-                Order: order,
-                StageName: s.Name,
-                PhysicalProgressPercent: s.Pct,
-                DisbursementAmount: amount,
-                AccumulatedPercentage: acc,
-                ExpectedCompletionDays: s.Days,
-                MeasurementCriteria: s.Criteria
-            ));
-            order++;
-        }
-
-        return list;
     }
 
     private static string BuildContractLegalText(
@@ -247,6 +151,7 @@ public class ContractService : IContractService
         sb.AppendLine($"<h2 style='text-align: center; margin-bottom: 4px; text-transform: uppercase;'>CONTRATO DE EMPREITADA GLOBAL DE CONSTRUÇÃO CIVIL</h2>");
         sb.AppendLine($"<p style='text-align: center; font-size: 13px; font-weight: bold; margin-top: 0;'>Instrumento Particular sob as Normas do Código Civil Brasileiro (Arts. 610 a 626)</p>");
         sb.AppendLine($"<p style='text-align: right; font-size: 12px; font-family: monospace;'>Contrato nº: <strong>{contractNumber}</strong></p>");
+        sb.AppendLine("<p><strong>MINUTA NÃO ASSINADA:</strong> texto-base sujeito à revisão e aprovação das partes. Nenhuma assinatura, notificação ou aprovação foi verificada.</p>");
         sb.AppendLine("<hr style='border: 0; border-top: 1px solid #cbd5e1; margin: 16px 0;' />");
 
         sb.AppendLine("<h3>CLÁUSULA PRIMEIRA – DAS PARTES</h3>");
@@ -261,6 +166,8 @@ public class ContractService : IContractService
         sb.AppendLine("<h3>CLÁUSULA TERCEIRA – DO PREÇO E DO CRONOGRAMA FÍSICO-FINANCEIRO</h3>");
         sb.AppendLine($"<p>3.1. O valor total ajustado para a execução do objeto é de <strong>{totalValue:C2}</strong> (moeda corrente nacional), fixo e irreajustável pelo período regular de execução previsto.</p>");
         sb.AppendLine("<p>3.2. As liberações financeiras serão efetuadas estritamente vinculadas às <strong>Medições Visuais e Físicas</strong> efetuadas no canteiro de obras e registradas na plataforma BuildTrack, obedecendo ao seguinte Cronograma Físico-Financeiro:</p>");
+        if (schedule.Count == 0)
+            sb.AppendLine("<p>Cronograma pendente: etapas, prazos e parcelas devem ser definidos e aprovados pelas partes; nenhum valor de parcela foi gerado.</p>");
 
         sb.AppendLine("<table style='width: 100%; border-collapse: collapse; font-size: 11px; margin: 12px 0;'>");
         sb.AppendLine("<thead><tr style='background: #f1f5f9; border-bottom: 2px solid #cbd5e1;'>");
@@ -293,7 +200,7 @@ public class ContractService : IContractService
         sb.AppendLine("<p>Para dirimir quaisquer controvérsias oriundas deste instrumento, as partes elegem o foro da Comarca onde se localiza o imóvel, com renúncia a qualquer outro, por mais privilegiado que seja.</p>");
 
         sb.AppendLine("<br/><div style='margin-top: 30px; border-top: 1px dashed #cbd5e1; padding-top: 15px;'>");
-        sb.AppendLine("<p style='font-size: 11px; color: #64748b;'>Documento pronto para tramitação digital e conferência de hashes Gov.BR.</p>");
+        sb.AppendLine("<p style='font-size: 11px; color: #64748b;'>Minuta sem validação de assinatura Gov.BR. Integração de assinatura e envio indisponível.</p>");
         sb.AppendLine("</div></div>");
 
         return sb.ToString();

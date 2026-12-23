@@ -82,7 +82,7 @@ public class WeeklyReportGenerator : IWeeklyReportGenerator
             crewResult.TotalActiveWorkers,
             crewResult.SafetyComplianceAlerts.Count,
             materialAlerts.Count,
-            new List<string> { "Estrutura & Alvenaria: 65% concluída", "Fundações: 100% concluída" },
+            new List<string>(),
             criticalTasks,
             materialAlerts,
             crewResult.ScalingRecommendations,

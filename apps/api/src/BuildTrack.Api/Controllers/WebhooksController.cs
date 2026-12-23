@@ -69,7 +69,7 @@ public class WebhooksController : ControllerBase
             ProjectId: request.ProjectId,
             PdfBase64: request.PdfBase64,
             SenderPhone: request.From,
-            GovBrHash: request.GovBrHash ?? $"GOVBR-WA-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..8].ToUpper()}",
+            GovBrHash: request.GovBrHash,
             Notes: $"Recebido via WhatsApp webhook de {request.From}: \"{request.Text}\""
         ), ct);
 

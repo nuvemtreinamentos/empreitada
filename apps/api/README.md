@@ -31,7 +31,8 @@ rajadas (km/h), com recomendações para concretagem, pintura, trabalho em altur
 e calor. Chuva >= 5 mm ou probabilidade >= 60%, rajadas >= 40 km/h e máxima >=
 32 °C geram avisos orientativos, não autorizações de segurança.
 
-A linha de cada obra na lista interna consulta ao abrir, atualiza a cada hora e na mudança de dia no fuso da
+A linha de cada obra na lista interna consulta automaticamente a cidade/estado
+do cadastro ao abrir, sem campos de cidade ou botão de consulta; atualiza a cada hora e na mudança de dia no fuso da
 obra; não há previsão fictícia ou fallback para medições ausentes. Falhas do
 provedor retornam 502/504 e são exibidas na interface.
 
@@ -41,3 +42,7 @@ A API gratuita sem chave é restrita a uso **não comercial**, com limites de
 um plano e adaptar os endpoints/autenticação, ou usar outro provedor licenciado.
 Consulte os [termos](https://open-meteo.com/en/terms). Não há garantia de
 disponibilidade ou precisão; confirme condições locais com o responsável técnico.
+
+Os endpoints climáticos também exigem JWT Supabase. Veja no README raiz os
+requisitos de JWKS, propriedade por usuário e a migração RLS que precisa ser
+aplicada por administrador antes de usar o banco existente.

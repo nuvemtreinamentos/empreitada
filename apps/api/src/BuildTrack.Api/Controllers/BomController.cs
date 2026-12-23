@@ -38,8 +38,8 @@ public class BomController : ControllerBase
     [HttpPost("messages/{messageId:guid}/approve")]
     public async Task<ActionResult> ApproveMessage(Guid messageId, CancellationToken ct)
     {
-        var dummyUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var success = await _procurementService.ApproveAndSendMessageAsync(messageId, dummyUserId, ct);
+        var userId = Guid.Parse(User.FindFirst("sub")!.Value);
+        var success = await _procurementService.ApproveAndSendMessageAsync(messageId, userId, ct);
         return Ok(new { success });
     }
 

@@ -15,7 +15,7 @@ public class ProjectServiceTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
-        return new ApplicationDbContext(options);
+        return new ApplicationDbContext(options, new AuthenticatedTestUser());
     }
 
     [Fact]
@@ -25,6 +25,8 @@ public class ProjectServiceTests
         using var context = CreateInMemoryDbContext();
         var service = new ProjectService(context);
         var orgId = Guid.NewGuid();
+        context.Organizations.Add(new Organization { Id = orgId, Name = "Test organization" });
+        await context.SaveChangesAsync();
 
         var request = new CreateProjectRequest(
             OrganizationId: orgId,
@@ -60,6 +62,8 @@ public class ProjectServiceTests
         // Arrange
         using var context = CreateInMemoryDbContext();
         var orgId = Guid.NewGuid();
+        context.Organizations.Add(new Organization { Id = orgId, Name = "Test organization" });
+        await context.SaveChangesAsync();
         var project = new Project
         {
             OrganizationId = orgId,

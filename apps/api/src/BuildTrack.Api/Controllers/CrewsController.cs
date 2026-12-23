@@ -48,33 +48,8 @@ public class CrewsController : ControllerBase
             w.HasSafetyBlock ? (!w.Nr18Certified ? "Pendente reciclagem NR-18" : "ASO periódico vencido") : null
         )).ToList();
 
-        // Standard 4-week lookahead demand profile for active construction
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var demands = new List<WeeklyTradeDemand>
-        {
-            new("PED", "Pedreiro", 1, today, today.AddDays(6), 88m), // 2 pedreiros * 44h
-            new("SRV", "Servente", 1, today, today.AddDays(6), 88m),
-            new("CAR", "Carpinteiro", 1, today, today.AddDays(6), 44m),
-            new("ARM", "Armador", 1, today, today.AddDays(6), 44m),
-
-            new("PED", "Pedreiro", 2, today.AddDays(7), today.AddDays(13), 132m), // Demand surge (3 pedreiros)
-            new("SRV", "Servente", 2, today.AddDays(7), today.AddDays(13), 132m),
-            new("CAR", "Carpinteiro", 2, today.AddDays(7), today.AddDays(13), 44m),
-            new("ARM", "Armador", 2, today.AddDays(7), today.AddDays(13), 0m),
-
-            new("PED", "Pedreiro", 3, today.AddDays(14), today.AddDays(20), 88m),
-            new("SRV", "Servente", 3, today.AddDays(14), today.AddDays(20), 88m),
-            new("ELE", "Eletricista", 3, today.AddDays(14), today.AddDays(20), 44m),
-            new("ENC", "Encanador", 3, today.AddDays(14), today.AddDays(20), 44m),
-
-            new("PED", "Pedreiro", 4, today.AddDays(21), today.AddDays(27), 44m),
-            new("SRV", "Servente", 4, today.AddDays(21), today.AddDays(27), 44m),
-            new("ELE", "Eletricista", 4, today.AddDays(21), today.AddDays(27), 44m),
-            new("ENC", "Encanador", 4, today.AddDays(21), today.AddDays(27), 44m)
-        };
-
-        var forecast = _crewService.Calculate4WeekForecast(workers, demands, today);
-        return Ok(forecast);
+        return StatusCode(503, new { error = "Cadastre demandas semanais reais antes de gerar a previsão de equipes." });
     }
 
     [HttpGet("organization/{orgId:guid}")]

@@ -20,15 +20,13 @@ public class EmailMessageChannel : IMessageChannel
 
     public Task<MessageSendResult> SendAsync(MessagePayload payload, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Sending Email to {Recipient}: {Subject}", payload.Recipient, payload.Subject);
-        
-        // Simulating SMTP / Resend dispatch
-        var msgId = $"email-{Guid.NewGuid():N}";
+        cancellationToken.ThrowIfCancellationRequested();
+        _logger.LogWarning("Email dispatch unavailable: no transport is implemented");
         return Task.FromResult(new MessageSendResult(
-            Success: true,
-            ExternalMessageId: msgId,
-            ErrorMessage: null,
-            SentAt: DateTime.UtcNow
+            Success: false,
+            ExternalMessageId: null,
+            ErrorMessage: "Email transport is unavailable. No message was sent.",
+            SentAt: default
         ));
     }
 }
@@ -48,15 +46,13 @@ public class WhatsAppMessageChannel : IMessageChannel
 
     public Task<MessageSendResult> SendAsync(MessagePayload payload, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Sending WhatsApp Business template message to {Recipient}", payload.Recipient);
-
-        // Simulating WhatsApp Business Cloud API dispatch
-        var wamid = $"wamid.HBgL{Guid.NewGuid():N}";
+        cancellationToken.ThrowIfCancellationRequested();
+        _logger.LogWarning("WhatsApp dispatch unavailable: no transport is implemented");
         return Task.FromResult(new MessageSendResult(
-            Success: true,
-            ExternalMessageId: wamid,
-            ErrorMessage: null,
-            SentAt: DateTime.UtcNow
+            Success: false,
+            ExternalMessageId: null,
+            ErrorMessage: "WhatsApp transport is unavailable. No message was sent.",
+            SentAt: default
         ));
     }
 }

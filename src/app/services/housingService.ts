@@ -245,34 +245,19 @@ export async function searchRealHousingProperties(params: {
   propertyTypes?: string[];
   keywords?: string;
 }): Promise<WorkerHousingProperty[]> {
-  try {
-    const response = await apiFetch('/api/housing/search', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        city: params.city,
-        state: params.state,
-        address: params.address,
-        radiusKm: params.radiusKm,
-        maxRent: params.maxRent,
-        minCapacity: params.minCapacity,
-        propertyTypes: params.propertyTypes,
-        keywords: params.keywords
-      })
-    });
+  const response = await apiFetch('/api/housing/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params)
+  });
 
-    if (!response.ok) {
-      throw new Error(`HTTP error ${response.status}`);
-    }
-
-    const data = await response.json();
-    if (Array.isArray(data)) {
-      return data.filter((p) => !isMockProperty(p));
-    }
-  } catch (error) {
-    console.warn('Backend real housing search unreachable or failed, falling back to empty list:', error);
+  if (!response.ok) {
+    throw new Error(`HTTP error ${response.status}`);
   }
-  return [];
+
+  const data = await response.json();
+  if (!Array.isArray(data)) {
+    throw new Error('Resposta inválida da busca de imóveis.');
+  }
+  return data.filter((p) => !isMockProperty(p));
 }
