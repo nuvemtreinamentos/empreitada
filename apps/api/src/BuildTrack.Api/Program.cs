@@ -7,16 +7,12 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using BuildTrack.Api.Security;
 using System.Security;
+using BuildTrack.Application.UserData;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Configure dynamic Supabase PostgreSQL connection string from DB_PASSWORD environment variable if present
-var dbPassword = Environment.GetEnvironmentVariable("DB_PASSWORD") ?? builder.Configuration["DB_PASSWORD"];
-if (!string.IsNullOrWhiteSpace(dbPassword))
-{
-    builder.Configuration["ConnectionStrings:DefaultConnection"] =
-        $"Host=db.eogrxznevztlbipyibze.supabase.co;Port=5432;Database=postgres;Username=postgres;Password={dbPassword};SSL Mode=Require;Trust Server Certificate=true";
-}
 
 // 1. Add Infrastructure (DbContext, Repositories, HTTP clients, Services)
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -57,6 +53,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
         options.Events = new JwtBearerEvents
         {
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                context.Response.StatusCode = 401;
+                context.Response.Headers.WWWAuthenticate = "Bearer";
+                await context.Response.WriteAsJsonAsync(new ProblemDetails
+                {
+                    Status = 401, Title = "Authentication required", Detail = "A valid Supabase user JWT is required."
+                });
+            },
             OnTokenValidated = context =>
             {
                 if (!Guid.TryParse(context.Principal?.FindFirst("sub")?.Value, out var id) || id == Guid.Empty)
@@ -119,13 +125,24 @@ app.Use(async (context, next) =>
     {
         app.Logger.LogWarning(exception, "Ownership check rejected the operation.");
         context.Response.StatusCode = 403;
-        await context.Response.WriteAsJsonAsync(new { error = "Dados indisponíveis para este usuário." });
+        await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = 403, Title = "Forbidden", Detail = "Dados indisponíveis para este usuário." });
     }
     catch (NotSupportedException exception)
     {
         app.Logger.LogWarning(exception, "Requested integration is unavailable.");
         context.Response.StatusCode = 503;
-        await context.Response.WriteAsJsonAsync(new { error = "Integração não configurada; nenhum resultado foi simulado." });
+        await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = 503, Title = "Integration unavailable", Detail = "Integração não configurada; nenhum resultado foi simulado." });
+    }
+    catch (DocumentConflictException)
+    {
+        context.Response.StatusCode = 409;
+        await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = 409, Title = "Document revision conflict", Detail = "Reload the document before saving." });
+    }
+    catch (Exception exception) when (exception is DbUpdateException or NpgsqlException)
+    {
+        app.Logger.LogWarning("Remote database operation failed ({ExceptionType}).", exception.GetType().Name);
+        context.Response.StatusCode = 503;
+        await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = 503, Title = "Remote database unavailable", Detail = "Check the remote database configuration and apply the reviewed Supabase bootstrap. No local fallback was used." });
     }
 });
 
@@ -147,3 +164,5 @@ app.MapGet("/swagger", () => Results.Redirect("/swagger/index.html")).AllowAnony
 app.MapControllers();
 
 app.Run();
+
+public partial class Program { }

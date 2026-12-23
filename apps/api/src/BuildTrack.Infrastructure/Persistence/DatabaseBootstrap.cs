@@ -80,6 +80,34 @@ public static class DatabaseBootstrap
             foreach (var index in table.Indexes.OrderBy(index => index.Name))
                 sql.AppendLine($"CREATE {(index.IsUnique ? "UNIQUE " : "")}INDEX IF NOT EXISTS {Quote(index.Name)} ON {Name(table)} ({Columns(index.Columns)});");
             sql.AppendLine($"CREATE INDEX IF NOT EXISTS {Quote(table.Name + "_owner_idx")} ON {Name(table)} (owner_user_id);");
+            if (table.Name == "legacy_quarantines")
+            {
+                sql.AppendLine($$"""
+                    ALTER TABLE {{Name(table)}} ALTER COLUMN owner_user_id SET DEFAULT NULL;
+                    ALTER TABLE {{Name(table)}} ENABLE ROW LEVEL SECURITY;
+                    ALTER TABLE {{Name(table)}} FORCE ROW LEVEL SECURITY;
+                    DO $quarantine$
+                    BEGIN
+                      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = {{Literal(Name(table))}}::regclass AND conname = 'legacy_quarantines_ownerless') THEN
+                        ALTER TABLE {{Name(table)}} ADD CONSTRAINT legacy_quarantines_ownerless CHECK (owner_user_id IS NULL) NOT VALID;
+                      END IF;
+                      IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'legacy_quarantines'
+                        AND policyname = 'quarantine_admin_only' AND permissive <> 'RESTRICTIVE') THEN
+                        RAISE EXCEPTION 'Existing quarantine policy is incompatible; administrator must review it.';
+                      END IF;
+                      IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'legacy_quarantines' AND policyname = 'quarantine_admin_only') THEN
+                        CREATE POLICY quarantine_admin_only ON {{Name(table)}} AS RESTRICTIVE FOR ALL TO public USING (false) WITH CHECK (false);
+                      ELSE
+                        ALTER POLICY quarantine_admin_only ON {{Name(table)}} TO public USING (false) WITH CHECK (false);
+                      END IF;
+                      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                        REVOKE ALL ON {{Name(table)}} FROM anon;
+                      END IF;
+                    END $quarantine$;
+                    REVOKE ALL ON {{Name(table)}} FROM public, authenticated;
+                    """);
+                continue;
+            }
             sql.AppendLine($"ALTER TABLE {Name(table)} ALTER COLUMN owner_user_id SET DEFAULT auth.uid();");
             sql.AppendLine($"ALTER TABLE {Name(table)} ENABLE ROW LEVEL SECURITY;");
             sql.AppendLine($"ALTER TABLE {Name(table)} FORCE ROW LEVEL SECURITY;");
@@ -88,6 +116,44 @@ public static class DatabaseBootstrap
             sql.AppendLine($"GRANT SELECT, INSERT, UPDATE, DELETE ON {Name(table)} TO authenticated;");
         }
         sql.AppendLine("GRANT USAGE ON SCHEMA public TO authenticated;");
+        sql.AppendLine("""
+            -- Supabase owns storage.*. Plain PostgreSQL test clusters may omit Storage.
+            DO $storage$
+            BEGIN
+              IF to_regclass('storage.buckets') IS NULL OR to_regclass('storage.objects') IS NULL THEN
+                RAISE NOTICE 'Supabase Storage schema absent: private files require real Supabase Storage.';
+                RETURN;
+              END IF;
+              IF EXISTS (SELECT 1 FROM storage.buckets WHERE id = 'buildtrack-private' AND public IS TRUE) THEN
+                RAISE EXCEPTION 'buildtrack-private already exists as public; administrator must review it. No bucket privacy was changed.';
+              END IF;
+              INSERT INTO storage.buckets(id, name, public)
+                VALUES ('buildtrack-private', 'buildtrack-private', false) ON CONFLICT (id) DO NOTHING;
+              IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects'
+                AND ((policyname = 'buildtrack_private_owner_guard' AND permissive <> 'RESTRICTIVE')
+                  OR (policyname = 'buildtrack_private_owner_access' AND permissive <> 'PERMISSIVE'))) THEN
+                RAISE EXCEPTION 'Existing private Storage policy has incompatible mode; administrator must review it.';
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'buildtrack_private_owner_guard') THEN
+                CREATE POLICY buildtrack_private_owner_guard ON storage.objects AS RESTRICTIVE FOR ALL TO public
+                  USING (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text)
+                  WITH CHECK (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text);
+              ELSE
+                ALTER POLICY buildtrack_private_owner_guard ON storage.objects TO public
+                  USING (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text)
+                  WITH CHECK (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text);
+              END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'buildtrack_private_owner_access') THEN
+                CREATE POLICY buildtrack_private_owner_access ON storage.objects AS PERMISSIVE FOR ALL TO authenticated
+                  USING (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text)
+                  WITH CHECK (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text);
+              ELSE
+                ALTER POLICY buildtrack_private_owner_access ON storage.objects TO authenticated
+                  USING (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text)
+                  WITH CHECK (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text);
+              END IF;
+            END $storage$;
+            """);
         sql.AppendLine("COMMIT;");
         return sql.ToString().Replace("\r\n", "\n");
     }

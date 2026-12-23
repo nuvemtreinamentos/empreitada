@@ -21,6 +21,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     }
 
     public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<UserDataDocument> UserDataDocuments => Set<UserDataDocument>();
+    public DbSet<LegacyQuarantine> LegacyQuarantines => Set<LegacyQuarantine>();
     public DbSet<OrganizationMember> OrganizationMembers => Set<OrganizationMember>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Milestone> Milestones => Set<Milestone>();
@@ -41,6 +43,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.HasDefaultSchema("public");
+        modelBuilder.Entity<UserDataDocument>().ToTable("user_data_documents");
+        modelBuilder.Entity<UserDataDocument>().HasIndex(document => new { document.OwnerUserId, document.Key }).IsUnique();
+        modelBuilder.Entity<UserDataDocument>().Property(document => document.Revision).HasDefaultValueSql("gen_random_uuid()").IsConcurrencyToken();
+        modelBuilder.Entity<LegacyQuarantine>().ToTable("legacy_quarantines");
+        modelBuilder.Entity<LegacyQuarantine>().HasIndex(document => new { document.SubmitterUserId, document.ContentHash })
+            .HasDatabaseName("IX_legacy_quarantines_submitter_user_id_content_hash").IsUnique();
 
         // Map to lowercase postgres snake_case naming
         modelBuilder.Entity<Organization>().ToTable("organizations");
@@ -114,7 +122,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.Id)).HasDefaultValueSql("gen_random_uuid()");
             modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.CreatedAt)).HasDefaultValueSql("now()");
             modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.UpdatedAt)).HasDefaultValueSql("now()");
-            modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.OwnerUserId)).HasDefaultValueSql("auth.uid()");
+            if (entity.ClrType != typeof(LegacyQuarantine))
+                modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.OwnerUserId)).HasDefaultValueSql("auth.uid()");
             var parameter = Expression.Parameter(entity.ClrType, "entity");
             var owner = Expression.Property(parameter, nameof(BaseEntity.OwnerUserId));
             var user = Expression.Property(Expression.Constant(this), nameof(CurrentUserId));
@@ -122,7 +131,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 Expression.NotEqual(user, Expression.Constant(null, typeof(Guid?))),
                 Expression.Equal(owner, user));
             modelBuilder.Entity(entity.ClrType).Property(nameof(BaseEntity.OwnerUserId)).HasColumnName("owner_user_id");
-            modelBuilder.Entity(entity.ClrType).HasQueryFilter(Expression.Lambda(allowed, parameter));
+            modelBuilder.Entity(entity.ClrType).HasQueryFilter(Expression.Lambda(
+                entity.ClrType == typeof(LegacyQuarantine) ? Expression.Constant(false) : (Expression)allowed, parameter));
         }
     }
 
@@ -155,6 +165,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();
         foreach (var entry in entries)
         {
+            if (entry.Entity is LegacyQuarantine archive)
+            {
+                if (entry.State != EntityState.Added || archive.OwnerUserId != null || archive.SubmitterUserId != user)
+                    throw new SecurityException("Legacy quarantine is an ownerless, append-only administrative archive.");
+                continue;
+            }
             if (entry.State == EntityState.Added)
             {
                 if (entry.Entity.OwnerUserId is Guid owner && owner != user)

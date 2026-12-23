@@ -86,6 +86,17 @@ CREATE TABLE IF NOT EXISTS "public"."crew_members" (
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT "PK_crew_members" PRIMARY KEY ("id")
 );
+CREATE TABLE IF NOT EXISTS "public"."legacy_quarantines" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "content_hash" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "owner_user_id" uuid,
+    "source_key" text NOT NULL,
+    "submitter_user_id" uuid NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "value" text NOT NULL,
+    CONSTRAINT "PK_legacy_quarantines" PRIMARY KEY ("id")
+);
 CREATE TABLE IF NOT EXISTS "public"."message_drafts" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "approved_at" timestamp with time zone,
@@ -262,6 +273,16 @@ CREATE TABLE IF NOT EXISTS "public"."trades" (
     "standard_hourly_rate" numeric NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT "PK_trades" PRIMARY KEY ("id")
+);
+CREATE TABLE IF NOT EXISTS "public"."user_data_documents" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "key" text NOT NULL,
+    "owner_user_id" uuid DEFAULT auth.uid(),
+    "revision" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "value" text NOT NULL,
+    CONSTRAINT "PK_user_data_documents" PRIMARY KEY ("id")
 );
 ALTER TABLE "public"."baseline_price_items" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
 ALTER TABLE "public"."baseline_price_items" ADD COLUMN IF NOT EXISTS "category" text;
@@ -500,6 +521,43 @@ DO $key$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."crew_members"'::regclass AND contype = 'p') THEN
     ALTER TABLE "public"."crew_members" ADD CONSTRAINT "PK_crew_members" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "content_hash" text;
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "owner_user_id" uuid;
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "source_key" text;
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "submitter_user_id" uuid;
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+ALTER TABLE "public"."legacy_quarantines" ADD COLUMN IF NOT EXISTS "value" text;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('content_hash', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('owner_user_id', ARRAY['uuid']::text[]),
+      ('source_key', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('submitter_user_id', ARRAY['uuid']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[]),
+      ('value', ARRAY['text', 'varchar', 'bpchar']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'legacy_quarantines'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'legacy_quarantines', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."legacy_quarantines"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."legacy_quarantines" ADD CONSTRAINT "PK_legacy_quarantines" PRIMARY KEY ("id");
   END IF;
 END $key$;
 ALTER TABLE "public"."message_drafts" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
@@ -1021,6 +1079,41 @@ BEGIN
     ALTER TABLE "public"."trades" ADD CONSTRAINT "PK_trades" PRIMARY KEY ("id");
   END IF;
 END $key$;
+ALTER TABLE "public"."user_data_documents" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."user_data_documents" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."user_data_documents" ADD COLUMN IF NOT EXISTS "key" text;
+ALTER TABLE "public"."user_data_documents" ADD COLUMN IF NOT EXISTS "owner_user_id" uuid;
+ALTER TABLE "public"."user_data_documents" ADD COLUMN IF NOT EXISTS "revision" uuid;
+ALTER TABLE "public"."user_data_documents" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+ALTER TABLE "public"."user_data_documents" ADD COLUMN IF NOT EXISTS "value" text;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('key', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('owner_user_id', ARRAY['uuid']::text[]),
+      ('revision', ARRAY['uuid']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[]),
+      ('value', ARRAY['text', 'varchar', 'bpchar']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'user_data_documents'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'user_data_documents', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."user_data_documents"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."user_data_documents" ADD CONSTRAINT "PK_user_data_documents" PRIMARY KEY ("id");
+  END IF;
+END $key$;
 DO $fk$
 BEGIN
   IF NOT EXISTS (
@@ -1351,6 +1444,37 @@ BEGIN
   END IF;
 END $policy$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."crew_members" TO authenticated;
+DO $owner$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."legacy_quarantines"'::regclass AND conname = 'legacy_quarantines_owner_user_fk') THEN
+    ALTER TABLE "public"."legacy_quarantines" ADD CONSTRAINT "legacy_quarantines_owner_user_fk"
+      FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) NOT VALID;
+  END IF;
+END $owner$;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_legacy_quarantines_submitter_user_id_content_hash" ON "public"."legacy_quarantines" ("submitter_user_id", "content_hash");
+CREATE INDEX IF NOT EXISTS "legacy_quarantines_owner_idx" ON "public"."legacy_quarantines" (owner_user_id);
+ALTER TABLE "public"."legacy_quarantines" ALTER COLUMN owner_user_id SET DEFAULT NULL;
+ALTER TABLE "public"."legacy_quarantines" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."legacy_quarantines" FORCE ROW LEVEL SECURITY;
+DO $quarantine$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."legacy_quarantines"'::regclass AND conname = 'legacy_quarantines_ownerless') THEN
+    ALTER TABLE "public"."legacy_quarantines" ADD CONSTRAINT legacy_quarantines_ownerless CHECK (owner_user_id IS NULL) NOT VALID;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'legacy_quarantines'
+    AND policyname = 'quarantine_admin_only' AND permissive <> 'RESTRICTIVE') THEN
+    RAISE EXCEPTION 'Existing quarantine policy is incompatible; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'legacy_quarantines' AND policyname = 'quarantine_admin_only') THEN
+    CREATE POLICY quarantine_admin_only ON "public"."legacy_quarantines" AS RESTRICTIVE FOR ALL TO public USING (false) WITH CHECK (false);
+  ELSE
+    ALTER POLICY quarantine_admin_only ON "public"."legacy_quarantines" TO public USING (false) WITH CHECK (false);
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON "public"."legacy_quarantines" FROM anon;
+  END IF;
+END $quarantine$;
+REVOKE ALL ON "public"."legacy_quarantines" FROM public, authenticated;
 DO $fk$
 BEGIN
   IF NOT EXISTS (
@@ -1937,5 +2061,80 @@ BEGIN
   END IF;
 END $policy$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."trades" TO authenticated;
+DO $owner$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."user_data_documents"'::regclass AND conname = 'user_data_documents_owner_user_fk') THEN
+    ALTER TABLE "public"."user_data_documents" ADD CONSTRAINT "user_data_documents_owner_user_fk"
+      FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) NOT VALID;
+  END IF;
+END $owner$;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_user_data_documents_owner_user_id_key" ON "public"."user_data_documents" ("owner_user_id", "key");
+CREATE INDEX IF NOT EXISTS "user_data_documents_owner_idx" ON "public"."user_data_documents" (owner_user_id);
+ALTER TABLE "public"."user_data_documents" ALTER COLUMN owner_user_id SET DEFAULT auth.uid();
+ALTER TABLE "public"."user_data_documents" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."user_data_documents" FORCE ROW LEVEL SECURITY;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'user_data_documents' AND policyname = 'owner_only_restrictive' AND permissive <> 'RESTRICTIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'user_data_documents' AND policyname = 'owner_only_restrictive') THEN
+    CREATE POLICY "owner_only_restrictive" ON "public"."user_data_documents" AS RESTRICTIVE FOR ALL TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_only_restrictive" ON "public"."user_data_documents" TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'user_data_documents' AND policyname = 'owner_access' AND permissive <> 'PERMISSIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'user_data_documents' AND policyname = 'owner_access') THEN
+    CREATE POLICY "owner_access" ON "public"."user_data_documents" AS PERMISSIVE FOR ALL TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_access" ON "public"."user_data_documents" TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."user_data_documents" TO authenticated;
 GRANT USAGE ON SCHEMA public TO authenticated;
+-- Supabase owns storage.*. Plain PostgreSQL test clusters may omit Storage.
+DO $storage$
+BEGIN
+  IF to_regclass('storage.buckets') IS NULL OR to_regclass('storage.objects') IS NULL THEN
+    RAISE NOTICE 'Supabase Storage schema absent: private files require real Supabase Storage.';
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM storage.buckets WHERE id = 'buildtrack-private' AND public IS TRUE) THEN
+    RAISE EXCEPTION 'buildtrack-private already exists as public; administrator must review it. No bucket privacy was changed.';
+  END IF;
+  INSERT INTO storage.buckets(id, name, public)
+    VALUES ('buildtrack-private', 'buildtrack-private', false) ON CONFLICT (id) DO NOTHING;
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects'
+    AND ((policyname = 'buildtrack_private_owner_guard' AND permissive <> 'RESTRICTIVE')
+      OR (policyname = 'buildtrack_private_owner_access' AND permissive <> 'PERMISSIVE'))) THEN
+    RAISE EXCEPTION 'Existing private Storage policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'buildtrack_private_owner_guard') THEN
+    CREATE POLICY buildtrack_private_owner_guard ON storage.objects AS RESTRICTIVE FOR ALL TO public
+      USING (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text)
+      WITH CHECK (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text);
+  ELSE
+    ALTER POLICY buildtrack_private_owner_guard ON storage.objects TO public
+      USING (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text)
+      WITH CHECK (bucket_id <> 'buildtrack-private' OR split_part(name, '/', 1) = auth.uid()::text);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'buildtrack_private_owner_access') THEN
+    CREATE POLICY buildtrack_private_owner_access ON storage.objects AS PERMISSIVE FOR ALL TO authenticated
+      USING (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text)
+      WITH CHECK (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text);
+  ELSE
+    ALTER POLICY buildtrack_private_owner_access ON storage.objects TO authenticated
+      USING (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text)
+      WITH CHECK (bucket_id = 'buildtrack-private' AND split_part(name, '/', 1) = auth.uid()::text);
+  END IF;
+END $storage$;
 COMMIT;

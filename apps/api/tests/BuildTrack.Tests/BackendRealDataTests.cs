@@ -1,6 +1,9 @@
 using BuildTrack.Api.Controllers;
 using BuildTrack.Application.Common.Interfaces;
 using BuildTrack.Application.Contracts;
+using BuildTrack.Application.UserData;
+using BuildTrack.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using BuildTrack.Domain.Enums;
 using BuildTrack.Infrastructure.Services.Messaging;
 using Microsoft.AspNetCore.Http;
@@ -21,8 +24,13 @@ public class BackendRealDataTests
     [Fact]
     public async Task ContractForSameProjectIsVisibleOnlyToItsCreator()
     {
-        var owner = new ContractService(new TestUser(Guid.NewGuid()));
-        var otherUser = new ContractService(new TestUser(Guid.NewGuid()));
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var user = new TestUser(Guid.NewGuid());
+        var other = new TestUser(Guid.NewGuid());
+        using var ownerContext = new ApplicationDbContext(options, user);
+        using var otherContext = new ApplicationDbContext(options, other);
+        var owner = new ContractService(new UserDataRepository(ownerContext), user);
+        var otherUser = new ContractService(new UserDataRepository(otherContext), other);
         var projectId = Guid.NewGuid();
         var contract = await owner.GenerateContractAsync(new GenerateContractRequest(
             ProjectId: projectId,
@@ -44,6 +52,9 @@ public class BackendRealDataTests
         Assert.NotNull(ownedContract);
         Assert.Equal(contract.Id, ownedContract.Id);
         Assert.Equal("Client supplied by owner", ownedContract.ClientName);
+        using var freshContext = new ApplicationDbContext(options, user);
+        var freshService = new ContractService(new UserDataRepository(freshContext), user);
+        Assert.Equal(contract.Id, (await freshService.GetContractByProjectAsync(projectId))!.Id);
     }
 
     [Theory]

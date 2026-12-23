@@ -25,13 +25,26 @@ public class DatabaseBootstrapTests
     {
         var configuration = Config(new()
         {
-            ["ConnectionStrings:DefaultConnection"] = "Host=127.0.0.1;Port=55437;Database=test;Username=postgres",
+            ["ConnectionStrings:DefaultConnection"] = "Host=test.pooler.supabase.com;Port=6543;Database=test;Username=postgres",
             ["DB_PASSWORD"] = "test-only-password"
         });
         var parsed = new NpgsqlConnectionStringBuilder(DependencyInjection.ResolveConnectionString(configuration));
-        Assert.Equal("127.0.0.1", parsed.Host);
-        Assert.Equal(55437, parsed.Port);
+        Assert.Equal("test.pooler.supabase.com", parsed.Host);
+        Assert.Equal(6543, parsed.Port);
     }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("127.0.0.1")]
+    [InlineData("::1")]
+    [InlineData("remote.example,localhost")]
+    public void LocalDatabaseConfigurationIsRejected(string host) =>
+        Assert.Throws<InvalidOperationException>(() => DependencyInjection.ResolveConnectionString(
+            Config(new() { ["ConnectionStrings:DefaultConnection"] = $"Host={host};Database=postgres" })));
+
+    [Fact]
+    public void MissingDatabaseConfigurationIsRejected() =>
+        Assert.Throws<InvalidOperationException>(() => DependencyInjection.ResolveConnectionString(Config(new())));
 
     [Fact]
     public void PasswordShortcutUsesConfiguredProjectAndEscapesPassword()
@@ -51,6 +64,83 @@ public class DatabaseBootstrapTests
     public void PasswordWithoutProjectFailsInsteadOfUsingHardcodedHost() =>
         Assert.Throws<InvalidOperationException>(() => DependencyInjection.ResolveConnectionString(
             Config(new() { ["DB_PASSWORD"] = "test-only-password" })));
+
+    [PostgresFact]
+    public async Task DocumentRevisionsAndUniqueOwnersAreEnforcedByPostgres()
+    {
+        await InDatabase(async connectionString =>
+        {
+            var owner = Guid.NewGuid();
+            using var metadata = Context(connectionString);
+            await Execute(connectionString, DatabaseBootstrap.Generate(metadata));
+            await Execute(connectionString, $"INSERT INTO auth.users(id) VALUES ('{owner}');");
+            using var first = Context(connectionString, owner);
+            var documents = new BuildTrack.Application.UserData.UserDataRepository(first);
+            var initial = await documents.PutAsync("buildtrack_projects", "initial", null);
+            using var second = Context(connectionString, owner);
+            await second.UserDataDocuments.SingleAsync();
+            var updated = await documents.PutAsync(initial.Key, "updated", initial.Revision);
+            var stale = new BuildTrack.Application.UserData.UserDataRepository(second);
+            await Assert.ThrowsAsync<BuildTrack.Application.UserData.DocumentConflictException>(
+                () => stale.PutAsync(initial.Key, "stale", initial.Revision));
+            using var fresh = Context(connectionString, owner);
+            Assert.Equal(updated, await new BuildTrack.Application.UserData.UserDataRepository(fresh).GetAsync(initial.Key));
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand(
+                $"SET ROLE authenticated; SET request.jwt.claim.sub = '{owner}'; INSERT INTO public.user_data_documents(key,value) VALUES ('buildtrack_projects','duplicate');", connection);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+            Assert.Equal("23505", error.SqlState);
+        });
+    }
+
+    [PostgresFact]
+    public async Task PrivateStoragePoliciesIsolateOwnersEvenWithAnotherPermissivePolicy()
+    {
+        await InDatabase(async connectionString =>
+        {
+            using var metadata = Context(connectionString);
+            var script = DatabaseBootstrap.Generate(metadata);
+            await Execute(connectionString, script);
+            await Execute(connectionString, script);
+            var owner = Guid.NewGuid();
+            var other = Guid.NewGuid();
+            await Execute(connectionString, $"""
+                CREATE POLICY unrelated_allow ON storage.objects FOR ALL TO authenticated USING (true) WITH CHECK (true);
+                INSERT INTO storage.objects(bucket_id,name) VALUES
+                  ('buildtrack-private','{owner}/one.png'), ('buildtrack-private','{other}/two.png');
+                """);
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand(
+                $"SET ROLE authenticated; SET request.jwt.claim.sub = '{owner}'; SELECT count(*) FROM storage.objects;", connection);
+            Assert.Equal(1L, await command.ExecuteScalarAsync());
+            command.CommandText = $"INSERT INTO storage.objects(bucket_id,name) VALUES ('buildtrack-private','{other}/forged.png');";
+            var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+            Assert.Equal("42501", error.SqlState);
+            command.CommandText = $"UPDATE storage.objects SET name = '{other}/moved.png' WHERE name = '{owner}/one.png';";
+            error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+            Assert.Equal("42501", error.SqlState);
+            command.CommandText = "SET request.jwt.claim.sub = ''; SELECT count(*) FROM storage.objects;";
+            Assert.Equal(0L, await command.ExecuteScalarAsync());
+        });
+    }
+
+    [PostgresFact]
+    public async Task ExistingPublicBucketFailsWithoutChangingPrivacy()
+    {
+        await InDatabase(async connectionString =>
+        {
+            await Execute(connectionString, "INSERT INTO storage.buckets(id,name,public) VALUES ('buildtrack-private','buildtrack-private',true);");
+            using var metadata = Context(connectionString);
+            var error = await Assert.ThrowsAsync<PostgresException>(() => Execute(connectionString, DatabaseBootstrap.Generate(metadata)));
+            Assert.Equal("P0001", error.SqlState);
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("SELECT public FROM storage.buckets WHERE id = 'buildtrack-private';", connection);
+            Assert.Equal(true, await command.ExecuteScalarAsync());
+        });
+    }
 
     [PostgresFact]
     public async Task EmptyDatabaseRunsTwiceAndEfAndRlsIsolateUsers()
@@ -191,7 +281,7 @@ public class DatabaseBootstrapTests
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task InDatabase(Func<string, Task> test)
+    internal static async Task InDatabase(Func<string, Task> test)
     {
         var builder = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(Variable));
         if (builder.Host != "127.0.0.1" || builder.Port != 55437)
@@ -209,6 +299,13 @@ public class DatabaseBootstrapTests
                 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
                   $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
                 GRANT USAGE ON SCHEMA auth TO authenticated;
+                CREATE SCHEMA storage;
+                CREATE TABLE storage.buckets(id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false);
+                CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL REFERENCES storage.buckets(id), name text NOT NULL);
+                ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE storage.objects FORCE ROW LEVEL SECURITY;
+                GRANT USAGE ON SCHEMA storage TO authenticated;
+                GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects TO authenticated;
                 """);
             await test(builder.ConnectionString);
         }
@@ -219,7 +316,7 @@ public class DatabaseBootstrapTests
         }
     }
 
-    private sealed class PostgresFactAttribute : FactAttribute
+    internal sealed class PostgresFactAttribute : FactAttribute
     {
         public PostgresFactAttribute()
         {

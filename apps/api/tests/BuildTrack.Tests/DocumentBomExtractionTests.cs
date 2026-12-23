@@ -135,14 +135,15 @@ public class DocumentBomExtractionTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        using var context = new ApplicationDbContext(options);
+        var user = new AuthenticatedTestUser();
+        using var context = new ApplicationDbContext(options, user);
 
         var service = new ProcurementService(
             context,
             Enumerable.Empty<IMessageChannel>(),
             new DummyLlmProvider(),
             NullLogger<ProcurementService>.Instance,
-            new AuthenticatedTestUser()
+            user
         );
 
         var pdfBytes = CreateSampleExecutivePdf();
@@ -181,6 +182,17 @@ public class DocumentBomExtractionTests
         Assert.DoesNotContain(result, i => i.Name.Contains("Tijolo Cerâmico"));
         Assert.DoesNotContain(result, i => i.Name.Contains("Argamassa Cimentícia para Assentamento"));
         Assert.DoesNotContain(result, i => i.Name.Contains("Telha Cerâmica Esmaltada"));
+        using var freshContext = new ApplicationDbContext(options, user);
+        var freshService = new ProcurementService(freshContext, Enumerable.Empty<IMessageChannel>(),
+            new DummyLlmProvider(), NullLogger<ProcurementService>.Instance, user);
+        var logs = await freshService.GetRecentExtractionLogsAsync();
+        Assert.NotEmpty(logs);
+        Assert.Equal((await service.GetRecentExtractionLogsAsync()).First().ProcessedAt, logs.First().ProcessedAt);
+        var otherUser = new AuthenticatedTestUser();
+        using var otherContext = new ApplicationDbContext(options, otherUser);
+        var otherService = new ProcurementService(otherContext, Enumerable.Empty<IMessageChannel>(),
+            new DummyLlmProvider(), NullLogger<ProcurementService>.Instance, otherUser);
+        Assert.Empty(await otherService.GetRecentExtractionLogsAsync());
     }
 
     [Fact]
@@ -190,14 +202,15 @@ public class DocumentBomExtractionTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        using var context = new ApplicationDbContext(options);
+        var user = new AuthenticatedTestUser();
+        using var context = new ApplicationDbContext(options, user);
 
         var service = new ProcurementService(
             context,
             Enumerable.Empty<IMessageChannel>(),
             new FailingLlmProvider(),
             NullLogger<ProcurementService>.Instance,
-            new AuthenticatedTestUser()
+            user
         );
 
         var pdfBytes = CreateSampleExecutivePdf();
@@ -246,14 +259,15 @@ public class DocumentBomExtractionTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        using var context = new ApplicationDbContext(options);
+        var user = new AuthenticatedTestUser();
+        using var context = new ApplicationDbContext(options, user);
 
         var service = new ProcurementService(
             context,
             Enumerable.Empty<IMessageChannel>(),
             new FailingLlmProvider(),
             NullLogger<ProcurementService>.Instance,
-            new AuthenticatedTestUser()
+            user
         );
 
         var pdfBytes = await File.ReadAllBytesAsync(realPdfPath);

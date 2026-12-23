@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text;
 using System.Text.RegularExpressions;
 using BuildTrack.Application.Common.Interfaces;
+using BuildTrack.Application.UserData;
 using BuildTrack.Domain.Entities;
 using BuildTrack.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +22,7 @@ public interface IProcurementService
     Task<SupplierQuote?> ProcessInboundWebhookReplyAsync(string fromRecipient, string messageText, CancellationToken ct = default);
     Task<List<ExtractedBomItemResult>> ExtractBomFromDocumentsAsync(ExtractBomDocumentsRequest request, CancellationToken ct = default);
     Task<ExtractedBomResponse> ExtractBomFromDocumentsWithLogsAsync(ExtractBomDocumentsRequest request, CancellationToken ct = default);
-    List<DocumentExtractionLogDto> GetRecentExtractionLogs();
+    Task<List<DocumentExtractionLogDto>> GetRecentExtractionLogsAsync(CancellationToken ct = default);
 }
 
 public class ProcurementService : IProcurementService
@@ -291,18 +293,12 @@ public class ProcurementService : IProcurementService
         return quote;
     }
 
-    private static readonly Dictionary<Guid, List<DocumentExtractionLogDto>> _recentLogs = new();
-    private static readonly object _logsLock = new();
-
-    public List<DocumentExtractionLogDto> GetRecentExtractionLogs()
+    public async Task<List<DocumentExtractionLogDto>> GetRecentExtractionLogsAsync(CancellationToken ct = default)
     {
-        var userId = RequireLogUserId();
-        lock (_logsLock)
-        {
-            return _recentLogs.TryGetValue(userId, out var logs)
-                ? logs.OrderByDescending(l => l.ProcessedAt).Take(20).ToList()
-                : new List<DocumentExtractionLogDto>();
-        }
+        RequireLogUserId();
+        return (await new UserDataRepository(_context).ListAsync("server:extraction-logs:", ct))
+            .Select(d => JsonSerializer.Deserialize<DocumentExtractionLogDto>(d.Value)!)
+            .OrderByDescending(l => l.ProcessedAt).Take(20).ToList();
     }
 
     private Guid RequireLogUserId()
@@ -324,7 +320,7 @@ public class ProcurementService : IProcurementService
         ExtractBomDocumentsRequest request,
         CancellationToken ct = default)
     {
-        var logUserId = RequireLogUserId();
+        RequireLogUserId();
         var docSummaries = new List<string>();
         var images = new List<string>();
         var extractedDocTexts = new List<(string fileName, string docType, string text)>();
@@ -765,16 +761,9 @@ Retorne um objeto JSON estritamente no formato:
             }
         }
 
-        lock (_logsLock)
-        {
-            if (!_recentLogs.TryGetValue(logUserId, out var logs))
-                _recentLogs[logUserId] = logs = new List<DocumentExtractionLogDto>();
-            logs.InsertRange(0, docLogs);
-            if (logs.Count > 100)
-            {
-                logs.RemoveRange(100, logs.Count - 100);
-            }
-        }
+        var documents = new UserDataRepository(_context);
+        foreach (var log in docLogs)
+            await documents.PutAsync($"server:extraction-logs:{Guid.NewGuid()}", JsonSerializer.Serialize(log), null, ct);
 
         return new ExtractedBomResponse
         {

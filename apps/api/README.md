@@ -27,7 +27,7 @@ Editor do projeto como administrador. Não execute apenas a migração de owners
 ela pressupõe tabelas base e por isso falha com `relation public.organizations does not exist`.
 
 O bootstrap é gerado do `ApplicationDbContext`, não de uma cópia manual do schema.
-Cria as 16 tabelas, colunas, chaves/índices do modelo, ownership e RLS. É transacional
+Cria as 18 tabelas, colunas, chaves/índices do modelo, ownership e RLS. É transacional
 e idempotente, sem `DROP`, `DELETE` ou atribuição automática de donos. Colunas novas
 em tabelas existentes permanecem nullable para preservar registros legados; somente
 um novo identificador pode ser gerado se a tabela ainda não tiver `id`. Registros
@@ -59,8 +59,8 @@ Prioridade de configuração:
    Use o host/usuário/porta do pooler se a conexão direta IPv6 não estiver acessível.
 2. `DB_PASSWORD` junto de `SUPABASE_URL`: monta a conexão direta ao projeto indicado
    pela URL, sem host hardcoded. Use a senha do banco, não publishable/secret key.
-3. Sem essas configurações: PostgreSQL local em `localhost:54322`. Não há fallback
-   para banco em memória se a conexão falhar.
+3. Sem essas configurações: a API falha com erro explícito. Hosts locais e loopback
+   são rejeitados; não há fallback para PostgreSQL local ou banco em memória.
 
 O .NET **não lê `.env` automaticamente**. Coloque a opção escolhida no arquivo
 local ignorado `C:\nuvem\empreitada\.env`, carregue somente as chaves abaixo no
@@ -68,7 +68,7 @@ processo do backend e reinicie. Exemplo em PowerShell, na raiz do repositório:
 
 ```powershell
 foreach ($line in Get-Content -LiteralPath 'C:\nuvem\empreitada\.env') {
-  if ($line -match '^\s*(SUPABASE_URL|SUPABASE_JWKS_URL|DB_PASSWORD|ConnectionStrings__DefaultConnection)\s*=\s*(.*)$') {
+  if ($line -match '^\s*(SUPABASE_URL|SUPABASE_JWKS_URL|SUPABASE_PUBLISHABLE_KEY|DB_PASSWORD|ConnectionStrings__DefaultConnection)\s*=\s*(.*)$') {
     $name = $Matches[1]
     $value = $Matches[2].Trim()
     if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
@@ -86,26 +86,79 @@ de projetos depois de aplicar o bootstrap e configurar a conexão. A conexão
 administrativa do backend pode contornar RLS no PostgreSQL; o EF também valida
 ownership na aplicação. Clientes Supabase com papel `authenticated` usam RLS.
 
-## O que persiste — e o que não persiste
+## Documentos remotos e arquivos privados
 
-Operações que usam `IApplicationDbContext` persistem no banco **configurado**:
+Operações que usam `IApplicationDbContext` persistem no PostgreSQL **remoto**:
 organizações/membros, obras/etapas/tarefas, preços/itens, metadados de fotos/análises,
 BOM, fornecedores/cotações, profissões/equipe/alocações e rascunhos de mensagens.
-Registrar `storage_path` não faz upload do arquivo para Supabase Storage.
+Contratos, snapshots e logs de extração também persistem em `user_data_documents`,
+sob chaves internas `server:` que o endpoint público não lista nem modifica.
+Nenhum desses serviços usa armazenamento estático de dados de negócio.
+Clima e resultados de scraping são consultas transitórias.
 
-Contratos, snapshots e logs recentes de extração ainda usam dicionários em
-memória por usuário e se perdem no reinício. Clima e resultados de scraping são
-consultas transitórias. A interface principal ainda salva obras, precificação,
-fornecedores, equipes, alojamentos e histórico fotográfico em `localStorage`
-por usuário: aplicar SQL/configurar a API **não sincroniza esses caches para o
-Supabase**. Para persistência remota dessas telas é necessária uma integração
-dos CRUDs do frontend com a API, além de persistir os serviços em memória.
+Os documentos preservam a string original inteira (JSON, texto, booleanos etc.),
+sem converter os DTOs ricos do frontend para o modelo antigo de obras. Todas as
+rotas exigem JWT Supabase; o dono é sempre o `sub` autenticado, nunca o payload.
+
+- `GET /api/user-data`: array `{key,value,revision}`, excluindo `server:`.
+- `PUT /api/user-data`: `{key,value,expectedRevision?:string|null}` retorna
+  `{key,value,revision}`. `null` cria somente se ausente. Revisão desatualizada
+  retorna 409; repetir exatamente o valor atual é idempotente.
+- `DELETE /api/user-data?key=...&expectedRevision=...`: 204 apenas para a revisão
+  exata; ausente/desatualizada retorna 409. Chaves: 1–256 caracteres; valor:
+  até 10 MiB UTF-8. Erros de validação/conflito usam ProblemDetails.
+- `POST /api/user-files`: `{dataUrl}` em base64 retorna `{reference,url}`.
+- `POST /api/user-files/resolve`: `{references:[...]}` retorna
+  `[{reference,url}]`, até 100 referências por requisição.
+
+Arquivos: até 20 MiB; PNG/JPEG/WebP, PDF, texto/CSV, ZIP, octet-stream e CAD DWG/DXF.
+O backend faz upload binário no bucket privado `buildtrack-private` usando
+**o JWT do usuário e `SUPABASE_PUBLISHABLE_KEY` como apikey**, nunca service/secret
+key. Configure essa variável no ambiente **do backend**. A referência durável é
+`supabase-file:<useruuid>/<objectuuid>.<ext>`; o frontend deve persistir somente
+essa referência, não base64 ou URLs assinadas. URLs expiram em 15 minutos; resolva
+novamente para exibição. Referência de outro dono retorna 403. Configuração ausente
+ou indisponibilidade retorna 503; resposta upstream malsucedida retorna 502,
+sem URL fictícia ou fallback. Se o upload ocorrer e a assinatura falhar, a API
+retorna erro; ela não apaga o objeto ou inventa uma URL.
+
+**Migração obrigatória:** execute novamente o arquivo completo
+`supabase/bootstrap_api.sql` no SQL Editor, após revisão. Ele adiciona documentos,
+índice único por dono/chave, bucket privado e políticas Storage por prefixo de
+usuário, sem apagar/backfill de dados. Um bucket existente com o mesmo ID e público
+causa erro e rollback; não é convertido silenciosamente para privado.
+O script não cria `storage.*`: Storage real do Supabase é necessário para arquivos.
+Em PostgreSQL puro sem Storage, emite NOTICE e só inicializa as tabelas da API.
+Registrar `storage_path` nas rotas antigas de fotos não faz upload automaticamente.
+
+### Quarentena administrativa de dados legados
+
+`POST /api/legacy-data/quarantine` exige JWT e recebe `{sourceKey,value}`.
+Retorna somente `{sourceKey,confirmed:true}` após persistência; não há rota de
+leitura, recuperação, edição ou importação. `value` preserva a string original
+inteira, até 20 MiB UTF-8, e `sourceKey` até 512 caracteres. A chamada é idempotente
+por submitter autenticado e hash do par original chave/valor.
+
+`legacy_quarantines` é arquivo **administrativo privado**, não dados pertencentes
+ao usuário que enviou: `owner_user_id` permanece NULL, `submitter_user_id` é somente
+auditoria, e rótulos antigos de usuário na chave permanecem opacos. O EF não retorna
+essas linhas para nenhum usuário; RLS restritiva `false` e revogação de privilégios
+impedem acesso direto por `authenticated`/`anon`. A única exceção específica de
+gravação no backend aceita INSERT ownerless com auditoria do JWT; proíbe alteração
+ou exclusão e não afrouxa guards das entidades de negócio.
+
+Depois de migrar suas próprias chaves para documentos remotos, o frontend pode
+enviar chaves legadas sem dono/dono diferente para quarentena e removê-las do
+navegador **somente** quando a confirmação chegar e a string local continuar
+inalterada. Isso preserva os dados sem entregá-los ao primeiro login. Recuperação
+futura exige administrador e verificação real de titularidade; não é automática.
+Reexecute o bootstrap completo revisado para criar esse arquivo antes da migração.
 
 ## Validar o bootstrap localmente
 
 Os testes PostgreSQL exigem um cluster **descartável** em `127.0.0.1:55437`,
 usuário `postgres`, com o papel `authenticated` criado. Cada caso cria e remove
-somente seu próprio banco temporário; os stubs de `auth.users`/`auth.uid()` existem
+somente seu próprio banco temporário; os stubs de Auth e Storage existem
 somente nesses bancos. Nunca use esse procedimento no Supabase real.
 
 ```powershell
@@ -115,8 +168,13 @@ dotnet test .\apps\api\tests\BuildTrack.Tests\BuildTrack.Tests.csproj
 
 Sem essa variável, os testes de PostgreSQL aparecem como skipped; os demais rodam.
 Os casos cobrem execução dupla em banco vazio e com migrações históricas parciais,
-consultas das 16 entidades EF, round-trip de enum/JSONB, RLS de dois usuários,
-preservação de legados sem dono e rollback de coluna incompatível.
+consultas das 18 entidades EF, round-trip de enum/JSONB, RLS de dois usuários,
+preservação de legados sem dono, rollback de coluna incompatível e bucket público.
+`UserDataHttpPostgresTests` cobre a pipeline HTTP real via TestServer, documentos
+persistidos entre dois hosts, conflitos de revisão e arquivos privados de dois
+usuários. JWTs são assinados localmente somente no teste e validados pela mesma
+autenticação de produção, com JWKS e HTTP Storage simulados por handlers do teste.
+Não há bypass de autenticação em produção ou chamadas ao Supabase real.
 
 ## Previsão climática da obra
 

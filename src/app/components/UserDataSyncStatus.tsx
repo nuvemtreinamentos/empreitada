@@ -34,7 +34,7 @@ export function UserDataSyncStatus() {
       {status.error ? (
         <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-800">
           {status.error} Não feche a página enquanto houver alterações pendentes.
-          <button className="ml-3 rounded border border-gray-300 bg-white px-3 py-1 text-black" onClick={() => { void retryUserStorage().catch(() => {}); }}>
+          <button className="ml-auto mt-2 block rounded border border-gray-300 bg-white px-3 py-1 text-black" onClick={() => { void retryUserStorage().catch(() => {}); }}>
             Tentar sincronizar
           </button>
         </div>
@@ -46,7 +46,7 @@ export function UserDataSyncStatus() {
       {status.archives > 0 && (
         <p className="mt-2">
           {status.archives} registro(s) antigo(s) divergente(s) preservado(s) no Supabase, sem sobrescrever os atuais.
-          <button className="ml-3 rounded border border-gray-300 bg-white px-3 py-1 text-black" onClick={exportArchives}>Exportar registros preservados</button>
+          <button className="ml-auto mt-2 block rounded border border-gray-300 bg-white px-3 py-1 text-black" onClick={exportArchives}>Exportar registros preservados</button>
         </p>
       )}
       {getUserStorage().getItem("buildtrack_legacy_quarantine_notice") && (

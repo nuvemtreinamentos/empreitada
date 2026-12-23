@@ -1,16 +1,18 @@
-using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text;
 using BuildTrack.Application.Common.Interfaces;
+using BuildTrack.Application.UserData;
 
 namespace BuildTrack.Application.Contracts;
 
 public class ContractService : IContractService
 {
-    private static readonly ConcurrentDictionary<(Guid UserId, Guid ProjectId), ContractDto> _contracts = new();
+    private readonly UserDataRepository _documents;
     private readonly ICurrentUser? _currentUser;
 
-    public ContractService(ICurrentUser? currentUser = null)
+    public ContractService(UserDataRepository documents, ICurrentUser? currentUser = null)
     {
+        _documents = documents;
         _currentUser = currentUser;
     }
 
@@ -21,22 +23,21 @@ public class ContractService : IContractService
         return userId;
     }
 
-    public Task<ContractDto?> GetContractByProjectAsync(Guid projectId, CancellationToken ct = default)
+    public async Task<ContractDto?> GetContractByProjectAsync(Guid projectId, CancellationToken ct = default)
     {
-        if (_contracts.TryGetValue((RequireUserId(), projectId), out var contract))
-        {
-            return Task.FromResult<ContractDto?>(CopyContract(contract));
-        }
-
-        return Task.FromResult<ContractDto?>(null);
+        RequireUserId();
+        var document = await _documents.GetAsync($"server:contract:{projectId}", ct);
+        return document == null ? null : JsonSerializer.Deserialize<ContractDto>(document.Value);
     }
 
-    public Task<ContractDto> GenerateContractAsync(GenerateContractRequest request, CancellationToken ct = default)
+    public async Task<ContractDto> GenerateContractAsync(GenerateContractRequest request, CancellationToken ct = default)
     {
-        var userId = RequireUserId();
+        RequireUserId();
         var contract = CreateContractFromRequest(request);
-        _contracts[(userId, request.ProjectId)] = contract;
-        return Task.FromResult(CopyContract(contract));
+        var key = $"server:contract:{request.ProjectId}";
+        var existing = await _documents.GetAsync(key, ct);
+        await _documents.PutAsync(key, JsonSerializer.Serialize(contract), existing?.Revision, ct);
+        return CopyContract(contract);
     }
 
     public Task<ContractDto> UploadContractorSignedAsync(UploadContractorSignedRequest request, CancellationToken ct = default)

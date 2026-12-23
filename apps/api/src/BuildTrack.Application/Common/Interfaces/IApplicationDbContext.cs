@@ -5,6 +5,8 @@ namespace BuildTrack.Application.Common.Interfaces;
 
 public interface IApplicationDbContext
 {
+    DbSet<UserDataDocument> UserDataDocuments { get; }
+    DbSet<LegacyQuarantine> LegacyQuarantines { get; }
     DbSet<Organization> Organizations { get; }
     DbSet<OrganizationMember> OrganizationMembers { get; }
     DbSet<Project> Projects { get; }

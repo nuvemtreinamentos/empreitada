@@ -1,15 +1,17 @@
-using System.Collections.Concurrent;
+using System.Text.Json;
 using BuildTrack.Application.Common.Interfaces;
+using BuildTrack.Application.UserData;
 
 namespace BuildTrack.Application.Snapshots;
 
 public class SnapshotService : ISnapshotService
 {
-    private static readonly ConcurrentDictionary<(Guid UserId, Guid ProjectId), List<ProjectSnapshotDto>> _store = new();
+    private readonly UserDataRepository _documents;
     private readonly ICurrentUser? _currentUser;
 
-    public SnapshotService(ICurrentUser? currentUser = null)
+    public SnapshotService(UserDataRepository documents, ICurrentUser? currentUser = null)
     {
+        _documents = documents;
         _currentUser = currentUser;
     }
 
@@ -20,33 +22,23 @@ public class SnapshotService : ISnapshotService
         return userId;
     }
 
-    public Task<List<ProjectSnapshotDto>> GetSnapshotsByProjectAsync(Guid projectId, CancellationToken ct = default)
+    public async Task<List<ProjectSnapshotDto>> GetSnapshotsByProjectAsync(Guid projectId, CancellationToken ct = default)
     {
-        var list = _store.GetOrAdd((RequireUserId(), projectId), _ => new List<ProjectSnapshotDto>());
-        lock (list)
-        {
-            return Task.FromResult(list.OrderBy(s => s.Date).Select(CopySnapshot).ToList());
-        }
+        RequireUserId();
+        return (await _documents.ListAsync($"server:snapshot:{projectId}:", ct))
+            .Select(d => JsonSerializer.Deserialize<ProjectSnapshotDto>(d.Value)!).OrderBy(s => s.Date).ToList();
     }
 
-    public Task<ProjectSnapshotDto?> GetSnapshotByIdAsync(Guid snapshotId, CancellationToken ct = default)
+    public async Task<ProjectSnapshotDto?> GetSnapshotByIdAsync(Guid snapshotId, CancellationToken ct = default)
     {
-        var userId = RequireUserId();
-        foreach (var entry in _store.Where(entry => entry.Key.UserId == userId))
-        {
-            lock (entry.Value)
-            {
-                var match = entry.Value.FirstOrDefault(s => s.Id == snapshotId);
-                if (match != null) return Task.FromResult<ProjectSnapshotDto?>(CopySnapshot(match));
-            }
-        }
-
-        return Task.FromResult<ProjectSnapshotDto?>(null);
+        RequireUserId();
+        var document = (await _documents.ListAsync("server:snapshot:", ct)).FirstOrDefault(d => d.Key.EndsWith($":{snapshotId}"));
+        return document == null ? null : JsonSerializer.Deserialize<ProjectSnapshotDto>(document.Value);
     }
 
-    public Task<ProjectSnapshotDto> CreateSnapshotAsync(CreateSnapshotRequest request, CancellationToken ct = default)
+    public async Task<ProjectSnapshotDto> CreateSnapshotAsync(CreateSnapshotRequest request, CancellationToken ct = default)
     {
-        var userId = RequireUserId();
+        RequireUserId();
         var snapshot = new ProjectSnapshotDto(
             Id: Guid.NewGuid(),
             ProjectId: request.ProjectId,
@@ -64,38 +56,17 @@ public class SnapshotService : ISnapshotService
             CreatedAt: DateTime.UtcNow
         );
 
-        _store.AddOrUpdate(
-            (userId, request.ProjectId),
-            _ => new List<ProjectSnapshotDto> { snapshot },
-            (_, existing) =>
-            {
-                lock (existing)
-                {
-                    existing.Add(snapshot);
-                    return existing;
-                }
-            }
-        );
-
-        return Task.FromResult(CopySnapshot(snapshot));
+        await _documents.PutAsync($"server:snapshot:{request.ProjectId}:{snapshot.Id}", JsonSerializer.Serialize(snapshot), null, ct);
+        return CopySnapshot(snapshot);
     }
 
-    public Task<bool> DeleteSnapshotAsync(Guid snapshotId, CancellationToken ct = default)
+    public async Task<bool> DeleteSnapshotAsync(Guid snapshotId, CancellationToken ct = default)
     {
-        var userId = RequireUserId();
-        foreach (var key in _store.Keys.Where(key => key.UserId == userId))
-        {
-            if (_store.TryGetValue(key, out var list))
-            {
-                lock (list)
-                {
-                    var count = list.RemoveAll(s => s.Id == snapshotId);
-                    if (count > 0) return Task.FromResult(true);
-                }
-            }
-        }
-
-        return Task.FromResult(false);
+        RequireUserId();
+        var document = (await _documents.ListAsync("server:snapshot:", ct)).FirstOrDefault(d => d.Key.EndsWith($":{snapshotId}"));
+        if (document == null) return false;
+        await _documents.DeleteAsync(document.Key, document.Revision, ct);
+        return true;
     }
 
     public async Task<SnapshotComparisonDto?> CompareSnapshotsAsync(Guid baselineId, Guid comparisonId, CancellationToken ct = default)

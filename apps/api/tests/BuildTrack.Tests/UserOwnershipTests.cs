@@ -1,6 +1,7 @@
 using System.Security;
 using BuildTrack.Application.Common.Interfaces;
 using BuildTrack.Application.Snapshots;
+using BuildTrack.Application.UserData;
 using BuildTrack.Domain.Entities;
 using BuildTrack.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -68,13 +69,24 @@ public class UserOwnershipTests
     [Fact]
     public async Task SnapshotIdsCannotBeReadOrDeletedByAnotherUser()
     {
-        var a = new SnapshotService(new TestUser(Guid.NewGuid()));
-        var b = new SnapshotService(new TestUser(Guid.NewGuid()));
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var owner = new TestUser(Guid.NewGuid());
+        var other = new TestUser(Guid.NewGuid());
+        using var ownerContext = new ApplicationDbContext(options, owner);
+        using var otherContext = new ApplicationDbContext(options, other);
+        var a = new SnapshotService(new UserDataRepository(ownerContext), owner);
+        var b = new SnapshotService(new UserDataRepository(otherContext), other);
         var snapshot = await a.CreateSnapshotAsync(new(
             ProjectId: Guid.NewGuid(), Title: "Real observation", PhotoUrl: "https://example.test/photo",
             MilestoneName: "Measured milestone", OverallProgressPercent: 10, ProgressDelta: 2,
             Date: null, Observations: null, DetectedElements: null, SafetyItems: null, ContractorNotes: null));
         Assert.NotNull(await a.GetSnapshotByIdAsync(snapshot.Id));
+        using var freshContext = new ApplicationDbContext(options, owner);
+        var freshService = new SnapshotService(new UserDataRepository(freshContext), owner);
+        Assert.Equal(snapshot, (await freshService.GetSnapshotByIdAsync(snapshot.Id))! with
+        {
+            DetectedElements = snapshot.DetectedElements, SafetyItems = snapshot.SafetyItems
+        });
         Assert.Null(await b.GetSnapshotByIdAsync(snapshot.Id));
         Assert.False(await b.DeleteSnapshotAsync(snapshot.Id));
         Assert.Empty(snapshot.DetectedElements);

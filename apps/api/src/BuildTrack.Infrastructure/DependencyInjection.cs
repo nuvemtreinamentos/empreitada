@@ -8,6 +8,8 @@ using BuildTrack.Application.Reporting;
 using BuildTrack.Application.Scheduling;
 using BuildTrack.Application.SitePhotos;
 using BuildTrack.Application.Snapshots;
+using BuildTrack.Application.UserData;
+using BuildTrack.Infrastructure.Services.Storage;
 using BuildTrack.Infrastructure.Persistence;
 using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
@@ -27,6 +29,9 @@ public static class DependencyInjection
     {
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
+        services.AddScoped<UserDataRepository>();
+        services.AddScoped<LegacyQuarantineWriter>();
+        services.AddHttpClient<SupabaseFileStorage>(client => client.Timeout = TimeSpan.FromSeconds(60));
         var connectionString = ResolveConnectionString(configuration);
 
         services.AddDbContext<ApplicationDbContext>(options =>
@@ -67,11 +72,23 @@ public static class DependencyInjection
     {
         var configured = configuration.GetConnectionString("DefaultConnection");
         if (!string.IsNullOrWhiteSpace(configured))
-            return new NpgsqlConnectionStringBuilder(configured).ConnectionString;
+        {
+            var connection = new NpgsqlConnectionStringBuilder(configured);
+            if (string.IsNullOrWhiteSpace(connection.Host)) throw new InvalidOperationException("A remote database host is required.");
+            foreach (var host in connection.Host.Split(','))
+                if (host.Trim().TrimEnd('.').Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                    || host.Trim().TrimEnd('.').Equals("localhost.localdomain", StringComparison.OrdinalIgnoreCase)
+                    || host.Trim().StartsWith('/') || host.Trim().StartsWith('\\')
+                    || System.Net.IPAddress.TryParse(host.Trim(), out var ip) && (System.Net.IPAddress.IsLoopback(ip)
+                        || ip.IsIPv4MappedToIPv6 && System.Net.IPAddress.IsLoopback(ip.MapToIPv4())
+                        || ip.Equals(System.Net.IPAddress.Any) || ip.Equals(System.Net.IPAddress.IPv6Any)))
+                    throw new InvalidOperationException("Local PostgreSQL is not supported; configure a remote Supabase database.");
+            return connection.ConnectionString;
+        }
 
         var password = configuration["DB_PASSWORD"];
         if (string.IsNullOrWhiteSpace(password))
-            return "Host=localhost;Port=54322;Database=postgres;Username=postgres;Password=postgres";
+            throw new InvalidOperationException("Configure remote ConnectionStrings__DefaultConnection or DB_PASSWORD and SUPABASE_URL. No local database fallback is available.");
 
         if (!Uri.TryCreate(configuration["SUPABASE_URL"], UriKind.Absolute, out var url)
             || url.Scheme != Uri.UriSchemeHttps || !url.Host.EndsWith(".supabase.co", StringComparison.OrdinalIgnoreCase))

@@ -52,9 +52,9 @@ public class BomController : ControllerBase
 
     [HttpGet("/api/bom/logs")]
     [HttpGet("logs")]
-    public ActionResult<List<DocumentExtractionLogDto>> GetLogs()
+    public async Task<ActionResult<List<DocumentExtractionLogDto>>> GetLogs(CancellationToken ct)
     {
-        var logs = _procurementService.GetRecentExtractionLogs();
+        var logs = await _procurementService.GetRecentExtractionLogsAsync(ct);
         return Ok(logs);
     }
 
