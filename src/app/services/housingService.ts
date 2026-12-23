@@ -1,47 +1,16 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
 import { WorkerHousingProperty, HousingMcpConnectorConfig, HousingSearchFilters } from '../types/housing';
-import { getApiUrl } from './apiClient';
+import { apiFetch } from './apiClient';
+import { getUserStorage } from './userStorage';
 
 export const MCP_CONFIG_STORAGE_KEY = 'buildtrack_housing_mcp_configs';
 export const HOUSING_PROPERTIES_STORAGE_KEY = 'buildtrack_housing_properties';
 
-export const DEFAULT_MCP_CONFIGS: HousingMcpConnectorConfig[] = [
-  {
-    provider: 'firecrawl',
-    serverUrl: 'http://localhost:3024/v1/mcp',
-    enabled: true,
-    status: 'connected',
-    apiKey: 'fc-mcp-brazil-realestate-live'
-  },
-  {
-    provider: 'zap',
-    serverUrl: 'https://mcp.zapimoveis.com.br/v1',
-    enabled: true,
-    status: 'idle'
-  },
-  {
-    provider: 'vivareal',
-    serverUrl: 'https://mcp.vivareal.com.br/v1',
-    enabled: true,
-    status: 'idle'
-  },
-  {
-    provider: 'quintoandar',
-    serverUrl: 'https://mcp.quintoandar.com.br/v1',
-    enabled: false,
-    status: 'idle'
-  },
-  {
-    provider: 'olx',
-    serverUrl: 'https://mcp.olx.com.br/realestate/v1',
-    enabled: true,
-    status: 'connected'
-  }
-];
+export const DEFAULT_MCP_CONFIGS: HousingMcpConnectorConfig[] = [];
 
 export function getStoredMcpConfigs(): HousingMcpConnectorConfig[] {
   try {
-    const raw = localStorage.getItem(MCP_CONFIG_STORAGE_KEY);
+    const raw = getUserStorage().getItem(MCP_CONFIG_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -54,7 +23,7 @@ export function getStoredMcpConfigs(): HousingMcpConnectorConfig[] {
 
 export function saveStoredMcpConfigs(configs: HousingMcpConnectorConfig[]) {
   try {
-    localStorage.setItem(MCP_CONFIG_STORAGE_KEY, JSON.stringify(configs));
+    getUserStorage().setItem(MCP_CONFIG_STORAGE_KEY, JSON.stringify(configs));
   } catch (e) {
     console.error('Erro ao salvar configurações de MCP:', e);
   }
@@ -100,7 +69,7 @@ function isMockProperty(prop: any): boolean {
 export function getStoredProperties(projectId: string): WorkerHousingProperty[] {
   const storageKey = `${HOUSING_PROPERTIES_STORAGE_KEY}_${projectId}`;
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = getUserStorage().getItem(storageKey);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -108,7 +77,7 @@ export function getStoredProperties(projectId: string): WorkerHousingProperty[] 
         const cleanList = parsed.filter((p) => !isMockProperty(p));
         if (cleanList.length !== parsed.length) {
           // Update storage with only verified non-mock items
-          localStorage.setItem(storageKey, JSON.stringify(cleanList));
+          getUserStorage().setItem(storageKey, JSON.stringify(cleanList));
         }
         return cleanList;
       }
@@ -122,7 +91,7 @@ export function getStoredProperties(projectId: string): WorkerHousingProperty[] 
 export function saveStoredProperties(projectId: string, properties: WorkerHousingProperty[]) {
   const cleanList = properties.filter((p) => !isMockProperty(p));
   try {
-    localStorage.setItem(`${HOUSING_PROPERTIES_STORAGE_KEY}_${projectId}`, JSON.stringify(cleanList));
+    getUserStorage().setItem(`${HOUSING_PROPERTIES_STORAGE_KEY}_${projectId}`, JSON.stringify(cleanList));
   } catch (e) {
     console.error('Erro ao salvar imóveis de alojamento:', e);
   }
@@ -130,7 +99,7 @@ export function saveStoredProperties(projectId: string, properties: WorkerHousin
 
 export function clearStoredProperties(projectId: string) {
   try {
-    localStorage.removeItem(`${HOUSING_PROPERTIES_STORAGE_KEY}_${projectId}`);
+    getUserStorage().removeItem(`${HOUSING_PROPERTIES_STORAGE_KEY}_${projectId}`);
   } catch (e) {
     console.error('Erro ao limpar imóveis de alojamento:', e);
   }
@@ -277,7 +246,7 @@ export async function searchRealHousingProperties(params: {
   keywords?: string;
 }): Promise<WorkerHousingProperty[]> {
   try {
-    const response = await fetch(getApiUrl('/api/housing/search'), {
+    const response = await apiFetch('/api/housing/search', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

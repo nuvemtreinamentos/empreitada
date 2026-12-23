@@ -54,6 +54,8 @@ const SUPPLIER_CATEGORIES = [
   'Geral'
 ];
 
+import { getUserStorage } from '../services/userStorage';
+
 export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = ({
   projects,
   onBack,
@@ -63,10 +65,11 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   // Active sub-tab
   const [activeTab, setActiveTab] = useState<'catalog' | 'request' | 'comparison'>('catalog');
 
+  const userStorage = getUserStorage();
   // Persistence: Suppliers Catalog (Zero mocks by default, filtering legacy static IDs)
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
     try {
-      const saved = localStorage.getItem(SUPPLIERS_STORAGE_KEY);
+      const saved = userStorage.getItem(SUPPLIERS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -98,7 +101,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   // Persistence: Project Quotations
   const [quotations, setQuotations] = useState<ProjectQuotation[]>(() => {
     try {
-      const saved = localStorage.getItem(QUOTATIONS_STORAGE_KEY);
+      const saved = userStorage.getItem(QUOTATIONS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
@@ -112,7 +115,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   const saveSuppliers = (newSuppliers: Supplier[]) => {
     setSuppliers(newSuppliers);
     try {
-      localStorage.setItem(SUPPLIERS_STORAGE_KEY, JSON.stringify(newSuppliers));
+      userStorage.setItem(SUPPLIERS_STORAGE_KEY, JSON.stringify(newSuppliers));
     } catch (e) {
       console.error('Failed to save suppliers:', e);
     }
@@ -121,7 +124,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   const saveQuotations = (newQuotations: ProjectQuotation[]) => {
     setQuotations(newQuotations);
     try {
-      localStorage.setItem(QUOTATIONS_STORAGE_KEY, JSON.stringify(newQuotations));
+      userStorage.setItem(QUOTATIONS_STORAGE_KEY, JSON.stringify(newQuotations));
     } catch (e) {
       console.error('Failed to save quotations:', e);
     }

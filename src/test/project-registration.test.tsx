@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
+import { setStorageUser, getUserStorage } from "../app/services/userStorage";
 
 vi.mock("../app/context/AuthContext", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -23,7 +24,10 @@ vi.mock("../app/components/PhotoAnalysisTimelineView", () => ({
 }));
 
 describe("Cadastro de projeto", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    setStorageUser("test-user");
+  });
 
   it("começa sem dados de exemplo e persiste os envolvidos informados", () => {
     const { unmount } = render(<App />);
@@ -54,6 +58,10 @@ describe("Cadastro de projeto", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /2\. localização/i }));
     for (const select of screen.getAllByRole("combobox")) expect(select).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Estado (UF)"), { target: { value: "SP" } });
+    fireEvent.change(screen.getByLabelText("Município / Cidade"), {
+      target: { value: "Campinas" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /5\. etapas construtivas/i }));
     expect(screen.queryByDisplayValue(/canteiro|fundações/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /7\. equipes/i }));
@@ -62,7 +70,7 @@ describe("Cadastro de projeto", () => {
     expect(screen.getByText(/Arquiteta:/).parentElement).toHaveTextContent("Beatriz");
     fireEvent.click(screen.getByRole("button", { name: /criar e salvar obra/i }));
 
-    const [saved] = JSON.parse(localStorage.getItem("buildtrack_projects")!);
+    const [saved] = JSON.parse(getUserStorage().getItem("buildtrack_projects")!);
     expect(saved).toMatchObject({
       name: "Obra real",
       ownerName: "Ana",

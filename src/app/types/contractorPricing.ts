@@ -1,3 +1,5 @@
+import { getUserStorage } from '../services/userStorage';
+
 export type ContractingRegime = 'labor_and_materials' | 'labor_only';
 export type LaborPricingBasis = 'per_m2' | 'fixed_global';
 export type MeasurementFrequency = 'weekly' | 'biweekly' | 'monthly';
@@ -47,7 +49,7 @@ export const DEFAULT_CONTRACTOR_PRICING_SETTINGS: ContractorPricingSettings = {
 
 export function getStoredContractorPricingSettings(): ContractorPricingSettings {
   try {
-    const saved = localStorage.getItem(CONTRACTOR_PRICING_STORAGE_KEY);
+    const saved = getUserStorage().getItem(CONTRACTOR_PRICING_STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed && typeof parsed === 'object') {
@@ -67,7 +69,7 @@ export function saveContractorPricingSettings(settings: ContractorPricingSetting
       isConfigured: true,
       updatedAt: new Date().toISOString()
     };
-    localStorage.setItem(CONTRACTOR_PRICING_STORAGE_KEY, JSON.stringify(updated));
+    getUserStorage().setItem(CONTRACTOR_PRICING_STORAGE_KEY, JSON.stringify(updated));
   } catch (e) {
     console.error('Erro ao salvar configurações de precificação do empreiteiro:', e);
   }

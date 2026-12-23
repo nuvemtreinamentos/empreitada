@@ -18,6 +18,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { getStoredContractorPricingSettings } from './types/contractorPricing';
 import { DocumentExtractionLog } from './types/extractionLogs';
 import { calculateExecutedProgress } from './utils/projectProgress';
+import { getUserStorage } from './services/userStorage';
 import {
   Building2,
   Users,
@@ -39,12 +40,13 @@ const DashboardContent: React.FC = () => {
   const { t } = useTranslation();
   const { user, session, loading: authLoading, authError, signOut } = useAuth();
   const authenticated = Boolean(user && session);
+  const userStorage = getUserStorage();
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   // Persistent list of projects initialized from localStorage
   const [projects, setProjects] = useState<ProjectSummary[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = userStorage.getItem(STORAGE_KEY);
       if (saved !== null) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -178,7 +180,7 @@ const DashboardContent: React.FC = () => {
 
     const updatedProjects = [newProject, ...projects];
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedProjects));
+      userStorage.setItem(STORAGE_KEY, JSON.stringify(updatedProjects));
     } catch (e) {
       console.error('Failed to save project to localStorage:', e);
       alert('Não foi possível salvar a obra neste navegador. Verifique o armazenamento e tente novamente.');
@@ -195,7 +197,7 @@ const DashboardContent: React.FC = () => {
     const updated = projects.filter((p) => p.id !== projectId);
     setProjects(updated);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      userStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error('Failed to update projects after deletion:', e);
     }
@@ -232,7 +234,7 @@ const DashboardContent: React.FC = () => {
       );
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      userStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error('Failed to update project materials:', e);
     }
@@ -271,7 +273,7 @@ const DashboardContent: React.FC = () => {
       );
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      userStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch (e) {
       console.error('Failed to update project milestones:', e);
     }
@@ -751,12 +753,17 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 }
 
+const UserDashboard: React.FC = () => {
+  const { user, session } = useAuth();
+  return <DashboardContent key={user && session ? user.id : 'public'} />;
+};
+
 export const App: React.FC = () => {
   return (
     <ErrorBoundary>
       <LanguageProvider>
         <AuthProvider>
-          <DashboardContent />
+          <UserDashboard />
         </AuthProvider>
       </LanguageProvider>
     </ErrorBoundary>

@@ -34,6 +34,7 @@ import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { ExtractionLogsModal } from './ExtractionLogsModal';
+import { apiFetch } from '../services/apiClient';
 
 export interface WizardFormData {
   name: string;
@@ -350,7 +351,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         };
       });
 
-      const response = await fetch('http://localhost:5000/api/bom/extract-from-documents', {
+      const response = await apiFetch('/api/bom/extract-from-documents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -758,8 +759,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Estado (UF)</label>
+                <label htmlFor="project-state" className="block text-xs font-semibold text-slate-700 mb-1">Estado (UF)</label>
                 <select
+                  id="project-state"
                   value={formData.state}
                   onChange={(e) => setFormData({ ...formData, state: e.target.value })}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
@@ -776,8 +778,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 </select>
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Município / Cidade</label>
+                <label htmlFor="project-city" className="block text-xs font-semibold text-slate-700 mb-1">Município / Cidade</label>
                 <input
+                  id="project-city"
                   type="text"
                   value={formData.city}
                   onChange={(e) => setFormData({ ...formData, city: e.target.value })}
@@ -2036,6 +2039,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               if (formData.otherParticipants.some(person => !person.name.trim() || !person.role.trim())) {
                 alert('Informe o nome e a função de cada envolvido ou remova o registro.');
                 setCurrentStep(1);
+                return;
+              }
+              if (!formData.city.trim() || !formData.state.trim()) {
+                alert('Informe cidade e estado no cadastro da obra.');
+                setCurrentStep(2);
                 return;
               }
               onComplete(formData);

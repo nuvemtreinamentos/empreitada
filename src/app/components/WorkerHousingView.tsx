@@ -37,13 +37,16 @@ export interface WorkerHousingViewProps {
   project: ProjectSummary | null;
 }
 
+import { getUserStorage } from '../services/userStorage';
+
 export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project }) => {
+  const userStorage = getUserStorage();
   const projectId = project?.id || 'proj-default';
   const initialProjectLocation = project?.location || '';
 
   // Editable reference location state
   const [referenceLocation, setReferenceLocation] = useState<string>(() => {
-    return localStorage.getItem(`buildtrack_housing_ref_loc_${projectId}`) || initialProjectLocation;
+    return userStorage.getItem(`buildtrack_housing_ref_loc_${projectId}`) || initialProjectLocation;
   });
 
   const { city, state } = extractCityAndState(referenceLocation);
@@ -51,7 +54,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
   const handleUpdateReferenceLocation = (newLoc: string) => {
     setReferenceLocation(newLoc);
     try {
-      localStorage.setItem(`buildtrack_housing_ref_loc_${projectId}`, newLoc);
+      userStorage.setItem(`buildtrack_housing_ref_loc_${projectId}`, newLoc);
     } catch {
       // ignore
     }
@@ -61,7 +64,7 @@ export const WorkerHousingView: React.FC<WorkerHousingViewProps> = ({ project })
   const crewStorageKey = `buildtrack_crew_${projectId}`;
   const [projectWorkers] = useState<any[]>(() => {
     try {
-      const saved = localStorage.getItem(crewStorageKey);
+      const saved = userStorage.getItem(crewStorageKey);
       if (saved) return JSON.parse(saved);
     } catch {
       // ignore

@@ -26,6 +26,8 @@ export interface CrewCapacityViewProps {
   onNavigateToHousing?: () => void;
 }
 
+import { getUserStorage } from '../services/userStorage';
+
 export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
   project,
   compact = false,
@@ -34,10 +36,11 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
 }) => {
   const projectId = project?.id || 'proj-default';
   const storageKey = `buildtrack_crew_${projectId}`;
+  const userStorage = getUserStorage();
 
   const [workers, setWorkers] = useState<WorkerMember[]>(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = userStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) return parsed;
@@ -58,7 +61,7 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
   // Persist workers on update
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(workers));
+      userStorage.setItem(storageKey, JSON.stringify(workers));
     } catch {
       // ignore
     }

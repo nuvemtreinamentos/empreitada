@@ -45,6 +45,8 @@ interface PhotoAnalysisTimelineViewProps {
   onViewFullPhotos?: () => void;
 }
 
+import { getUserStorage } from '../services/userStorage';
+
 export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps> = ({
   project,
   compact = false,
@@ -64,13 +66,14 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   // Snapshots history and comparator state
   const projectId = project?.id || 'proj-default';
   const storageKey = `buildtrack_snapshots_${projectId}`;
+  const userStorage = getUserStorage();
 
   // Zero mock snapshots by default
   const defaultSnapshots: SiteSnapshot[] = [];
 
   const [snapshots, setSnapshots] = useState<SiteSnapshot[]>(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = userStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
@@ -93,7 +96,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
   // Sync snapshots to localStorage when modified
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(snapshots));
+      userStorage.setItem(storageKey, JSON.stringify(snapshots));
     } catch {
       // ignore
     }
@@ -369,7 +372,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
     // Background sync to .NET API
     try {
-      fetch(getApiUrl('/api/snapshots'), {
+      apiFetch('/api/snapshots', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

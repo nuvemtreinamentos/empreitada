@@ -23,6 +23,7 @@ import { BomItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { ExtractionLogsModal } from './ExtractionLogsModal';
+import { apiFetch } from '../services/apiClient';
 
 interface MaterialAiExtractionModalProps {
   isOpen: boolean;
@@ -217,7 +218,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
         };
       });
 
-      const response = await fetch('http://localhost:5000/api/bom/extract-from-documents', {
+      const response = await apiFetch('/api/bom/extract-from-documents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

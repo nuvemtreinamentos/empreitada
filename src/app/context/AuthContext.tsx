@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { AuthError, type User, type Session } from "@supabase/supabase-js";
 import { supabase, authConfigurationError } from "../services/supabaseClient";
+import { setStorageUser } from "../services/userStorage";
 
 interface AuthContextValue {
   user: User | null;
@@ -34,6 +35,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const client = supabase;
     currentSessionToken = null;
+    setStorageUser(null);
     if (!client) {
       setLoading(false);
       return () => {
@@ -45,6 +47,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!isMounted || version !== revision) return;
       setLoading(true);
       currentSessionToken = null;
+      setStorageUser(null);
       setSession(null);
       setUser(null);
       try {
@@ -57,6 +60,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setSession(next);
           setUser(data.user);
           currentSessionToken = next.access_token;
+          setStorageUser(data.user.id);
         }
         if (isMounted && version === revision) setAuthError(null);
       } catch (cause) {
@@ -100,6 +104,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isMounted = false;
       subscription.unsubscribe();
       currentSessionToken = null;
+      setStorageUser(null);
     };
   }, []);
 
@@ -133,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     currentSessionToken = null;
+    setStorageUser(null);
     setUser(null);
     setSession(null);
   };
