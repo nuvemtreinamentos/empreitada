@@ -138,6 +138,7 @@ const DashboardContent: React.FC = () => {
       taxRegime: formData.taxRegime,
       typology: formData.typology,
       location: locationStr,
+      city: formData.city,
       state: formData.state,
       status: 'planning',
       progress: 0.0,
@@ -432,6 +433,7 @@ const DashboardContent: React.FC = () => {
             onStartProjects={() => setCurrentView('projects')}
             onOpenPricing={() => setCurrentView('pricing')}
             projectsCount={projects.length}
+            projects={projects}
           />
         ) : !selectedProject ? (
           /* Projects List View */

@@ -33,6 +33,7 @@ export interface ProjectSummary {
   code: string;
   typology: string;
   location: string;
+  city?: string;
   state: string;
   status: 'in_progress' | 'planning' | 'completed' | 'at_risk';
   progress: number;

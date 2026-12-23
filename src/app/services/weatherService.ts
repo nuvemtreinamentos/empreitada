@@ -1,0 +1,113 @@
+import { getApiUrl } from "./apiClient";
+
+export interface WeatherLocation {
+  id: number;
+  name: string;
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface WeatherDay {
+  date: string;
+  description: string;
+  minimumTemperature: number;
+  maximumTemperature: number;
+  rainProbability: number;
+  rainMillimeters: number;
+  windSpeed: number;
+  windGusts: number;
+  impacts: string[];
+}
+
+export interface WeatherForecast {
+  timezone: string;
+  updatedAt: string;
+  days: WeatherDay[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isLocation(value: unknown): value is WeatherLocation {
+  return (
+    isRecord(value) &&
+    typeof value["id"] === "number" &&
+    typeof value["name"] === "string" &&
+    typeof value["region"] === "string" &&
+    typeof value["country"] === "string" &&
+    Number.isFinite(value["latitude"]) &&
+    Number.isFinite(value["longitude"])
+  );
+}
+
+function isDay(value: unknown): value is WeatherDay {
+  return (
+    isRecord(value) &&
+    typeof value["date"] === "string" &&
+    typeof value["description"] === "string" &&
+    [
+      "minimumTemperature",
+      "maximumTemperature",
+      "rainProbability",
+      "rainMillimeters",
+      "windSpeed",
+      "windGusts",
+    ].every((key) => typeof value[key] === "number" && Number.isFinite(value[key])) &&
+    Array.isArray(value["impacts"]) &&
+    value["impacts"].every((impact) => typeof impact === "string")
+  );
+}
+
+async function request(path: string, signal: AbortSignal): Promise<unknown> {
+  const response = await fetch(getApiUrl(path), { signal });
+  if (!response.ok) throw new Error("Serviço climático indisponível. Tente novamente.");
+  return response.json();
+}
+
+export async function searchWeatherLocations(
+  city: string,
+  signal: AbortSignal,
+): Promise<WeatherLocation[]> {
+  const result = await request(`/api/weather/locations?city=${encodeURIComponent(city)}`, signal);
+  if (!Array.isArray(result) || !result.every(isLocation))
+    throw new Error("Resposta de localização inválida.");
+  return result;
+}
+
+export async function loadWeatherForecast(
+  location: WeatherLocation,
+  signal: AbortSignal,
+): Promise<WeatherForecast> {
+  const result = await request(
+    `/api/weather/forecast?latitude=${location.latitude}&longitude=${location.longitude}`,
+    signal,
+  );
+  if (
+    !isRecord(result) ||
+    typeof result["timezone"] !== "string" ||
+    typeof result["updatedAt"] !== "string" ||
+    !Array.isArray(result["days"]) ||
+    result["days"].length !== 2 ||
+    !result["days"].every(isDay)
+  )
+    throw new Error("Previsão de hoje e amanhã incompleta.");
+  return { timezone: result["timezone"], updatedAt: result["updatedAt"], days: result["days"] };
+}
+
+export function forecastNeedsRefresh(forecast: WeatherForecast, now = new Date()): boolean {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: forecast.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((value) => value.type === type)?.value;
+  const today = `${part("year")}-${part("month")}-${part("day")}`;
+  return (
+    forecast.days[0]?.date !== today ||
+    now.getTime() - Date.parse(forecast.updatedAt) >= 60 * 60 * 1000
+  );
+}
