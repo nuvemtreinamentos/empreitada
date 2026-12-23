@@ -12,24 +12,19 @@ import {
   Layers
 } from 'lucide-react';
 import { getStoredContractorPricingSettings } from '../types/contractorPricing';
-import { WeatherOverview, type WeatherProject } from './WeatherOverview';
-
-const noProjects: readonly WeatherProject[] = [];
 
 interface HomeExplanationViewProps {
   onStart?: () => void;
   onStartProjects?: () => void;
   onOpenPricing?: () => void;
   projectsCount?: number;
-  projects?: readonly WeatherProject[];
 }
 
 export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
   onStart,
   onStartProjects,
   onOpenPricing,
-  projectsCount = 0,
-  projects = noProjects
+  projectsCount = 0
 }) => {
   const handleStart = () => {
     if (onStart) {
@@ -46,7 +41,6 @@ export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
 
   return (
     <div className="space-y-10 max-w-5xl mx-auto py-6">
-      <WeatherOverview projects={projects} />
       {/* Top Badge & Header */}
       <div className="space-y-4">
         <div className="flex items-center gap-2">

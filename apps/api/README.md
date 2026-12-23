@@ -31,7 +31,7 @@ rajadas (km/h), com recomendações para concretagem, pintura, trabalho em altur
 e calor. Chuva >= 5 mm ou probabilidade >= 60%, rajadas >= 40 km/h e máxima >=
 32 °C geram avisos orientativos, não autorizações de segurança.
 
-A home consulta ao abrir, atualiza a cada hora e na mudança de dia no fuso da
+A linha de cada obra na lista interna consulta ao abrir, atualiza a cada hora e na mudança de dia no fuso da
 obra; não há previsão fictícia ou fallback para medições ausentes. Falhas do
 provedor retornam 502/504 e são exibidas na interface.
 

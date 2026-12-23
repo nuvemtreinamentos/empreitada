@@ -1,4 +1,5 @@
 import { getApiUrl } from "./apiClient";
+import { getSessionAccessToken } from "../context/AuthContext";
 
 export interface WeatherLocation {
   id: number;
@@ -62,7 +63,11 @@ function isDay(value: unknown): value is WeatherDay {
 }
 
 async function request(path: string, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(getApiUrl(path), { signal });
+  const token = getSessionAccessToken();
+  const response = await fetch(getApiUrl(path), {
+    signal,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
   if (!response.ok) throw new Error("Serviço climático indisponível. Tente novamente.");
   return response.json();
 }

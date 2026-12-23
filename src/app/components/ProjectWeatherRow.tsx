@@ -77,6 +77,7 @@ function ForecastCard({
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [editingCity, setEditingCity] = useState(false);
   const latestForecast = useRef<WeatherForecast | null>(null);
   const latestAttempt = useRef(0);
   const storageKey = `buildtrack_weather_city_${id}`;
@@ -191,32 +192,46 @@ function ForecastCard({
 
   return (
     <article
-      className="rounded-2xl border border-amber-300 bg-white p-4 sm:p-6 space-y-4"
+      className="border-t border-slate-200 bg-slate-50/50 px-4 py-3 sm:px-5 space-y-3"
       aria-label={`Clima — ${title}`}
     >
-      <div>
-        <h3 className="text-xl font-bold text-slate-900">{title}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+          <CloudSun aria-hidden="true" className="h-5 w-5" />
+          Clima — hoje e amanhã
+        </h3>
         {location && (
-          <p className="text-sm text-slate-600">
+          <p className="text-xs text-slate-600">
             {location.name} · {location.region}, {location.country}
           </p>
         )}
+        {forecast && (
+          <button
+            type="button"
+            className={buttonStyle}
+            onClick={() => setEditingCity((value) => !value)}
+          >
+            Alterar cidade
+          </button>
+        )}
       </div>
-      <form onSubmit={submit} className="flex flex-wrap items-end justify-end gap-3">
-        <label className="flex-1 min-w-0 text-sm font-medium text-slate-900">
-          Cidade da obra (Brasil)
-          <input
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-            maxLength={100}
-            placeholder="Ex.: Campinas, São Paulo"
-            className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-black"
-          />
-        </label>
-        <button type="submit" disabled={loading} className={buttonStyle}>
-          Consultar previsão
-        </button>
-      </form>
+      {(!forecast || editingCity) && (
+        <form onSubmit={submit} className="flex flex-wrap items-end justify-end gap-3">
+          <label className="flex-1 min-w-0 text-sm font-medium text-slate-900">
+            Cidade da obra (Brasil)
+            <input
+              value={city}
+              onChange={(event) => setCity(event.target.value)}
+              maxLength={100}
+              placeholder="Ex.: Campinas, São Paulo"
+              className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-black"
+            />
+          </label>
+          <button type="submit" disabled={loading} className={buttonStyle}>
+            Consultar previsão
+          </button>
+        </form>
+      )}
       {!query && (
         <p className="text-slate-700">
           Informe a cidade para ver a previsão real de hoje e amanhã.
@@ -270,39 +285,41 @@ function ForecastCard({
       )}
       {forecast && (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {forecast.days.map((day, index) => (
               <section
                 key={day.date}
-                className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3"
+                className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
               >
-                <h4 className="text-2xl font-bold text-slate-900">
+                <h4 className="text-sm font-bold text-slate-900">
                   {index === 0 ? "Hoje" : "Amanhã"}{" "}
                   <span className="text-sm font-medium">
                     {day.date.split("-").reverse().join("/")}
                   </span>
                 </h4>
-                <p className="font-semibold text-lg">{day.description}</p>
-                <p className="flex items-center gap-2">
-                  <Thermometer aria-hidden="true" className="h-5 w-5 shrink-0" />
-                  {day.minimumTemperature} a {day.maximumTemperature} °C
-                </p>
-                <p className="flex items-center gap-2">
-                  <CloudRain aria-hidden="true" className="h-5 w-5 shrink-0" />
-                  Chuva: {day.rainProbability}% · {day.rainMillimeters} mm
-                </p>
-                <p className="flex items-center gap-2">
-                  <Wind aria-hidden="true" className="h-5 w-5 shrink-0" />
-                  Vento: {day.windSpeed} km/h · rajadas: {day.windGusts} km/h
-                </p>
-                <div className="border-t border-amber-300 pt-3">
-                  <p className="font-bold">Impacto na obra</p>
+                <p className="font-medium text-sm">{day.description}</p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  <p className="flex items-center gap-1">
+                    <Thermometer aria-hidden="true" className="h-5 w-5 shrink-0" />
+                    {day.minimumTemperature} a {day.maximumTemperature} °C
+                  </p>
+                  <p className="flex items-center gap-1">
+                    <CloudRain aria-hidden="true" className="h-5 w-5 shrink-0" />
+                    Chuva: {day.rainProbability}% · {day.rainMillimeters} mm
+                  </p>
+                  <p className="flex items-center gap-1">
+                    <Wind aria-hidden="true" className="h-5 w-5 shrink-0" />
+                    Vento: {day.windSpeed} km/h · rajadas: {day.windGusts} km/h
+                  </p>
+                </div>
+                <details className="text-xs">
+                  <summary className="font-semibold cursor-pointer">Impacto na obra</summary>
                   <ul className="mt-1 list-disc pl-5 space-y-2 text-sm">
                     {day.impacts.map((impact) => (
                       <li key={impact}>{impact}</li>
                     ))}
                   </ul>
-                </div>
+                </details>
               </section>
             ))}
           </div>
@@ -313,47 +330,19 @@ function ForecastCard({
           </p>
         </div>
       )}
-    </article>
-  );
-}
-
-export function WeatherOverview({ projects }: { projects: readonly WeatherProject[] }) {
-  return (
-    <section
-      aria-labelledby="weather-heading"
-      className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 sm:p-6 space-y-4"
-    >
-      <div className="flex items-center gap-3">
-        <CloudSun aria-hidden="true" className="h-10 w-10 shrink-0 text-amber-700" />
-        <div>
-          <h2 id="weather-heading" className="text-2xl sm:text-3xl font-bold text-slate-900">
-            Clima da obra — hoje e amanhã
-          </h2>
-          <p className="text-slate-700">
-            Planeje o canteiro com a previsão e os impactos de chuva, vento e calor.
-          </p>
-        </div>
-      </div>
-      {projects.length > 0 ? (
-        projects.map((project) => (
-          <ForecastCard
-            key={project.id}
-            id={project.id}
-            title={project.name}
-            initialCity={projectWeatherCity(project)}
-          />
-        ))
-      ) : (
-        <ForecastCard id="home" title="Local da obra" initialCity="" />
-      )}
-      <p className="text-xs text-slate-600">
+      <p className="text-xs text-slate-500">
         Fonte:{" "}
         <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">
           Open-Meteo
         </a>{" "}
-        (CC BY 4.0). Previsão e recomendações orientativas; não substituem avaliação do responsável
-        técnico nem alertas oficiais.
+        (CC BY 4.0). Previsão orientativa; confirme condições locais com o responsável técnico.
       </p>
-    </section>
+    </article>
+  );
+}
+
+export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
+  return (
+    <ForecastCard id={project.id} title={project.name} initialCity={projectWeatherCity(project)} />
   );
 }

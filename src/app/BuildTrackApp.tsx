@@ -1,5 +1,5 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import empreitadaLogo from '../assets/empreitada-logo.png';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { ProjectListView, ProjectSummary } from './components/ProjectListView';
@@ -37,7 +37,8 @@ const STORAGE_KEY = 'buildtrack_projects';
 
 const DashboardContent: React.FC = () => {
   const { t } = useTranslation();
-  const { user, signOut } = useAuth();
+  const { user, session, loading: authLoading, authError, signOut } = useAuth();
+  const authenticated = Boolean(user && session);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   // Persistent list of projects initialized from localStorage
@@ -57,13 +58,27 @@ const DashboardContent: React.FC = () => {
   });
 
   // By default, selectedProject starts as null so initial load shows home/explanation view
-  const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
-  const [currentView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing'>('home');
+  const [selectedProjectState, setSelectedProject] = useState<ProjectSummary | null>(null);
+  const selectedProject = authenticated ? selectedProjectState : null;
+  const [requestedView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing'>('home');
+  const currentView = authenticated ? (requestedView === 'home' ? 'projects' : requestedView) : 'home';
   const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
-  const [showWizard, setShowWizard] = useState(false);
-  const [showReport, setShowReport] = useState(false);
+  const [wizardRequested, setShowWizard] = useState(false);
+  const [reportRequested, setShowReport] = useState(false);
+  const showWizard = authenticated && wizardRequested;
+  const showReport = authenticated && reportRequested;
+
+  useEffect(() => {
+    if (!authLoading && !authenticated) {
+      setSelectedProject(null);
+      setShowWizard(false);
+      setShowReport(false);
+      setCurrentView('home');
+    }
+  }, [authLoading, authenticated]);
 
   const handleStartFromHome = () => {
+    if (!authenticated) setShowAuthModal(true);
     const pricing = getStoredContractorPricingSettings();
     if (pricing && pricing.isConfigured) {
       setCurrentView('projects');
@@ -76,10 +91,11 @@ const DashboardContent: React.FC = () => {
     setSelectedProject(null);
     setShowWizard(false);
     setShowReport(false);
-    setCurrentView('home');
+    setCurrentView(authenticated ? 'projects' : 'home');
   };
 
   const handleGoProjects = () => {
+    if (!authenticated) setShowAuthModal(true);
     setSelectedProject(null);
     setShowWizard(false);
     setShowReport(false);
@@ -87,6 +103,7 @@ const DashboardContent: React.FC = () => {
   };
 
   const handleGoSuppliers = () => {
+    if (!authenticated) setShowAuthModal(true);
     setSelectedProject(null);
     setShowWizard(false);
     setShowReport(false);
@@ -94,6 +111,7 @@ const DashboardContent: React.FC = () => {
   };
 
   const handleGoPricing = () => {
+    if (!authenticated) setShowAuthModal(true);
     setSelectedProject(null);
     setShowWizard(false);
     setShowReport(false);
@@ -293,6 +311,10 @@ const DashboardContent: React.FC = () => {
             ? selectedProject.name
             : 'Acompanhe e gerencie suas obras.';
 
+  if (authLoading) {
+    return <main className="min-h-screen flex items-center justify-center bg-white text-black" role="status">Verificando sessão…</main>;
+  }
+
   return (
     <div className="nike-app min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
       {/* Main nav */}
@@ -401,6 +423,7 @@ const DashboardContent: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
+        {authError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{authError}</p>}
         {currentView === 'pricing' ? (
           <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />
         ) : (
@@ -432,8 +455,7 @@ const DashboardContent: React.FC = () => {
             onStart={handleStartFromHome}
             onStartProjects={() => setCurrentView('projects')}
             onOpenPricing={() => setCurrentView('pricing')}
-            projectsCount={projects.length}
-            projects={projects}
+            projectsCount={0}
           />
         ) : !selectedProject ? (
           /* Projects List View */
@@ -665,7 +687,7 @@ const DashboardContent: React.FC = () => {
       </main>
 
       {showReport && <WeeklyReportModal onClose={() => setShowReport(false)} project={selectedProject} />}
-      <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} />
+      <AuthModal isOpen={showAuthModal && !authenticated} onClose={() => setShowAuthModal(false)} />
     </div>
   );
 };

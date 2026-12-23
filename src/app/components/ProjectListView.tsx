@@ -26,6 +26,7 @@ import {
 import { BomItem, MilestoneItem, CrewItem, SupplierItem, ProjectParticipant } from './OnboardingWizard';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { calculateExecutedProgress } from '../utils/projectProgress';
+import { ProjectWeatherRow } from './ProjectWeatherRow';
 
 export interface ProjectSummary {
   id: string;
@@ -242,6 +243,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             return (
               <div
                 key={project.id}
+                role="article"
+                aria-label={`Obra — ${project.name}`}
                 className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl shadow-xs transition overflow-hidden"
               >
                 {/* Linha / Cabeçalho simplificado da obra */}
@@ -320,6 +323,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                 </div>
 
                 {/* Detalhes completos expandidos */}
+                <ProjectWeatherRow project={project} />
                 {isExpanded && (
                   <div className="px-4 pb-5 pt-3 sm:px-6 sm:pb-6 border-t border-slate-100 bg-slate-50/60 space-y-4">
                     {/* Marco atual e Localização detalhada */}

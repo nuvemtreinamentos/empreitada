@@ -1,10 +1,25 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from "@supabase/supabase-js";
 
 export const SUPABASE_URL =
-  (import.meta.env.VITE_SUPABASE_URL as string) || 'https://eogrxznevztlbipyibze.supabase.co';
-
+  (import.meta.env["VITE_SUPABASE_URL"] as string | undefined)?.trim() ?? "";
 export const SUPABASE_ANON_KEY =
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string) ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM0NDI0MDB9.placeholder';
+  (import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined)?.trim() ?? "";
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+function validConfiguration(): boolean {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes("placeholder"))
+    return false;
+  try {
+    const url = new URL(SUPABASE_URL);
+    return (
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const supabase = validConfiguration() ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+export const authConfigurationError = supabase
+  ? null
+  : "Autenticação indisponível. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY válidos no .env local.";

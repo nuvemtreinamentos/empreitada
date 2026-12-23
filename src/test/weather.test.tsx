@@ -1,7 +1,10 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WeatherOverview, projectWeatherCity } from "../app/components/WeatherOverview";
+import { ProjectWeatherRow, projectWeatherCity } from "../app/components/ProjectWeatherRow";
+import { HomeExplanationView } from "../app/components/HomeExplanationView";
+import { ProjectListView, type ProjectSummary } from "../app/components/ProjectListView";
+import { LanguageProvider } from "../app/i18n/LanguageContext";
 import {
   forecastNeedsRefresh,
   loadWeatherForecast,
@@ -39,7 +42,7 @@ const makeForecast = (): WeatherForecast => ({
   })),
 });
 
-describe("Clima na home", () => {
+describe("Clima na linha de cada obra", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
@@ -47,15 +50,15 @@ describe("Clima na home", () => {
     vi.mocked(loadWeatherForecast).mockResolvedValue(makeForecast());
   });
 
-  it("solicita cidade sem inventar previsão quando não há obras", () => {
-    render(<WeatherOverview projects={[]} />);
+  it("solicita cidade sem inventar previsão para obra sem localização", () => {
+    render(<ProjectWeatherRow project={{ id: "home", name: "Obra", location: "" }} />);
     expect(screen.getByText(/informe a cidade para ver a previsão real/i)).toBeVisible();
     expect(searchWeatherLocations).not.toHaveBeenCalled();
     expect(screen.queryByText(/^Hoje/)).not.toBeInTheDocument();
   });
 
   it("consulta cidade informada e exibe hoje, amanhã e impacto real", async () => {
-    render(<WeatherOverview projects={[]} />);
+    render(<ProjectWeatherRow project={{ id: "home", name: "Obra", location: "" }} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Campinas, São Paulo" } });
     fireEvent.click(screen.getByRole("button", { name: "Consultar previsão" }));
     expect(await screen.findByText(/^Hoje/)).toBeVisible();
@@ -71,8 +74,8 @@ describe("Clima na home", () => {
       { ...location, id: 2, region: "Outro estado" },
     ]);
     render(
-      <WeatherOverview
-        projects={[{ id: "obra", name: "Obra A", location: "Centro, Campinas, SP" }]}
+      <ProjectWeatherRow
+        project={{ id: "obra", name: "Obra A", location: "Centro, Campinas, SP" }}
       />,
     );
     expect(await screen.findByText(/selecione a cidade correta/i)).toBeVisible();
@@ -84,8 +87,8 @@ describe("Clima na home", () => {
   it("mostra erro explícito do provedor e permite nova tentativa", async () => {
     vi.mocked(loadWeatherForecast).mockRejectedValueOnce(new Error("Provider offline"));
     render(
-      <WeatherOverview
-        projects={[{ id: "obra", name: "Obra A", city: "Campinas", state: "SP", location: "" }]}
+      <ProjectWeatherRow
+        project={{ id: "obra", name: "Obra A", city: "Campinas", state: "SP", location: "" }}
       />,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent("Previsão indisponível");
@@ -96,12 +99,12 @@ describe("Clima na home", () => {
 
   it("identifica cada obra e pede localização para a obra sem cidade", async () => {
     render(
-      <WeatherOverview
-        projects={[
-          { id: "a", name: "Obra A", location: "Centro, Campinas, SP" },
-          { id: "b", name: "Obra B", location: "" },
-        ]}
-      />,
+      <>
+        <ProjectWeatherRow
+          project={{ id: "a", name: "Obra A", location: "Centro, Campinas, SP" }}
+        />
+        <ProjectWeatherRow project={{ id: "b", name: "Obra B", location: "" }} />
+      </>,
     );
     const second = screen.getByRole("article", { name: "Clima — Obra B" });
     expect(within(second).getByText(/informe a cidade/i)).toBeVisible();
@@ -110,6 +113,44 @@ describe("Clima na home", () => {
       "Campinas, São Paulo",
     );
     expect(projectWeatherCity({ id: "b", name: "B", location: "Endereço desconhecido" })).toBe("");
+  });
+
+  it("não exibe clima na home pública", () => {
+    render(<HomeExplanationView />);
+    expect(screen.queryByText(/clima — hoje e amanhã/i)).not.toBeInTheDocument();
+    expect(searchWeatherLocations).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Começar" })).toBeVisible();
+  });
+
+  it("exibe hoje e amanhã em cada linha sem expandir detalhes da obra", async () => {
+    const project: ProjectSummary = {
+      id: "row",
+      name: "Obra na lista",
+      code: "OBR-1",
+      typology: "",
+      location: "Campinas, SP",
+      state: "SP",
+      status: "planning",
+      progress: 0,
+      budgetTotal: 0,
+      budgetSpent: 0,
+      areaSqm: 0,
+      startDate: "",
+      expectedEndDate: "",
+      activeWorkers: 0,
+      currentMilestone: "",
+      criticalPathSlackDays: 0,
+      indexReference: "",
+    };
+    render(
+      <LanguageProvider>
+        <ProjectListView projects={[project]} onSelectProject={vi.fn()} onNewProject={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const row = screen.getByRole("article", { name: "Obra — Obra na lista" });
+    expect(await within(row).findByText(/^Hoje/)).toBeVisible();
+    expect(within(row).getByText(/^Amanhã/)).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Expandir detalhes da obra" })).toBeVisible();
   });
 });
 
@@ -120,8 +161,8 @@ describe("Atualização diária no fuso da obra", () => {
     vi.mocked(searchWeatherLocations).mockResolvedValue([location]);
     vi.mocked(loadWeatherForecast).mockImplementation(async () => makeForecast());
     const { unmount } = render(
-      <WeatherOverview
-        projects={[{ id: "daily", name: "Obra diária", location: "Campinas, SP" }]}
+      <ProjectWeatherRow
+        project={{ id: "daily", name: "Obra diária", location: "Campinas, SP" }}
       />,
     );
     try {

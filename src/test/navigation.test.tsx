@@ -3,6 +3,21 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
 
+const authState = vi.hoisted(() => ({ authenticated: true, loading: false }));
+vi.mock("../app/context/AuthContext", () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAuth: () => ({
+    user: authState.authenticated ? { id: "test-user", email: "test@example.test" } : null,
+    session: authState.authenticated ? { access_token: "simulated-session" } : null,
+    loading: authState.loading,
+    authError: null,
+    signOut: vi.fn(),
+    signIn: vi.fn(),
+    signUp: vi.fn(),
+  }),
+  getSessionAccessToken: () => null,
+}));
+
 vi.mock("../app/components/OnboardingWizard", () => ({
   OnboardingWizard: () => <div>Assistente de cadastro</div>,
 }));
@@ -15,9 +30,14 @@ vi.mock("../app/components/ContractorPricingSettingsModal", () => ({
 }));
 
 describe("Navegação principal", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    authState.authenticated = true;
+    authState.loading = false;
+  });
 
   it("exibe o botão Entrar no cabeçalho, as 3 opções na barra de navegação e a explicação na página inicial com botão Começar", () => {
+    authState.authenticated = false;
     render(<App />);
     const header = screen.getByRole("banner");
     const nav = screen.getByRole("navigation", { name: /navegação principal/i });
@@ -41,42 +61,53 @@ describe("Navegação principal", () => {
     expect(within(main).queryByText(/nenhuma obra cadastrada/i)).not.toBeInTheDocument();
   });
 
-  it("botão Começar direciona para Precificação quando não configurada, ou para Obras quando configurada", () => {
-    // Caso 1: Não configurado -> vai para Precificação
+  it("botão Começar exige autenticação mesmo com precificação persistida", () => {
+    authState.authenticated = false;
     const { unmount } = render(<App />);
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: /começar/i }));
-    expect(within(screen.getByRole("main")).getByText("Configuração de preços")).toBeVisible();
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(
+      within(screen.getByRole("main")).queryByText("Configuração de preços"),
+    ).not.toBeInTheDocument();
     unmount();
 
     // Caso 2: Configurado -> vai para Obras
     localStorage.setItem(
       "buildtrack_contractor_pricing_settings",
-      JSON.stringify({ isConfigured: true })
+      JSON.stringify({ isConfigured: true }),
     );
     render(<App />);
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: /começar/i }));
-    expect(screen.getByText("Nenhuma obra cadastrada")).toBeVisible();
-    expect(within(screen.getByRole("main")).getByRole("button", { name: /novo projeto/i })).toBeVisible();
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /novo projeto/i })).not.toBeInTheDocument();
   });
 
   it("navega para a listagem de Obras pela barra superior e exibe o botão Novo Projeto", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: /navegação principal/i });
     fireEvent.click(within(nav).getByRole("button", { name: /obras & projetos/i }));
-    expect(within(nav).getByRole("button", { name: /obras & projetos/i })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: /obras & projetos/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.getByText("Nenhuma obra cadastrada")).toBeVisible();
-    expect(within(screen.getByRole("main")).getByRole("button", { name: /novo projeto/i })).toBeVisible();
+    expect(
+      within(screen.getByRole("main")).getByRole("button", { name: /novo projeto/i }),
+    ).toBeVisible();
   });
 
-  it("volta à página inicial pelo logo a partir de qualquer tela", () => {
+  it("usuário autenticado volta às obras pelo logo, nunca à home pública", () => {
     render(<App />);
     // Vai para fornecedores
     fireEvent.click(screen.getByRole("button", { name: /fornecedores/i }));
     expect(screen.getByText("Catálogo de fornecedores")).toBeVisible();
 
     // Clica no logo -> volta para Início
-    fireEvent.click(screen.getByRole("button", { name: /(empreitada|buildtrack) — página inicial/i }));
-    expect(screen.getByRole("button", { name: /começar/i })).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: /(empreitada|buildtrack) — página inicial/i }),
+    );
+    expect(screen.getByRole("button", { name: /novo projeto/i })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /começar/i })).not.toBeInTheDocument();
 
     // Vai para Obras e abre o assistente
     fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
@@ -84,17 +115,56 @@ describe("Navegação principal", () => {
     expect(screen.getByText("Assistente de cadastro")).toBeVisible();
 
     // Clica no logo -> volta para Início
-    fireEvent.click(screen.getByRole("button", { name: /(empreitada|buildtrack) — página inicial/i }));
-    expect(screen.getByRole("button", { name: /começar/i })).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: /(empreitada|buildtrack) — página inicial/i }),
+    );
+    expect(screen.getByRole("button", { name: /novo projeto/i })).toBeVisible();
   });
 
   it("abre a configuração de preços pela barra superior", () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: /navegação principal/i });
     fireEvent.click(within(nav).getByRole("button", { name: /precificação & pagamento/i }));
-    expect(within(nav).getByRole("button", { name: /precificação & pagamento/i })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: /precificação & pagamento/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(within(screen.getByRole("main")).getByText("Configuração de preços")).toBeVisible();
     fireEvent.click(within(nav).getByRole("button", { name: /fornecedores/i }));
-    expect(within(nav).getByRole("button", { name: /fornecedores/i })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("button", { name: /fornecedores/i })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it.each(["obras & projetos", "fornecedores", "precificação & pagamento"])(
+    "bloqueia a navegação deslogada para %s",
+    (name) => {
+      authState.authenticated = false;
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(name, "i") }));
+      expect(screen.getByRole("dialog")).toBeVisible();
+      expect(screen.getByRole("button", { name: /começar/i })).toBeVisible();
+      expect(screen.queryByText("Catálogo de fornecedores")).not.toBeInTheDocument();
+      expect(screen.queryByText("Configuração de preços")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /novo projeto/i })).not.toBeInTheDocument();
+    },
+  );
+
+  it("oculta imediatamente estado interno após perder a sessão", () => {
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
+    expect(screen.getByText("Assistente de cadastro")).toBeVisible();
+    authState.authenticated = false;
+    rerender(<App />);
+    expect(screen.queryByText("Assistente de cadastro")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /começar/i })).toBeVisible();
+  });
+
+  it("não mostra páginas nem dados internos enquanto valida a sessão", () => {
+    authState.loading = true;
+    render(<App />);
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando sessão");
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
   });
 });
