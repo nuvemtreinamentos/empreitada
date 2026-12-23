@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WeatherOverview, projectWeatherCity } from "../app/components/WeatherOverview";
 import {
@@ -114,6 +114,31 @@ describe("Clima na home", () => {
 });
 
 describe("Atualização diária no fuso da obra", () => {
+  it("atualiza o destaque automaticamente na virada do dia com a página aberta", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-23T23:59:00Z"));
+    vi.mocked(searchWeatherLocations).mockResolvedValue([location]);
+    vi.mocked(loadWeatherForecast).mockImplementation(async () => makeForecast());
+    const { unmount } = render(
+      <WeatherOverview
+        projects={[{ id: "daily", name: "Obra diária", location: "Campinas, SP" }]}
+      />,
+    );
+    try {
+      await act(async () => {});
+      expect(screen.getByText(/Hoje/)).toHaveTextContent("23/12/2026");
+      const calls = vi.mocked(loadWeatherForecast).mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(loadWeatherForecast).toHaveBeenCalledTimes(calls + 1);
+      expect(screen.getByText(/Hoje/)).toHaveTextContent("24/12/2026");
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("renova ao virar o dia local mesmo com previsão consultada há poucos minutos", () => {
     const forecast = makeForecast();
     forecast.timezone = "America/Sao_Paulo";
