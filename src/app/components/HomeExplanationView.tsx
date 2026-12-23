@@ -186,15 +186,14 @@ export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
         </div>
       </div>
 
-      {/* Action Section: Aligned to the Right */}
-      <div className="flex items-center justify-end pt-6 border-t border-slate-200">
+      <div className="pt-6 border-t border-slate-200">
         <button
           type="button"
           onClick={handleStart}
-          className="flex items-center gap-2 px-8 py-3 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 font-medium rounded-full text-base transition shadow-xs cursor-pointer"
+          className="flex w-full items-center justify-center gap-2 px-8 py-5 border-2 border-red-600 bg-white text-black hover:border-red-700 font-medium rounded-full text-lg transition shadow-xs cursor-pointer"
         >
           <span>Começar</span>
-          <ArrowRight className="w-4 h-4" />
+          <ArrowRight className="w-5 h-5" />
         </button>
       </div>
     </div>
