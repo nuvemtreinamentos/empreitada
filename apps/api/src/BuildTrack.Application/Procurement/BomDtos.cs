@@ -108,8 +108,8 @@ public class PdfPigLogDto
 
 public class LlmLogDto
 {
-    public string ModelUsed { get; set; } = "qwen3-vl:8b";
-    public string Provider { get; set; } = "Ollama";
+    public string ModelUsed { get; set; } = string.Empty;
+    public string Provider { get; set; } = string.Empty;
     public string SystemPrompt { get; set; } = string.Empty;
     public string UserPrompt { get; set; } = string.Empty;
     public string RawResponse { get; set; } = string.Empty;
@@ -134,5 +134,6 @@ public class ExtractedBomResponse
 {
     public List<ExtractedBomItemResult> Items { get; set; } = new();
     public List<DocumentExtractionLogDto> Logs { get; set; } = new();
+    public string? ErrorMessage { get; set; }
 }
 

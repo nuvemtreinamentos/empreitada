@@ -1,6 +1,6 @@
 # BuildTrack AI Prompts
 
-Versioned vision and reasoning prompt templates for multimodal vision-language models (Qwen3-VL / Ollama).
+Versioned vision and reasoning prompt templates for multimodal models (Claude API).
 
 ## Directory Structure
 
@@ -10,4 +10,4 @@ Versioned vision and reasoning prompt templates for multimodal vision-language m
 
 ## Schema Compliance
 
-All prompts enforce strict JSON Schema outputs (`format: "json"` in Ollama / low temperature 0.1) for direct deserialization in .NET application services.
+All prompts request JSON-only answers for direct deserialization in .NET application services. No sampling temperature is sent to the Claude API.

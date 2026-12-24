@@ -40,7 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
 
         // HTTP Clients & External Services
-        services.AddHttpClient<ILlmProvider, OllamaLlmProvider>();
+        services.AddHttpClient<ILlmProvider, ClaudeLlmProvider>();
         services.AddHttpClient<IDetector, YoloDetectorService>();
         services.AddHttpClient<WeatherService>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("HousingScraper")

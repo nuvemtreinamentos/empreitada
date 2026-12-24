@@ -19,6 +19,7 @@ public class DocumentBomExtractionTests
     private class DummyLlmProvider : ILlmProvider
     {
         public string ProviderName => "Dummy";
+        public string ModelName => "dummy-model";
 
         public Task<string> GenerateTextAsync(LlmPrompt prompt, CancellationToken cancellationToken = default)
         {
@@ -27,7 +28,7 @@ public class DocumentBomExtractionTests
 
         public Task<LlmStructuredResponse<T>> GenerateStructuredAsync<T>(LlmPrompt prompt, CancellationToken cancellationToken = default)
         {
-            // Simulate Ollama returning genuine extracted items matching the document prompt
+            // Simulate the model returning genuine extracted items matching the document prompt
             if (typeof(T) == typeof(List<ExtractedBomItemResult>))
             {
                 var mockItems = new List<ExtractedBomItemResult>
@@ -94,15 +95,16 @@ public class DocumentBomExtractionTests
     private class FailingLlmProvider : ILlmProvider
     {
         public string ProviderName => "Failing";
+        public string ModelName => "failing-model";
 
         public Task<string> GenerateTextAsync(LlmPrompt prompt, CancellationToken cancellationToken = default)
         {
-            throw new HttpRequestException("Ollama offline");
+            throw new LlmException("Modelo indisponível");
         }
 
         public Task<LlmStructuredResponse<T>> GenerateStructuredAsync<T>(LlmPrompt prompt, CancellationToken cancellationToken = default)
         {
-            throw new HttpRequestException("Ollama offline");
+            throw new LlmException("Modelo indisponível");
         }
     }
 
@@ -196,127 +198,32 @@ public class DocumentBomExtractionTests
     }
 
     [Fact]
-    public async Task ExtractBomFromDocumentsAsync_FallbackParserExtractsGenuineScheduleItems_WhenLlmOffline()
+    public async Task ExtractBomFromDocumentsAsync_ReturnsNoItemsAndTheError_WhenTheModelFails()
     {
-        // Arrange
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         var user = new AuthenticatedTestUser();
         using var context = new ApplicationDbContext(options, user);
+        var service = new ProcurementService(context, Enumerable.Empty<IMessageChannel>(),
+            new FailingLlmProvider(), NullLogger<ProcurementService>.Instance, user);
 
-        var service = new ProcurementService(
-            context,
-            Enumerable.Empty<IMessageChannel>(),
-            new FailingLlmProvider(),
-            NullLogger<ProcurementService>.Instance,
-            user
-        );
-
-        var pdfBytes = CreateSampleExecutivePdf();
-        var base64 = Convert.ToBase64String(pdfBytes);
-
-        var request = new ExtractBomDocumentsRequest
+        var response = await service.ExtractBomFromDocumentsWithLogsAsync(new ExtractBomDocumentsRequest
         {
             ProjectName = "Casa Bamboo JP18",
-            Typology = "Residencial Alto Padrão",
-            TotalAreaM2 = 240,
-            FloorsCount = 2,
-            Documents = new List<DocumentFilePayload>
-            {
-                new DocumentFilePayload
-                {
-                    DocumentType = "Projeto Executivo / Arquitetônico",
-                    FileName = "Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf",
-                    Base64Content = base64
-                }
-            }
-        };
-
-        // Act
-        var result = await service.ExtractBomFromDocumentsAsync(request);
-
-        // Assert
-        Assert.NotNull(result);
-        Assert.NotEmpty(result);
-
-        // Verifies the smart textual schedule fallback parsed the actual PDF lines
-        Assert.Contains(result, i => i.Category == "Esquadrias & Portas" && i.Name.Contains("P01"));
-        Assert.Contains(result, i => i.Category == "Paisagismo" && i.Name.Contains("Palmeira"));
-        Assert.Contains(result, i => i.Category == "Elétrico & Iluminação" && i.Name.Contains("Interruptor"));
-
-        // Must NOT contain fake generic items
-        Assert.DoesNotContain(result, i => i.Name.Contains("Tijolo Cerâmico"));
-        Assert.DoesNotContain(result, i => i.Name.Contains("Telha Cerâmica"));
-    }
-
-    [Fact]
-    public async Task ExtractBomFromDocumentsAsync_ExtractsAllDoorsWindowsVegetationAndElectrical_FromRealExecutiveBlueprint()
-    {
-        var realPdfPath = @"C:\Users\thiag\.copilot\attachments\1cb24f52-35b1-4970-b527-d50fa3401dbd-Projeto Executivo Aprovado – JP18 – Bamboo Arquiteutra.pdf";
-        if (!File.Exists(realPdfPath)) return;
-
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
-        var user = new AuthenticatedTestUser();
-        using var context = new ApplicationDbContext(options, user);
-
-        var service = new ProcurementService(
-            context,
-            Enumerable.Empty<IMessageChannel>(),
-            new FailingLlmProvider(),
-            NullLogger<ProcurementService>.Instance,
-            user
-        );
-
-        var pdfBytes = await File.ReadAllBytesAsync(realPdfPath);
-        var base64 = Convert.ToBase64String(pdfBytes);
-
-        var request = new ExtractBomDocumentsRequest
-        {
-            ProjectName = "Casa Bamboo JP18",
-            Typology = "Residencial Alto Padrão",
-            TotalAreaM2 = 166.55,
-            FloorsCount = 1,
             Documents = new List<DocumentFilePayload>
             {
                 new DocumentFilePayload
                 {
                     DocumentType = "Projeto Executivo",
-                    FileName = "Projeto Executivo Aprovado – JP18 – Bamboo Arquitetura.pdf",
-                    Base64Content = base64
+                    FileName = "projeto.pdf",
+                    Base64Content = Convert.ToBase64String(CreateSampleExecutivePdf())
                 }
             }
-        };
+        });
 
-        // Act
-        var result = await service.ExtractBomFromDocumentsAsync(request);
-
-        // Assert: 100% precision and high recall
-        Assert.NotNull(result);
-        Assert.True(result.Count >= 20, $"Expected at least 20 items, got {result.Count}");
-
-        // All 13 doors must be extracted
-        for (int p = 1; p <= 13; p++)
-        {
-            var code = $"P{p:D2}";
-            Assert.Contains(result, i => i.Category == "Esquadrias & Portas" && i.Name.Contains(code));
-        }
-
-        // All 5 windows must be extracted
-        for (int j = 1; j <= 5; j++)
-        {
-            var code = $"J{j:D2}";
-            Assert.Contains(result, i => i.Category == "Esquadrias & Portas" && i.Name.Contains(code));
-        }
-
-        // Vegetation items
-        Assert.Contains(result, i => i.Category == "Paisagismo" && i.Name.Contains("Grama"));
-        Assert.Contains(result, i => i.Category == "Paisagismo" && i.Name.Contains("Palmeira"));
-
-        // Electrical items
-        Assert.Contains(result, i => i.Category == "Elétrico & Iluminação" && i.Name.Contains("Interruptor"));
+        Assert.Empty(response.Items);
+        Assert.Equal("Modelo indisponível", response.ErrorMessage);
     }
 }
 

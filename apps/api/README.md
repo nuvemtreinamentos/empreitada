@@ -6,7 +6,7 @@ Backend Web API built with .NET 8, C#, and ASP.NET Core following Clean Architec
 
 - **BuildTrack.Domain**: Enterprise entities, enums, aggregate roots (Project, Milestone, BaselinePriceList, SitePhoto, PhotoAnalysis, BomItem, Supplier, Crew).
 - **BuildTrack.Application**: Business use cases, DTOs, service interfaces (`ILlmProvider`, `IDetector`, `IMessageChannel`, `IApplicationDbContext`).
-- **BuildTrack.Infrastructure**: EF Core with Npgsql, Ollama Qwen3-VL client, YOLO microservice client, Email & WhatsApp message channels, Supabase JWT auth.
+- **BuildTrack.Infrastructure**: EF Core with Npgsql, Claude API client (official `Anthropic` SDK), YOLO microservice client, Email & WhatsApp message channels, Supabase JWT auth.
 - **BuildTrack.Api**: RESTful controllers, Swagger documentation, middleware pipeline.
 - **BuildTrack.Tests**: Unit and integration test suite.
 
@@ -19,6 +19,45 @@ dotnet run --project .\apps\api\src\BuildTrack.Api --urls http://localhost:5000
 ```
 
 Swagger UI will be available at: `http://localhost:5000/swagger`
+
+## IA: API da Claude
+
+A leitura de projetos (BOM) e a análise de fotos usam a
+[API da Claude](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/csharp),
+chamada somente pelo backend, em rotas que exigem JWT. Os textos, plantas e fotos
+enviados para análise **saem do servidor e são processados pela Anthropic**.
+Se a chamada falhar, nada é inventado: a interface mostra o erro.
+
+Configuração (`appsettings.json`, seção `Claude`, ou variáveis `Claude__*`):
+`Model` (padrão `claude-opus-5-5`), `MaxTokens`, `TimeoutSeconds`, `MaxRetries`.
+
+### Credencial
+
+O SDK usa `ANTHROPIC_API_KEY` do ambiente do processo da API; sem ela, usa
+`ANTHROPIC_AUTH_TOKEN`, variáveis de Workload Identity Federation ou o perfil
+criado por `ant auth login`
+([precedência](https://platform.claude.com/docs/en/manage-claude/authentication)).
+
+**Desenvolvimento no Windows com login (sem API key):** a API roda no Windows e
+não enxerga o login feito dentro do WSL. Instale o `ant` no Windows:
+
+1. Baixe `ant_<versão>_windows_amd64.zip` em
+   [anthropics/anthropic-cli releases](https://github.com/anthropics/anthropic-cli/releases)
+   e extraia `ant.exe` em uma pasta do `PATH`.
+2. No PowerShell, **com o mesmo usuário que executa a API**: `ant auth login` e
+   `ant auth status`. O perfil fica em `%APPDATA%\Anthropic`.
+3. Garanta que `ANTHROPIC_API_KEY` não esteja definida (ela teria prioridade) e
+   reinicie a API.
+
+**Com API key:** crie a chave no console da Anthropic e defina-a apenas no
+ambiente do backend (`$env:ANTHROPIC_API_KEY = '...'`) antes de iniciar a API.
+Nunca use variáveis `VITE_*`, commits ou logs.
+
+**Produção:** o login pessoal do CLI é para uso interativo em uma máquina de
+desenvolvimento, não para um servidor. Use
+[Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/authentication)
+(credenciais de curta duração) quando o ambiente oferecer um provedor de
+identidade; caso contrário, uma API key própria do serviço em um cofre de segredos.
 
 ## Inicializar Supabase vazio ou parcial
 

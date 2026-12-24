@@ -41,7 +41,7 @@ public class PhotoAnalysisServiceTests
     }
 
     [Fact]
-    public async Task AnalyzePhoto_ExecutesYoloAndQwenLlm_UpdatesMilestoneProgress()
+    public async Task AnalyzePhoto_ExecutesYoloAndLlm_UpdatesMilestoneProgress()
     {
         // Arrange
         using var context = CreateInMemoryDbContext();
@@ -70,7 +70,7 @@ public class PhotoAnalysisServiceTests
         await context.SaveChangesAsync();
 
         var mockDetector = new Mock<IDetector>();
-        mockDetector.Setup(d => d.DetectByUrlAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        mockDetector.Setup(d => d.DetectAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DetectorResult(
                 "img-1",
                 new List<DetectedElementDto>
@@ -110,7 +110,7 @@ public class PhotoAnalysisServiceTests
         );
 
         // Act
-        var result = await service.AnalyzePhotoAsync(photo.Id);
+        var result = await service.AnalyzePhotoAsync(photo.Id, [0xFF, 0xD8, 0xFF]);
 
         // Assert
         Assert.NotNull(result);

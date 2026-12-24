@@ -130,12 +130,10 @@ public class PhotoAnalysisService : IPhotoAnalysisService
 
             analysis.DetectedElementsJson = JsonSerializer.Serialize(detectorResult.Detections);
 
-            // 2. Prepare multimodal prompt for Qwen3-VL
-            var base64List = new List<string>();
-            if (photoBytes != null && photoBytes.Length > 0)
-            {
-                base64List.Add(Convert.ToBase64String(photoBytes));
-            }
+            // 2. Prepare multimodal prompt
+            if (photoBytes == null || photoBytes.Length == 0)
+                throw new LlmException("A imagem da foto não está disponível para análise. Envie a foto pela análise direta.");
+            var base64List = new List<string> { Convert.ToBase64String(photoBytes) };
 
             var detectionsSummary = string.Join(", ", detectorResult.Detections.Select(d => $"{d.Label} ({d.Confidence:P0})"));
 
@@ -160,7 +158,7 @@ Analyze this construction site photo and return a JSON object with:
 }}";
 
             var llmResponse = await _llmProvider.GenerateStructuredAsync<StructuredPhotoAnalysisLlmOutput>(
-                new LlmPrompt(systemPrompt, userPrompt, base64List, Temperature: 0.1),
+                new LlmPrompt(systemPrompt, userPrompt, base64List),
                 ct
             );
 
@@ -254,7 +252,7 @@ Analyze this construction site photo and return a JSON object with:
   ""modelConfidence"": 0
 }}";
 
-            var prompt = new LlmPrompt(systemPrompt, userPrompt, new List<string> { base64 }, Temperature: 0.1);
+            var prompt = new LlmPrompt(systemPrompt, userPrompt, new List<string> { base64 });
             var llmResponse = await _llmProvider.GenerateStructuredAsync<StructuredPhotoAnalysisLlmOutput>(prompt, ct);
 
             if (llmResponse.Success && llmResponse.Data != null)
@@ -274,7 +272,7 @@ Analyze this construction site photo and return a JSON object with:
 
                 return new DirectPhotoAnalysisResult(
                     Success: true,
-                    ModelUsed: _llmProvider.ProviderName + " (" + (llmResponse.TotalTokens > 0 ? $"{llmResponse.TotalTokens} tokens" : "qwen3-vl:8b") + ")",
+                    ModelUsed: _llmProvider.ProviderName + " (" + _llmProvider.ModelName + ")",
                     MilestoneDetected: stageName,
                     EstimatedProgressDelta: overallProgress,
                     OverallMilestoneProgress: stageProgress,
@@ -313,7 +311,7 @@ Analyze this construction site photo and return a JSON object with:
                 QualityIssues: new(),
                 RecommendedActions: new(),
                 ModelConfidence: 0,
-                ErrorMessage: ex.Message,
+                ErrorMessage: ex is LlmException or InvalidDataException ? ex.Message : "Falha inesperada na análise da foto.",
                 ProcessedAt: DateTime.UtcNow,
                 ScheduleDescription: "",
                 StageProgressPercent: null,
