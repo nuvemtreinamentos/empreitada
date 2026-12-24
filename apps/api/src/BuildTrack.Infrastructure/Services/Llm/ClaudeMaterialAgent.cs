@@ -19,11 +19,15 @@ public class MaterialExtractorOptions
     public int AgentVersion { get; set; } = 2;
     public string EnvironmentId { get; set; } = "env_01GB44d1D7XEJ4pQVRyc8LWK";
     public int TimeoutSeconds { get; set; } = 900;
+    public string Model { get; set; } = "claude-haiku-5-5";
+    public string Effort { get; set; } = "low";
+    public string Speed { get; set; } = "fast";
 }
 
 /// <summary>Runs the Claude Managed Agent that extracts materials, through the Files and Sessions APIs.</summary>
 public class ClaudeMaterialAgent : IMaterialAgent
 {
+    private const string RequiredMaterialModel = "claude-haiku-5-5";
     private readonly HttpClient _httpClient;
     private readonly ILogger<ClaudeMaterialAgent> _logger;
     private readonly ClaudeOptions _claude = new();
@@ -37,6 +41,9 @@ public class ClaudeMaterialAgent : IMaterialAgent
         _logger = logger;
         configuration.GetSection("Claude").Bind(_claude);
         configuration.GetSection("Claude:MaterialExtractor").Bind(_options);
+        _options.Model = RequiredMaterialModel;
+        _options.Effort = "low";
+        _options.Speed = "fast";
         _apiKey = configuration["ANTHROPIC_API_KEY"];
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;
     }
@@ -53,7 +60,7 @@ public class ClaudeMaterialAgent : IMaterialAgent
         var fileIds = new List<string>();
         try
         {
-            foreach (var file in files)
+            var uploadTasks = files.Select(async file =>
             {
                 using var stream = new MemoryStream(file.Content, writable: false);
                 var uploaded = await Client.Files.Upload(new FileUploadParams
@@ -63,15 +70,28 @@ public class ClaudeMaterialAgent : IMaterialAgent
                         Stream = stream, FileName = file.FileName, ContentType = new(file.ContentType)
                     }
                 }, ct);
-                fileIds.Add(uploaded.ID);
-            }
+                return (file.FileName, uploaded.ID);
+            }).ToArray();
+
+            var uploads = await Task.WhenAll(uploadTasks);
+            fileIds.AddRange(uploads.Select(upload => upload.ID));
+
+            using var modelJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+            {
+                id = _options.Model,
+                effort = _options.Effort,
+                speed = _options.Speed
+            }));
+            var agentOverride = new BetaManagedAgentsAgentWithOverridesParams
+            {
+                ID = _options.AgentId,
+                Version = _options.AgentVersion,
+                Model = new Anthropic.Models.Beta.Sessions.Model(modelJson.RootElement.Clone())
+            };
 
             var session = await Client.Beta.Sessions.Create(new SessionCreateParams
             {
-                Agent = new BetaManagedAgentsAgentParams
-                {
-                    ID = _options.AgentId, Version = _options.AgentVersion
-                },
+                Agent = agentOverride,
                 EnvironmentID = _options.EnvironmentId,
                 Title = "Extração de materiais",
                 Resources = files.Select((file, index) => (Resource)new BetaManagedAgentsFileResourceParams

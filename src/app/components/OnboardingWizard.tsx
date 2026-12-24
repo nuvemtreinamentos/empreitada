@@ -555,6 +555,26 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
   return (
     <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
+      {isExtractingBom && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Extração de materiais em andamento"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <Loader2 className="h-7 w-7 animate-spin" />
+            </div>
+            <h3 className="mt-4 text-base font-bold text-slate-900">
+              Extraindo a lista de materiais
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              A análise continua em segundo plano. Aguarde a confirmação antes de continuar ou fechar esta página.
+            </p>
+          </div>
+        </div>
+      )}
       <button
         type="button"
         onClick={onCancel}
@@ -1591,7 +1611,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   </span>
                 </div>
                 <p className="text-xs text-slate-300">
-                  O agente "Extrator de materiais de obra" analisa PDFs e imagens (PNG, JPEG, WebP) e lista materiais, divergências e pendências, sem preços nem margem de perda. A extração leva alguns minutos. Os documentos são enviados à Anthropic.
+                  O agente "Extrator de materiais de obra" analisa PDFs e imagens (PNG, JPEG, WebP) com Haiku 5.5 e lista materiais, divergências e pendências, sem preços nem margem de perda. Durante a extração, a tela fica bloqueada até a conclusão. Os documentos são enviados à Anthropic.
                 </p>
                 <div className="text-[11px] text-slate-400 flex items-center space-x-3 pt-1">
                   <span>Pranchas consolidadas: <strong>{(['executive', 'structural', 'electrical', 'plumbing'] as const).reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0)} arquivos</strong></span>

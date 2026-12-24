@@ -56,7 +56,7 @@ async function readError(response: Response): Promise<string> {
 export async function extractMaterials(
   files: { file: File; category: string }[],
   context: ExtractionContext,
-  pollMs = 4000,
+  pollMs = 2000,
 ): Promise<MaterialReport> {
   const form = new FormData();
   for (const { file, category } of files) {

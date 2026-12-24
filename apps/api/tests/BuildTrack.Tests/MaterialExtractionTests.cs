@@ -113,9 +113,12 @@ public class MaterialExtractionTests
         {
             var root = request.RootElement;
             Assert.Equal("agent_01TouVJcPc7JmVS1tAMnRHbg", root.GetProperty("agent").GetProperty("id").GetString());
-            Assert.Equal("agent", root.GetProperty("agent").GetProperty("type").GetString());
+            Assert.Equal("agent_with_overrides", root.GetProperty("agent").GetProperty("type").GetString());
             Assert.Equal(2, root.GetProperty("agent").GetProperty("version").GetInt32());
             Assert.Equal("env_01GB44d1D7XEJ4pQVRyc8LWK", root.GetProperty("environment_id").GetString());
+            Assert.Equal("claude-haiku-5-5", root.GetProperty("agent").GetProperty("model").GetProperty("id").GetString());
+            Assert.Equal("low", root.GetProperty("agent").GetProperty("model").GetProperty("effort").GetString());
+            Assert.Equal("fast", root.GetProperty("agent").GetProperty("model").GetProperty("speed").GetString());
             Assert.Equal("file", root.GetProperty("resources")[0].GetProperty("type").GetString());
             Assert.Equal("/planta (2).pdf", root.GetProperty("resources")[1].GetProperty("mount_path").GetString());
             Assert.Equal("user.message", root.GetProperty("initial_events")[0].GetProperty("type").GetString());

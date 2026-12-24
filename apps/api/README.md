@@ -64,6 +64,7 @@ identidade; caso contrário, uma API key própria do serviço em um cofre de seg
 A extração usa o agente exportado em `extrator-de-materiais-de-obra/`, já criado na
 plataforma, pelas APIs de Files e Sessions (beta). IDs, versão e tempo limite ficam em
 `Claude:MaterialExtractor`; a API não cria nem altera recursos na plataforma.
+Cada sessão usa somente `claude-haiku-5-5`, com esforço baixo e inferência rápida.
 
 - `POST /api/bom/extractions`: multipart com `files`, `categories`, `projectName`,
   `typology`, `totalAreaM2` e `floorsCount`; responde 202 com o `id` do trabalho.
