@@ -22,4 +22,4 @@ function validConfiguration(): boolean {
 export const supabase = validConfiguration() ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 export const authConfigurationError = supabase
   ? null
-  : "Autenticação indisponível. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY válidos no .env local.";
+  : "O serviço de acesso está indisponível no momento. Tente novamente mais tarde.";

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Lock, Mail, UserPlus, LogIn, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { friendlyAuthError } from '../../lib/user-friendly-errors';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -45,18 +46,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       if (mode === 'signin') {
         const { error } = await signIn(email, password);
         if (error) {
-          setErrorMsg(
-            error.message.includes('Invalid login credentials')
-              ? 'E-mail ou senha inválidos. Verifique seus dados.'
-              : error.message
-          );
+          setErrorMsg(friendlyAuthError(error));
         } else {
           setSuccessMsg('Validando sessão e carregando dados do Supabase...');
         }
       } else {
         const { error, user } = await signUp(email, password);
         if (error) {
-          setErrorMsg(error.message);
+          setErrorMsg(friendlyAuthError(error));
         } else {
           if (user?.identities?.length === 0) {
             setErrorMsg('Este e-mail já está cadastrado. Tente fazer login.');
@@ -70,8 +67,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           }
         }
       }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Ocorreu um erro ao processar sua solicitação.');
+    } catch (err: unknown) {
+      setErrorMsg(friendlyAuthError(err));
     } finally {
       setLoading(false);
     }

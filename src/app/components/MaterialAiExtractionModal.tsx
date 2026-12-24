@@ -225,7 +225,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       setExtractionFeedback(summarizeExtraction(report, newItems.length));
     } catch (e) {
       console.error('Extraction failed:', e);
-      setExtractionFeedback(`⚠️ ${e instanceof Error ? e.message : 'Falha na extração.'}`);
+      setExtractionFeedback('⚠️ Não foi possível processar os materiais no momento. Tente novamente.');
     }
     setIsExtractingBom(false);
   };

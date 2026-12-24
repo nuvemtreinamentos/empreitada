@@ -33,14 +33,14 @@ export class SyncError extends Error {
   }
 }
 const httpCauses: Record<number, string> = {
-  401: "A API recusou a sessão (HTTP 401). Saia e entre novamente; se persistir, confira se a API usa o mesmo projeto Supabase do site.",
-  403: "A API negou o acesso a estes dados (HTTP 403). Saia e entre novamente.",
-  409: "Os dados foram alterados em outra aba ou aparelho (conflito de revisão, HTTP 409). Recarregue a página antes de editar.",
-  503: "A API está em execução, mas não conseguiu acessar o Supabase (HTTP 503). Confira DB_PASSWORD e SUPABASE_URL da API e a conexão com o banco.",
+  401: "Sua sessão expirou. Saia e entre novamente.",
+  403: "Você não tem acesso a estes dados. Entre novamente com sua conta.",
+  409: "Os dados foram alterados em outra aba ou aparelho. Recarregue a página antes de editar.",
+  503: "O serviço está temporariamente indisponível. Tente novamente em alguns instantes.",
 };
 export class SupabaseSchemaRequiredError extends SyncError {
   constructor() {
-    super("O banco Supabase ainda não tem o schema necessário ou está desatualizado. Peça ao administrador para executar integralmente supabase/bootstrap_api.sql atualizado no SQL Editor do Supabase e recarregue. Dados locais não confirmados foram preservados.");
+    super("Não foi possível carregar todos os recursos da conta. Atualize o sistema e tente novamente. Seus dados não confirmados foram preservados.");
     this.name = "SupabaseSchemaRequiredError";
   }
 }
@@ -95,7 +95,7 @@ async function request(store: UserStore, path: string, init?: RequestInit): Prom
       if (body && typeof body === "object" && "code" in body && body.code === "SUPABASE_SCHEMA_REQUIRED")
         throw new SupabaseSchemaRequiredError();
     }
-    throw new SyncError(httpCauses[response.status] ?? `Supabase: operação não confirmada pela API (HTTP ${response.status}).`);
+    throw new SyncError(httpCauses[response.status] ?? "Não foi possível confirmar os dados no momento. Tente novamente.");
   }
   return response;
 }
@@ -188,8 +188,8 @@ async function run(userId: string, store: UserStore): Promise<void> {
           if (store.values.get(change.key) === change.value) {
             try {
               store.values.set(change.key, await visible(store, value));
-            } catch (error) {
-              throw new Error(`Dados gravados no Supabase, mas a exibição dos arquivos falhou. ${error instanceof Error ? error.message : "Link privado indisponível."}`);
+            } catch {
+              throw new SyncError("Os dados foram confirmados, mas não foi possível preparar os arquivos anexados. Tente sincronizar novamente.");
             }
           }
         }
@@ -197,7 +197,10 @@ async function run(userId: string, store: UserStore): Promise<void> {
         notify();
       }
     } catch (error) {
-      store.error = error instanceof Error ? error.message : "Não foi possível confirmar dados no Supabase.";
+      store.error =
+        error instanceof SyncError
+          ? error.message
+          : "Não foi possível confirmar os dados no momento. Tente novamente.";
       notify();
     } finally {
       store.flight = null;

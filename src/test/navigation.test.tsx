@@ -94,9 +94,9 @@ describe("Navegação principal", () => {
   it("continua exibindo erro real de sincronização e ação para tentar novamente", async () => {
     vi.spyOn(apiClient, "apiFetch").mockResolvedValue(new Response(null, { status: 503 }));
     getUserStorage().setItem("buildtrack_projects", "[]");
-    await expect(flushUserStorage()).rejects.toThrow("503");
+    await expect(flushUserStorage()).rejects.toThrow("temporariamente indisponível");
     const { unmount } = render(<UserDataSyncStatus />);
-    expect(screen.getByRole("alert")).toHaveTextContent("HTTP 503");
+    expect(screen.getByRole("alert")).toHaveTextContent("temporariamente indisponível");
     expect(screen.getByRole("button", { name: /tentar sincronizar/i })).toBeVisible();
     unmount();
     vi.restoreAllMocks();

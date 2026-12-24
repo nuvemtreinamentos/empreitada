@@ -134,9 +134,9 @@ export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
         if (!controller.signal.aborted) {
           console.error("Falha ao consultar clima da obra:", cause);
           setError(
-            cause instanceof Error
-              ? cause.message
-              : "Previsão indisponível. A consulta será repetida automaticamente.",
+            cause instanceof Error && cause.message.includes("Localização do cadastro")
+              ? "A localização da obra está ambígua. Corrija a cidade e o estado no cadastro."
+              : "Previsão indisponível no momento. A consulta será repetida automaticamente.",
           );
         }
       } finally {

@@ -80,7 +80,7 @@ describe("Clima automático no cadastro da obra", () => {
   it("exibe erro explícito sem inventar previsão do provedor", async () => {
     vi.mocked(loadWeatherForecast).mockRejectedValue(new Error("Provider offline"));
     render(<ProjectWeatherRow project={project} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Provider offline");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Previsão indisponível");
     expect(screen.queryByText(/^Hoje/)).not.toBeInTheDocument();
   });
   it("mantém clima em cada linha sem expandir a obra e fora da home", async () => {

@@ -343,7 +343,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       console.error('Error contacting the vision backend:', err);
       clearTimeout(stepTimer1);
       clearTimeout(stepTimer2);
-      alert(`Não foi possível analisar a foto: ${err instanceof Error ? err.message : 'erro desconhecido'}.`);
+      alert('Não foi possível analisar a foto no momento. Tente novamente em instantes.');
     } finally {
       setIsAnalyzing(false);
       setAnalysisProgress(100);

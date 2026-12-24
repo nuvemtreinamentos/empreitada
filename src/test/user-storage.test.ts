@@ -62,7 +62,7 @@ describe("Persistência Supabase por usuário", () => {
     localStorage.setItem("buildtrack_user:a:projects", "own");
     const normal = api.spy.getMockImplementation()!;
     api.spy.mockImplementation(async (path, init) => init?.method === "PUT" ? new Response(null, { status: 503 }) : normal(path, init));
-    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("503");
+    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("temporariamente indisponível");
     expect(localStorage.getItem("buildtrack_user:a:projects")).toBe("own");
     expect(getStorageSyncStatus().ready).toBe(false);
   });
@@ -71,7 +71,7 @@ describe("Persistência Supabase por usuário", () => {
     const normal = api.spy.getMockImplementation()!;
     api.spy.mockImplementation(async (path, init) => init?.method === "PUT" ? new Response(null, { status: 503 }) : normal(path, init));
     getUserStorage().setItem("projects", "pending");
-    await expect(flushUserStorage()).rejects.toThrow("503");
+    await expect(flushUserStorage()).rejects.toThrow("temporariamente indisponível");
     expect(getStorageSyncStatus().pending).toBe(1);
     expect(localStorage.length).toBe(0);
     api.spy.mockImplementation(normal);
@@ -95,7 +95,7 @@ describe("Persistência Supabase por usuário", () => {
     api.spy.mockImplementation(async (path, init) => path === "/api/user-files/resolve"
       ? new Response(null, { status: 503 }) : normal(path, init));
     getUserStorage().setItem("photos", JSON.stringify([{ image: "data:image/png;base64,YQ==" }]));
-    await expect(flushUserStorage()).rejects.toThrow("Dados gravados no Supabase");
+    await expect(flushUserStorage()).rejects.toThrow("dados foram confirmados");
     expect(api.users.get("a")!.get("photos")!.value).toContain("supabase-file:");
     api.spy.mockImplementation(normal);
     await retryUserStorage();
@@ -128,14 +128,14 @@ describe("Persistência Supabase por usuário", () => {
     const normal = api.spy.getMockImplementation()!;
     api.spy.mockImplementation(async (path, init) => path === "/api/legacy-data/quarantine"
       ? new Response(null, { status: 503 }) : normal(path, init));
-    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("503");
+    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("temporariamente indisponível");
     expect(localStorage.getItem("buildtrack_old")).toBe("unowned");
     expect(api.users.get("a")?.has("buildtrack_old")).toBe(false);
   });
   it("schema ausente é acionável e não remove registros locais", async () => {
     localStorage.setItem("buildtrack_user:a:projects", "preserve");
     api.spy.mockResolvedValue(Response.json({ code: "SUPABASE_SCHEMA_REQUIRED" }, { status: 503 }));
-    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("supabase/bootstrap_api.sql");
+    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("todos os recursos da conta");
     expect(localStorage.getItem("buildtrack_user:a:projects")).toBe("preserve");
     expect(getStorageSyncStatus().ready).toBe(false);
   });

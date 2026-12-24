@@ -41,10 +41,10 @@ describe('material extraction', () => {
     expect(fetch).toHaveBeenLastCalledWith('/api/bom/extractions/x');
   });
 
-  it('surfaces the server error instead of returning data', async () => {
+  it('exibe uma mensagem amigável em vez de detalhes internos do servidor', async () => {
     vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(
       Response.json({ id: 'x', status: 'failed', error: 'Sem credencial' }, { status: 202 }),
     );
-    await expect(extractMaterials([], {}, 1)).rejects.toThrow('Sem credencial');
+    await expect(extractMaterials([], {}, 1)).rejects.toThrow('Nenhum dado foi importado');
   });
 });

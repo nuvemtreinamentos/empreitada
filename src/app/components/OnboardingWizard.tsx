@@ -374,7 +374,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       setExtractionSourceInfo(summarizeExtraction(report, newItems.length));
     } catch (e) {
       console.error('Extraction failed:', e);
-      setExtractionSourceInfo(`⚠️ ${e instanceof Error ? e.message : 'Falha na extração.'} Você também pode cadastrar os insumos manualmente.`);
+      setExtractionSourceInfo('⚠️ Não foi possível processar os materiais no momento. Tente novamente ou cadastre os insumos manualmente.');
     }
     setIsExtractingBom(false);
   };

@@ -36,7 +36,7 @@ vi.mock("../app/services/supabaseClient", () => ({
       : null;
   },
   get authConfigurationError() {
-    return sdk.configured ? null : "Autenticação indisponível: configure o .env.";
+    return sdk.configured ? null : "O serviço de acesso está indisponível no momento. Tente novamente mais tarde.";
   },
 }));
 
@@ -155,15 +155,15 @@ describe("Sessão Supabase sem bypass", () => {
       </AuthProvider>,
     );
     expect(await screen.findByText("Deslogado")).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("configure o .env");
+    expect(screen.getByRole("alert")).toHaveTextContent("indisponível");
     expect(sdk.getSession).not.toHaveBeenCalled();
     expect(getSessionAccessToken()).toBeNull();
   });
   it.each([
     ["API fora do ar", () => Promise.reject(new TypeError("Failed to fetch")), "não está respondendo"],
-    ["banco indisponível", () => Promise.resolve(new Response(null, { status: 503 })), "DB_PASSWORD"],
-    ["token recusado pela API", () => Promise.resolve(new Response(null, { status: 401 })), "recusou a sessão"],
-    ["schema ausente", () => Promise.resolve(Response.json({ code: "SUPABASE_SCHEMA_REQUIRED" }, { status: 503 })), "supabase/bootstrap_api.sql"],
+    ["banco indisponível", () => Promise.resolve(new Response(null, { status: 503 })), "temporariamente indisponível"],
+    ["token recusado pela API", () => Promise.resolve(new Response(null, { status: 401 })), "sessão expirou"],
+    ["schema ausente", () => Promise.resolve(Response.json({ code: "SUPABASE_SCHEMA_REQUIRED" }, { status: 503 })), "todos os recursos da conta"],
   ])("mantém o login e explica a causa: %s", async (_name, respond, message) => {
     sdk.getSession.mockResolvedValue({ data: { session }, error: null });
     vi.spyOn(apiClient, "apiFetch").mockImplementation(respond);

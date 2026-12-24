@@ -48,8 +48,8 @@ const MAX_CONSECUTIVE_ERRORS = 5;
 const MAX_WAIT_MS = 20 * 60 * 1000;
 
 async function readError(response: Response): Promise<string> {
-  const body = await response.json().catch(() => null);
-  return body?.error || `Falha no serviço de extração (HTTP ${response.status}).`;
+  await response.json().catch(() => null);
+  return "Não foi possível iniciar a extração no momento. Tente novamente.";
 }
 
 /** Sends the original files to the extraction agent and waits for its report. */
@@ -87,7 +87,7 @@ export async function extractMaterials(
   }
 
   if (extraction.status !== 'completed' || !extraction.report) {
-    throw new Error(extraction.error || 'A extração falhou. Nenhum dado foi importado.');
+    throw new Error('Não foi possível concluir a extração. Nenhum dado foi importado.');
   }
   return extraction.report;
 }

@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AuthError, type User, type Session } from "@supabase/supabase-js";
 import { supabase, authConfigurationError } from "../services/supabaseClient";
-import { setStorageUser, hydrateUserStorage, flushUserStorage, refreshStorageToken } from "../services/userStorage";
+import { setStorageUser, hydrateUserStorage, flushUserStorage, refreshStorageToken, SyncError } from "../services/userStorage";
+import { friendlyOperationError } from "../../lib/user-friendly-errors";
 
 interface AuthContextValue {
   user: User | null;
@@ -88,7 +89,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (isMounted && version === revision) {
           if (validated) {
             console.warn("Falha ao carregar os dados da conta:", cause);
-            setSyncError(cause instanceof Error ? cause.message : "Não foi possível carregar os dados da conta.");
+            setSyncError(
+              cause instanceof SyncError
+                ? cause.message
+                : friendlyOperationError(cause, "Não foi possível carregar os dados da conta. Tente novamente."),
+            );
             setAuthError(null);
             setSession(next);
             setUser(validated);

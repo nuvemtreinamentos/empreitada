@@ -751,11 +751,6 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <p className="text-sm text-slate-600 mb-4">
               Não foi possível carregar a página completamente. Tente recarregar ou retornar à página inicial.
             </p>
-            {this.state.error && (
-              <pre className="text-xs text-left bg-slate-100 p-3 rounded-lg overflow-x-auto text-slate-800 mb-4 max-h-40">
-                {this.state.error.message}
-              </pre>
-            )}
             <button
               type="button"
               onClick={() => {

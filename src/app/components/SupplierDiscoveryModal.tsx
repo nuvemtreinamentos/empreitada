@@ -128,7 +128,7 @@ export const SupplierDiscoveryModal: React.FC<SupplierDiscoveryModalProps> = ({
       }
     } catch (err) {
       console.error('Erro na busca de fornecedores:', err);
-      setSearchFeedback(`Não foi possível buscar fornecedores: ${err instanceof Error ? err.message : 'erro desconhecido'}.`);
+      setSearchFeedback('Não foi possível buscar fornecedores no momento. Verifique sua conexão e tente novamente.');
     } finally {
       setIsSearching(false);
     }
