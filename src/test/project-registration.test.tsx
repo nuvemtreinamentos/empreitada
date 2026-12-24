@@ -62,11 +62,20 @@ describe("Cadastro de projeto", () => {
     expect(screen.queryByLabelText("Nome do envolvido 2")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /2\. localização/i }));
-    for (const select of screen.getAllByRole("combobox")) expect(select).toHaveValue("");
+    for (const select of screen.getAllByRole("combobox").filter((element) => element.tagName === "SELECT")) {
+      expect(select).toHaveValue("");
+    }
+    const ufSelect = screen.getByLabelText("Estado (UF)") as HTMLSelectElement;
+    expect(ufSelect.options).toHaveLength(28);
+    expect(within(ufSelect).getByRole("option", { name: "Acre (AC)" })).toBeInTheDocument();
+    expect(within(ufSelect).getByRole("option", { name: "Tocantins (TO)" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Estado (UF)"), { target: { value: "SP" } });
-    fireEvent.change(screen.getByLabelText("Município / Cidade"), {
-      target: { value: "Campinas" },
-    });
+    const cityInput = screen.getByLabelText("Município / Cidade") as HTMLInputElement;
+    expect(cityInput).not.toBeDisabled();
+    fireEvent.change(cityInput, { target: { value: "Camp" } });
+    expect(screen.getByRole("option", { name: "Campinas" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Campinas" }));
+    expect(cityInput).toHaveValue("Campinas");
     fireEvent.click(screen.getByRole("button", { name: /5\. etapas construtivas/i }));
     const stages = [
       ["Estudo de viabilidade", 1], ["Projetos", 5], ["Licenciamento", 2],

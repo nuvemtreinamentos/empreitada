@@ -35,6 +35,10 @@ import { persistSourceFiles } from '../services/userStorage';
 import { MaterialReport, extractMaterials, summarizeExtraction, toBomItems } from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
 import { rebalanceWeights } from '../utils/projectProgress';
+import {
+  BRAZILIAN_UFS,
+  BRAZIL_MUNICIPALITIES_BY_UF,
+} from '../../data/brazilMunicipalities';
 
 export interface WizardFormData {
   name: string;
@@ -117,6 +121,7 @@ export interface SupplierItem {
 export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }) => {
   const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState(1);
+  const [cityMenuOpen, setCityMenuOpen] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState<WizardFormData>(() => ({
@@ -531,6 +536,23 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     { num: 8, title: t.onboarding.step8, icon: Rocket }
   ];
 
+  const normalizeMunicipalitySearch = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  const municipalityQuery = normalizeMunicipalitySearch(formData.city);
+  const municipalitySuggestions = formData.state
+    ? (BRAZIL_MUNICIPALITIES_BY_UF[formData.state] ?? [])
+        .filter((municipality) => {
+          if (!municipalityQuery) return true;
+          return normalizeMunicipalitySearch(municipality).includes(municipalityQuery);
+        })
+        .slice(0, 8)
+    : [];
+
   return (
     <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
       <button
@@ -699,29 +721,80 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <select
                   id="project-state"
                   value={formData.state}
-                  onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                  onChange={(e) => {
+                    setFormData((previous) => ({
+                      ...previous,
+                      state: e.target.value,
+                      city: '',
+                    }));
+                    setCityMenuOpen(false);
+                  }}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
                 >
                   <option value="">Selecione o estado</option>
-                  <option value="SP">São Paulo (SP)</option>
-                  <option value="RJ">Rio de Janeiro (RJ)</option>
-                  <option value="MG">Minas Gerais (MG)</option>
-                  <option value="PR">Paraná (PR)</option>
-                  <option value="SC">Santa Catarina (SC)</option>
-                  <option value="RS">Rio Grande do Sul (RS)</option>
-                  <option value="GO">Goiás (GO)</option>
-                  <option value="BA">Bahia (BA)</option>
+                  {BRAZILIAN_UFS.map((uf) => (
+                    <option key={uf.sigla} value={uf.sigla}>
+                      {uf.nome} ({uf.sigla})
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div className="md:col-span-2">
+              <div className="relative md:col-span-2">
                 <label htmlFor="project-city" className="block text-xs font-semibold text-slate-700 mb-1">Município / Cidade</label>
                 <input
                   id="project-city"
                   type="text"
                   value={formData.city}
-                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={cityMenuOpen}
+                  aria-controls="municipality-options"
+                  autoComplete="off"
+                  placeholder={formData.state ? 'Digite o município' : 'Selecione o estado primeiro'}
+                  disabled={!formData.state}
+                  onFocus={() => setCityMenuOpen(Boolean(formData.state))}
+                  onChange={(e) => {
+                    setFormData((previous) => ({ ...previous, city: e.target.value }));
+                    setCityMenuOpen(Boolean(formData.state));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setCityMenuOpen(false);
+                    if (e.key === 'Enter' && municipalitySuggestions.length === 1) {
+                      e.preventDefault();
+                      setFormData((previous) => ({
+                        ...previous,
+                        city: municipalitySuggestions[0],
+                      }));
+                      setCityMenuOpen(false);
+                    }
+                  }}
+                  onBlur={() => window.setTimeout(() => setCityMenuOpen(false), 100)}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
                 />
+                {cityMenuOpen && municipalitySuggestions.length > 0 && (
+                  <div
+                    id="municipality-options"
+                    role="listbox"
+                    className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                  >
+                    {municipalitySuggestions.map((municipality) => (
+                      <button
+                        key={municipality}
+                        type="button"
+                        role="option"
+                        aria-selected={formData.city === municipality}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setFormData((previous) => ({ ...previous, city: municipality }));
+                          setCityMenuOpen(false);
+                        }}
+                        className="block w-full px-3 py-2 text-left text-xs text-slate-700 hover:bg-amber-50 hover:text-slate-950"
+                      >
+                        {municipality}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
