@@ -1601,27 +1601,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
             </div>
 
             {/* AI Extraction Trigger Card */}
-            <div className="bg-linear-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-4 rounded-2xl shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 border border-slate-700">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2">
-                  <Sparkles className="h-5 w-5 text-amber-400 animate-pulse" />
-                  <span className="font-bold text-sm text-white">Extração Automática de Quantitativos com Claude</span>
-                  <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded font-mono">
-                    Anthropic
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300">
-                  O agente "Extrator de materiais de obra" analisa PDFs e imagens (PNG, JPEG, WebP) com Haiku 5.5 e lista materiais, divergências e pendências, sem preços nem margem de perda. Durante a extração, a tela fica bloqueada até a conclusão. Os documentos são enviados à Anthropic.
-                </p>
-                <div className="text-[11px] text-slate-400 flex items-center space-x-3 pt-1">
-                  <span>Pranchas consolidadas: <strong>{(['executive', 'structural', 'electrical', 'plumbing'] as const).reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0)} arquivos</strong></span>
-                  <span>•</span>
-                  <span>Área Base: <strong>{formData.totalAreaM2} m²</strong></span>
-                  <span>•</span>
-                  <span>Pavimentos: <strong>{formData.floorsCount}</strong></span>
-                </div>
-              </div>
-
+            <div className="flex w-full justify-center">
               <button
                 type="button"
                 onClick={handleExtractWithAi}
