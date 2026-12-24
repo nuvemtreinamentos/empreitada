@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { AuthError, type User, type Session } from "@supabase/supabase-js";
 import { supabase, authConfigurationError } from "../services/supabaseClient";
-import { setStorageUser, hydrateUserStorage, flushUserStorage } from "../services/userStorage";
+import { setStorageUser, hydrateUserStorage, flushUserStorage, SupabaseSchemaRequiredError } from "../services/userStorage";
 
 interface AuthContextValue {
   user: User | null;
@@ -71,7 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.warn("Falha ao validar sessão Supabase:", cause);
           currentSessionToken = null;
           setStorageUser(null);
-          setAuthError(validated
+          setAuthError(cause instanceof SupabaseSchemaRequiredError ? cause.message : validated
             ? "Não foi possível carregar/importar os dados do Supabase. Dados locais não confirmados foram preservados. Recarregue para tentar novamente."
             : "Não foi possível validar sua sessão. Entre novamente.");
         }

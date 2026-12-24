@@ -132,4 +132,11 @@ describe("Persistência Supabase por usuário", () => {
     expect(localStorage.getItem("buildtrack_old")).toBe("unowned");
     expect(api.users.get("a")?.has("buildtrack_old")).toBe(false);
   });
+  it("schema ausente é acionável e não remove registros locais", async () => {
+    localStorage.setItem("buildtrack_user:a:projects", "preserve");
+    api.spy.mockResolvedValue(Response.json({ code: "SUPABASE_SCHEMA_REQUIRED" }, { status: 503 }));
+    await expect(hydrateUserStorage("a", "a")).rejects.toThrow("supabase/bootstrap_api.sql");
+    expect(localStorage.getItem("buildtrack_user:a:projects")).toBe("preserve");
+    expect(getStorageSyncStatus().ready).toBe(false);
+  });
 });

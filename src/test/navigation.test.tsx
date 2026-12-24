@@ -1,20 +1,20 @@
 import React from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
 import { setStorageUser, hydrateUserStorage } from "../app/services/userStorage";
 import { installRemoteDataFixture } from "./remote-data-fixture";
 
-const authState = vi.hoisted(() => ({ authenticated: true, loading: false }));
+const authState = vi.hoisted(() => ({ authenticated: true, loading: false, authError: null as string | null, signIn: vi.fn() }));
 vi.mock("../app/context/AuthContext", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
   useAuth: () => ({
     user: authState.authenticated ? { id: "test-user", email: "test@example.test" } : null,
     session: authState.authenticated ? { access_token: "simulated-session" } : null,
     loading: authState.loading,
-    authError: null,
+    authError: authState.authError,
     signOut: vi.fn(),
-    signIn: vi.fn(),
+    signIn: authState.signIn,
     signUp: vi.fn(),
   }),
   getSessionAccessToken: () => null,
@@ -40,6 +40,8 @@ describe("Navegação principal", () => {
     await hydrateUserStorage("test-user", "test-user");
     authState.authenticated = true;
     authState.loading = false;
+    authState.authError = null;
+    authState.signIn.mockResolvedValue({ error: null });
   });
 
   it("exibe o botão Entrar no cabeçalho, as 3 opções na barra de navegação e a explicação na página inicial com botão Começar", () => {
@@ -67,6 +69,15 @@ describe("Navegação principal", () => {
     expect(within(main).queryByText(/nenhuma obra cadastrada/i)).not.toBeInTheDocument();
   });
 
+  it("home pública não mostra falha de dados; acesso interno mostra diagnóstico no login", () => {
+    authState.authenticated = false;
+    authState.authError = "Execute supabase/bootstrap_api.sql no SQL Editor.";
+    render(<App />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /começar/i })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^entrar$/i }));
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("supabase/bootstrap_api.sql");
+  });
   it("botão Começar exige autenticação mesmo com precificação persistida", () => {
     authState.authenticated = false;
     const { unmount } = render(<App />);
@@ -86,6 +97,20 @@ describe("Navegação principal", () => {
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: /começar/i }));
     expect(screen.getByRole("dialog")).toBeVisible();
     expect(screen.queryByRole("button", { name: /novo projeto/i })).not.toBeInTheDocument();
+  });
+  it("login não anuncia sucesso nem fecha antes de carregar os dados", async () => {
+    authState.authenticated = false;
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /^entrar$/i }));
+    fireEvent.change(screen.getByLabelText("E-mail *"), { target: { value: "fixture@example.test" } });
+    fireEvent.change(screen.getByLabelText("Senha *"), { target: { value: "test-only-password" } });
+    fireEvent.click(screen.getByRole("button", { name: /entrar no sistema/i }));
+    await waitFor(() => expect(screen.getByText(/validando sessão e carregando dados/i)).toBeVisible());
+    expect(screen.queryByText("Autenticado com sucesso!")).not.toBeInTheDocument();
+    authState.authError = "Execute supabase/bootstrap_api.sql no SQL Editor.";
+    rerender(<App />);
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("SQL Editor");
+    expect(screen.queryByText(/validando sessão e carregando dados/i)).not.toBeInTheDocument();
   });
 
   it("navega para a listagem de Obras pela barra superior e exibe o botão Novo Projeto", () => {

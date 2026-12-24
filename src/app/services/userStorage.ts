@@ -26,6 +26,12 @@ export interface SyncStatus {
   error: string | null;
   archives: number;
 }
+export class SupabaseSchemaRequiredError extends Error {
+  constructor() {
+    super("O banco Supabase ainda não tem o schema necessário ou está desatualizado. Peça ao administrador para executar integralmente supabase/bootstrap_api.sql atualizado no SQL Editor do Supabase e recarregue. Dados locais não confirmados foram preservados.");
+    this.name = "SupabaseSchemaRequiredError";
+  }
+}
 
 let currentUserId: string | null = null;
 const stores = new Map<string, UserStore>();
@@ -65,6 +71,11 @@ async function request(store: UserStore, path: string, init?: RequestInit): Prom
     headers,
   });
   if (!response.ok) {
+    if (response.status === 503) {
+      const body: unknown = await response.json().catch(() => null);
+      if (body && typeof body === "object" && "code" in body && body.code === "SUPABASE_SCHEMA_REQUIRED")
+        throw new SupabaseSchemaRequiredError();
+    }
     throw new Error(`Supabase: operação não confirmada pela API (HTTP ${response.status}).`);
   }
   return response;

@@ -39,7 +39,7 @@ const STORAGE_KEY = 'buildtrack_projects';
 
 const DashboardContent: React.FC = () => {
   const { t } = useTranslation();
-  const { user, session, loading: authLoading, authError, signOut } = useAuth();
+  const { user, session, loading: authLoading, signOut } = useAuth();
   const authenticated = Boolean(user && session);
   const userStorage = getUserStorage();
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -446,7 +446,6 @@ const DashboardContent: React.FC = () => {
       {/* Main Content Area */}
       <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
         {dataError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{dataError}</p>}
-        {authError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{authError}</p>}
         {currentView === 'pricing' ? (
           <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />
         ) : (

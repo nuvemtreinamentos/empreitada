@@ -140,9 +140,21 @@ app.Use(async (context, next) =>
     }
     catch (Exception exception) when (exception is DbUpdateException or NpgsqlException)
     {
-        app.Logger.LogWarning("Remote database operation failed ({ExceptionType}).", exception.GetType().Name);
+        var databaseError = exception as PostgresException ?? exception.InnerException as PostgresException;
+        var missingSchema = databaseError?.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn;
+        app.Logger.LogWarning("Remote database operation failed ({ExceptionType}, SQLSTATE {SqlState}).",
+            exception.GetType().Name, databaseError?.SqlState);
         context.Response.StatusCode = 503;
-        await context.Response.WriteAsJsonAsync(new ProblemDetails { Status = 503, Title = "Remote database unavailable", Detail = "Check the remote database configuration and apply the reviewed Supabase bootstrap. No local fallback was used." });
+        var problem = new ProblemDetails
+        {
+            Status = 503,
+            Title = missingSchema ? "Supabase schema required" : "Remote database unavailable",
+            Detail = missingSchema
+                ? "Execute the complete updated supabase/bootstrap_api.sql in the Supabase SQL Editor, then retry. Existing data was not deleted."
+                : "Check the remote database configuration. No local fallback was used."
+        };
+        if (missingSchema) problem.Extensions["code"] = "SUPABASE_SCHEMA_REQUIRED";
+        await context.Response.WriteAsJsonAsync(problem);
     }
 });
 

@@ -53,7 +53,13 @@ localStorage, IndexedDB ou banco local. O navegador mantém apenas estado transi
 da tela/fila; a sessão do Supabase Auth é a única persistência normal no navegador.
 Trocar de conta remonta a aplicação sem reutilizar dados da conta anterior.
 
-O login carrega os documentos remotos antes de liberar as telas internas. A fila
+O login carrega os documentos remotos antes de liberar as telas internas.
+Se faltarem tabelas ou colunas, o acesso interno informa no diálogo de login que
+o administrador deve aplicar `supabase/bootstrap_api.sql` no SQL Editor.
+A home pública continua explicativa, sem mostrar falhas de importação.
+Dados locais não confirmados não são removidos nesse caso.
+
+A fila
 mostra pendências e erros, permite tentar novamente e avisa antes de sair com
 alterações pendentes. Criação de obra, precificação e saída da conta aguardam
 confirmação remota; falha de rede não é apresentada como sucesso.
@@ -71,6 +77,10 @@ Fotos e arquivos originais são enviados por `/api/user-files` ao bucket privado
 do servidor. Documentos guardam referências estáveis, não base64 nem URLs expiradas.
 URLs assinadas servem apenas para exibição temporária; arquivos preservados podem
 ser abertos pelo indicador de sincronização.
+
+O servidor Vite usa porta 3000 estrita: um segundo processo não migra silenciosamente
+para outra porta. Após reiniciar o servidor, recarregue abas antigas para atualizar
+o token da conexão HMR; não é necessário fixar o host HMR em `localhost`.
 
 A API exige JWT Supabase com assinatura JWKS, emissor, audiência `authenticated`
 e validade verificados. Configure `SUPABASE_URL` e `SUPABASE_JWKS_URL` no ambiente

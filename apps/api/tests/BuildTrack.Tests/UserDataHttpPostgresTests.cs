@@ -32,6 +32,25 @@ public class UserDataHttpPostgresTests
     private const string JwksUrl = Issuer + "/.well-known/jwks.json";
 
     [DatabaseBootstrapTests.PostgresFact]
+    public async Task MissingSchemaReturnsActionableProblemWithoutWritingData()
+    {
+        await DatabaseBootstrapTests.InDatabase(async connection =>
+        {
+            using var rsa = RSA.Create(2048);
+            var key = new RsaSecurityKey(rsa) { KeyId = "schema-test-signing-key" };
+            using var storage = new TestOnlyStorageHandler(key);
+            using var factory = new TestOnlyApiFactory(connection, key, storage);
+            using var client = Client(factory, Token(key, Guid.NewGuid()));
+            using var response = await client.GetAsync("/api/user-data");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            var problem = (await response.Content.ReadFromJsonAsync<ProblemDetails>())!;
+            Assert.Equal("SUPABASE_SCHEMA_REQUIRED", Assert.IsType<JsonElement>(problem.Extensions["code"]).GetString());
+            Assert.Contains("supabase/bootstrap_api.sql", problem.Detail);
+            Assert.Contains("SQL Editor", problem.Detail);
+        });
+    }
+
+    [DatabaseBootstrapTests.PostgresFact]
     public async Task RealHttpPipelinePersistsDocumentsAndIsolatesPrivateFilesWithSignedUserJwts()
     {
         await DatabaseBootstrapTests.InDatabase(async connection =>

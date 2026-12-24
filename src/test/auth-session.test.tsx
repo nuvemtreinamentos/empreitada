@@ -163,4 +163,13 @@ describe("Sessão Supabase sem bypass", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("carregar/importar");
     expect(getSessionAccessToken()).toBeNull();
   });
+  it("mostra instrução do bootstrap quando a API confirma schema ausente", async () => {
+    sdk.getSession.mockResolvedValue({ data: { session }, error: null });
+    vi.spyOn(apiClient, "apiFetch").mockResolvedValue(Response.json({ code: "SUPABASE_SCHEMA_REQUIRED" }, { status: 503 }));
+    render(<AuthProvider><Probe /></AuthProvider>);
+    expect(await screen.findByText("Deslogado")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("supabase/bootstrap_api.sql");
+    expect(screen.getByRole("alert")).toHaveTextContent("SQL Editor");
+    expect(getSessionAccessToken()).toBeNull();
+  });
 });
