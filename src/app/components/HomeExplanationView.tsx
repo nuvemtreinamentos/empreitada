@@ -128,7 +128,7 @@ export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="w-3.5 h-3.5 text-slate-800 shrink-0" />
-              <span>Processamento local com preservação total de privacidade</span>
+              <span>Análise na nuvem pela Claude, somente após o envio feito por você</span>
             </li>
           </ul>
         </div>
