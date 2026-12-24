@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "resources": {
+    "./agents/extrator-de-materiais-de-obra.md": {
+      "kind": "agent",
+      "id": "agent_01TouVJcPc7JmVS1tAMnRHbg",
+      "version": "2",
+      "hash": ""
+    },
+    "./environments/structured-extractor-env.yml": {
+      "kind": "environment",
+      "id": "env_01GB44d1D7XEJ4pQVRyc8LWK",
+      "hash": ""
+    }
+  }
+}
