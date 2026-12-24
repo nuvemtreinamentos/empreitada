@@ -191,7 +191,10 @@ const DashboardContent: React.FC = () => {
       indexReference: indexRef,
       materials: formData.initialMaterials || [],
       extractionLogs: formData.extractionLogs || [],
-      milestones: formData.milestones || [],
+      milestones: formData.milestones.map((milestone) => ({
+        ...milestone,
+        plannedCost: Math.round((Number(formData.budget) || 0) * milestone.weight) / 100
+      })),
       crewTeam: formData.crewTeam || [],
       preferredSuppliers: formData.preferredSuppliers || []
     };

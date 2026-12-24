@@ -54,7 +54,14 @@ export const GanttView: React.FC<GanttViewProps> = ({ project, onUpdateMilestone
             const value = milestone.status === 'completed' ? 100 : milestone.status === 'pending' ? 0 : milestone.progressPercent ?? 0;
             return (
               <li key={milestone.id} className="py-2 flex flex-wrap items-center justify-between gap-3 text-sm">
-                <span>{milestone.name} <span className="text-slate-500">({milestone.weight}% de peso)</span></span>
+                <span>
+                  {milestone.name} <span className="text-slate-500">({milestone.weight}% de peso)</span>
+                  {milestone.plannedCost !== undefined && (
+                    <span className="block text-xs text-slate-500">
+                      Custo previsto: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(milestone.plannedCost)}
+                    </span>
+                  )}
+                </span>
                 {compact ? <span>{value}%</span> : <div className="flex flex-wrap gap-3">
                   <label className="flex items-center gap-2">Início
                     <input aria-label={`Início de ${milestone.name}`} type="date" value={milestone.startDate ?? ''} max={milestone.targetEndDate || undefined}

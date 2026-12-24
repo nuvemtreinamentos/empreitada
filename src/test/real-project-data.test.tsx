@@ -55,6 +55,15 @@ describe('dados reais da obra', () => {
       'Fundação',
     );
   });
+  it('exibe custo da etapa salva e o preserva ao registrar avanço', () => {
+    const update = vi.fn();
+    render(<GanttView project={{ ...project, milestones: [{ id: 'm1', name: 'Projetos', weight: 5, plannedCost: 5000 }] }} onUpdateMilestones={update} />);
+    expect(screen.getByText(/Custo previsto: R\$ 5\.000,00/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Avanço de Projetos'), { target: { value: '20' } });
+    expect(update).toHaveBeenCalledWith(
+      [expect.objectContaining({ plannedCost: 5000, weight: 5, progressPercent: 20 })], 20, 'Projetos',
+    );
+  });
 
   it('não usa valores fictícios na precificação', () => {
     const result = calculateProjectFinancialBreakdown(undefined, [], DEFAULT_CONTRACTOR_PRICING_SETTINGS);

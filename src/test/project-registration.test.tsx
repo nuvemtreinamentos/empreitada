@@ -67,7 +67,18 @@ describe("Cadastro de projeto", () => {
       target: { value: "Campinas" },
     });
     fireEvent.click(screen.getByRole("button", { name: /5\. etapas construtivas/i }));
-    expect(screen.queryByDisplayValue(/canteiro|fundações/i)).not.toBeInTheDocument();
+    const stages = [
+      ["Estudo de viabilidade", 1], ["Projetos", 5], ["Licenciamento", 2],
+      ["Planejamento e contratação", 1], ["Serviços preliminares", 3], ["Fundações", 8],
+      ["Estrutura", 17], ["Vedações, cobertura e instalações", 30], ["Acabamentos", 31],
+      ["Entrega e regularização", 2],
+    ] as const;
+    stages.forEach(([name, weight], index) => {
+      expect(screen.getByLabelText(`Nome da etapa ${index + 1}`)).toHaveValue(name);
+      expect(screen.getByLabelText(`% do custo total da etapa ${index + 1}`)).toHaveValue(weight);
+    });
+    expect(screen.getByRole("columnheader", { name: "% do custo total" })).toBeVisible();
+    expect(screen.getByText("100%")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /7\. equipes/i }));
     expect(screen.getByText("Total: 0 operários")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /8\. revisão/i }));
@@ -83,10 +94,11 @@ describe("Cadastro de projeto", () => {
       areaSqm: 0,
       startDate: "",
       activeWorkers: 0,
-      milestones: [],
       crewTeam: [],
       otherParticipants: [{ name: "Beatriz", role: "Arquiteta", contact: "contato real" }],
     });
+    expect(saved.milestones.map(({ name, weight }: { name: string; weight: number }) => [name, weight])).toEqual(stages);
+    expect(saved.milestones.every((stage: { plannedCost: number }) => stage.plannedCost === 0)).toBe(true);
     expect(
       within(screen.getByRole("region", { name: /envolvidos no projeto/i })).getByText(
         /Arquiteta: Beatriz/,
@@ -110,5 +122,36 @@ describe("Cadastro de projeto", () => {
       within(screen.getByRole("main")).getByText("Precificação & Fluxo de Pagamento Global"),
     ).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  it("adiciona e remove etapas sem redistribuir percentuais e persiste custos na API", async () => {
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
+    fireEvent.change(screen.getByLabelText(/nome do empreendimento/i), { target: { value: "Obra personalizada" } });
+    fireEvent.click(screen.getByRole("button", { name: /2\. localização/i }));
+    fireEvent.change(screen.getByLabelText("Estado (UF)"), { target: { value: "SP" } });
+    fireEvent.change(screen.getByLabelText("Município / Cidade"), { target: { value: "Campinas" } });
+    fireEvent.click(screen.getByRole("button", { name: /4\./i }));
+    fireEvent.change(screen.getByLabelText("Orçamento Geral Previsto (R$)"), { target: { value: "100000" } });
+    fireEvent.click(screen.getByRole("button", { name: /5\. etapas construtivas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^remover etapa 1$/i }));
+    expect(screen.queryByDisplayValue("Estudo de viabilidade")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("% do custo total da etapa 1")).toHaveValue(5);
+    fireEvent.click(screen.getByRole("button", { name: /adicionar etapa/i }));
+    fireEvent.change(screen.getByLabelText("Nome da etapa 10"), { target: { value: "Paisagismo" } });
+    fireEvent.change(screen.getByLabelText("% do custo total da etapa 10"), { target: { value: "1.5" } });
+    expect(screen.getByText("100.5%")).toBeVisible();
+    expect(screen.getByText(/Não há redistribuição automática/)).toBeVisible();
+    expect(screen.getByText("R$ 1.500,00")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /8\. revisão/i }));
+    fireEvent.click(screen.getByRole("button", { name: /criar e salvar obra/i }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /criar e salvar obra/i })).not.toBeInTheDocument());
+    unmount();
+    setStorageUser(null);
+    await hydrateUserStorage("test-user", "test-user");
+    const [saved] = JSON.parse(getUserStorage().getItem("buildtrack_projects")!);
+    expect(saved.milestones).toHaveLength(10);
+    expect(saved.milestones[0]).toMatchObject({ name: "Projetos", weight: 5, plannedCost: 5000 });
+    expect(saved.milestones[9]).toMatchObject({ name: "Paisagismo", weight: 1.5, plannedCost: 1500 });
+    expect(localStorage.length).toBe(0);
   });
 });

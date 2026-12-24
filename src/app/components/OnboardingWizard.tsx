@@ -80,6 +80,7 @@ export interface MilestoneItem {
   id: string;
   name: string;
   weight: number;
+  plannedCost?: number;
   status?: 'pending' | 'in_progress' | 'completed';
   progressPercent?: number;
   durationDays?: number;
@@ -119,7 +120,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   const [currentStep, setCurrentStep] = useState(1);
 
   // Form State
-  const [formData, setFormData] = useState<WizardFormData>({
+  const [formData, setFormData] = useState<WizardFormData>(() => ({
     name: '',
     description: '',
     ownerName: '',
@@ -139,12 +140,23 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     startDate: '',
     targetEndDate: '',
     budget: '',
-    milestones: [] as MilestoneItem[],
+    milestones: [
+      { name: 'Estudo de viabilidade', weight: 1 },
+      { name: 'Projetos', weight: 5 },
+      { name: 'Licenciamento', weight: 2 },
+      { name: 'Planejamento e contratação', weight: 1 },
+      { name: 'Serviços preliminares', weight: 3 },
+      { name: 'Fundações', weight: 8 },
+      { name: 'Estrutura', weight: 17 },
+      { name: 'Vedações, cobertura e instalações', weight: 30 },
+      { name: 'Acabamentos', weight: 31 },
+      { name: 'Entrega e regularização', weight: 2 }
+    ].map((milestone) => ({ ...milestone, id: crypto.randomUUID() })),
     initialMaterials: [] as BomItem[],
     extractionLogs: [] as DocumentExtractionLog[],
     crewTeam: [] as CrewItem[],
     preferredSuppliers: [] as SupplierItem[]
-  });
+  }));
 
   // Project documents state with multi-PDF merge support for Step 6
   const [projectDocs, setProjectDocs] = useState<{
@@ -416,17 +428,17 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   };
 
   // Milestone Actions
-  const handleUpdateMilestone = (id: string, field: 'name' | 'weight', value: any) => {
+  const handleUpdateMilestone = (id: string, field: 'name' | 'weight', value: string) => {
     setFormData((prev) => ({
       ...prev,
       milestones: prev.milestones.map((m) =>
-        m.id === id ? { ...m, [field]: field === 'weight' ? Number(value) : value } : m
+        m.id === id ? { ...m, [field]: field === 'weight' ? Math.min(100, Math.max(0, Number(value) || 0)) : value } : m
       )
     }));
   };
 
   const handleAddMilestone = () => {
-    const newId = `m-${Date.now()}`;
+    const newId = crypto.randomUUID();
     setFormData((prev) => ({
       ...prev,
       milestones: [
@@ -443,23 +455,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }));
   };
 
-  const handleBalanceMilestones = () => {
-    const currentSum = formData.milestones.reduce((acc, m) => acc + (Number(m.weight) || 0), 0);
-    if (currentSum === 0 || formData.milestones.length === 0) return;
-    const factor = 100 / currentSum;
-    let distributed = 0;
-    const updated = formData.milestones.map((m, idx) => {
-      if (idx === formData.milestones.length - 1) {
-        return { ...m, weight: Math.max(1, 100 - distributed) };
-      }
-      const rounded = Math.round(m.weight * factor);
-      distributed += rounded;
-      return { ...m, weight: Math.max(1, rounded) };
-    });
-    setFormData((prev) => ({ ...prev, milestones: updated }));
-  };
-
-  const totalMilestoneWeight = formData.milestones.reduce((acc, m) => acc + (Number(m.weight) || 0), 0);
+  const totalMilestoneWeight = Math.round(formData.milestones.reduce((acc, m) => acc + m.weight, 0) * 100) / 100;
 
   // Material (BOM) Actions
   const handleUpdateMaterial = (id: string, field: keyof BomItem, value: any) => {
@@ -941,10 +937,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Orçamento Geral Previsto (R$)</label>
+              <label htmlFor="project-budget" className="block text-xs font-semibold text-slate-700 mb-1">Orçamento Geral Previsto (R$)</label>
               <input
                 type="number"
                 value={formData.budget}
+                id="project-budget"
                 onChange={(e) => setFormData({ ...formData, budget: e.target.value === '' ? '' : Number(e.target.value) })}
                 className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 font-mono font-bold text-slate-900"
                 step={5000}
@@ -971,22 +968,14 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2">
               <div className="flex items-center space-x-2 text-slate-800 font-bold text-base">
                 <Package className="h-5 w-5 text-amber-500" />
-                <span>Etapa 5: Etapas Construtivas & Pesos de Avanço Físico</span>
+                <span>Etapa 5: Etapas Construtivas & Distribuição do Custo</span>
               </div>
 
               <div className="flex items-center space-x-2">
                 <button
                   type="button"
-                  onClick={handleBalanceMilestones}
-                  className="px-2.5 py-1 text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg transition"
-                  title="Ajustar pesos proporcionalmente para totalizar 100%"
-                >
-                  Equilibrar para 100%
-                </button>
-                <button
-                  type="button"
                   onClick={handleAddMilestone}
-                  className="flex items-center space-x-1 px-3 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition"
+                  className="ml-auto flex items-center space-x-1 px-3 py-1 text-xs font-bold border border-slate-300 bg-white text-black hover:bg-slate-50 rounded-lg transition"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Adicionar Etapa</span>
@@ -1009,63 +998,76 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
                 )}
                 <span>
-                  Soma Total dos Pesos: <strong>{totalMilestoneWeight}%</strong>
-                  {totalMilestoneWeight !== 100 && ' (Atenção: A soma recomendada é exatamente 100%)'}
+                  Total do custo distribuído: <strong>{totalMilestoneWeight}%</strong>
+                  {totalMilestoneWeight !== 100 && ' (Atenção: ajuste os percentuais para totalizar 100%. Não há redistribuição automática.)'}
                 </span>
               </div>
 
-              {totalMilestoneWeight !== 100 && (
-                <button
-                  type="button"
-                  onClick={handleBalanceMilestones}
-                  className="text-[11px] font-bold text-amber-900 underline hover:no-underline"
-                >
-                  Normalizar agora
-                </button>
-              )}
             </div>
 
             {/* Editable Milestones List */}
-            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-              {formData.milestones.map((m, idx) => (
-                <div
-                  key={m.id}
-                  className="flex items-center gap-2 p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-amber-300 transition"
-                >
-                  <span className="text-xs font-mono font-bold text-slate-400 w-6 text-center">
-                    #{idx + 1}
-                  </span>
-
-                  <input
-                    type="text"
-                    value={m.name}
-                    onChange={(e) => handleUpdateMilestone(m.id, 'name', e.target.value)}
-                    className="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    placeholder="Nome da fase da obra"
-                  />
-
-                  <div className="flex items-center space-x-1">
-                    <input
-                      type="number"
-                      value={m.weight}
-                      onChange={(e) => handleUpdateMilestone(m.id, 'weight', e.target.value)}
-                      className="w-16 px-2 py-1.5 text-xs text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono font-bold"
-                      min={1}
-                      max={100}
-                    />
-                    <span className="text-xs text-slate-500 font-bold">%</span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveMilestone(m.id)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                    title="Remover etapa"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
+            <div className="max-h-96 overflow-auto">
+              <table className="w-full min-w-[560px] text-xs">
+                <thead>
+                  <tr className="text-left text-slate-600">
+                    <th className="p-2">Etapa</th>
+                    <th className="p-2">% do custo total</th>
+                    <th className="p-2">Custo da etapa</th>
+                    <th className="p-2"><span className="sr-only">Ações</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {formData.milestones.map((m, idx) => (
+                    <tr key={m.id} className="border-b border-slate-200">
+                      <td className="p-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-slate-400">{idx + 1}.</span>
+                          <input
+                            type="text"
+                            aria-label={`Nome da etapa ${idx + 1}`}
+                            value={m.name}
+                            onChange={(e) => handleUpdateMilestone(m.id, 'name', e.target.value)}
+                            className="min-w-0 flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-1 focus:ring-amber-500 focus:outline-none"
+                            placeholder="Nome da fase da obra"
+                          />
+                        </div>
+                      </td>
+                      <td className="p-2">
+                        <div className="flex items-center space-x-1">
+                          <input
+                            type="number"
+                            aria-label={`% do custo total da etapa ${idx + 1}`}
+                            value={m.weight}
+                            onChange={(e) => handleUpdateMilestone(m.id, 'weight', e.target.value)}
+                            className="w-16 px-2 py-1.5 text-xs text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono font-bold"
+                            min={0}
+                            max={100}
+                            step={0.01}
+                          />
+                          <span className="text-xs text-slate-500 font-bold">%</span>
+                        </div>
+                      </td>
+                      <td className="p-2 whitespace-nowrap font-mono">
+                        {formData.budget !== ''
+                          ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(formData.budget) * m.weight / 100)
+                          : 'Informe o orçamento'}
+                      </td>
+                      <td className="p-2 text-right">
+                        <button
+                          type="button"
+                          aria-label={`Remover etapa ${idx + 1}`}
+                          onClick={() => handleRemoveMilestone(m.id)}
+                          className="ml-auto p-1.5 border border-slate-300 bg-white text-black hover:bg-slate-50 rounded-lg transition"
+                          title="Remover etapa"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!formData.milestones.length && <p className="p-3 text-sm text-slate-500">Nenhuma etapa. Adicione as etapas da obra.</p>}
             </div>
           </div>
         )}
