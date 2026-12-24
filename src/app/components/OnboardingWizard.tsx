@@ -1616,7 +1616,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4 text-slate-950" />
-                    <span>Extrair Lista de Materiais (BOM)</span>
+                    <span>Extrair Lista de Materiais</span>
                   </>
                 )}
               </button>
@@ -1656,7 +1656,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <div className="max-w-md mx-auto space-y-1">
                   <h4 className="text-sm font-bold text-slate-800">A Lista de Materiais (BOM) está em branco</h4>
                   <p className="text-xs text-slate-500">
-                    Faça o upload dos projetos executivo, estrutural, elétrico e hidráulico acima e clique em <strong>"Extrair Lista de Materiais (BOM)"</strong> para preenchimento com IA, ou adicione itens manualmente.
+                    Faça o upload dos projetos executivo, estrutural, elétrico e hidráulico acima e clique em <strong>"Extrair Lista de Materiais"</strong> para preenchimento com IA, ou adicione itens manualmente.
                   </p>
                 </div>
                 <button
