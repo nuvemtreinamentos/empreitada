@@ -87,24 +87,46 @@ if (!databaseConfigured) {
 const viteCommand = resolve(root, "node_modules", "vite", "bin", "vite.js");
 const dotnetCommand = process.platform === "win32" ? "dotnet.exe" : "dotnet";
 
+async function apiIsAlreadyRunning() {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1000);
+    const response = await fetch("http://127.0.0.1:5000/swagger/v1/swagger.json", {
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+const reuseApi = await apiIsAlreadyRunning();
 const processes = [
-  spawn(
-    dotnetCommand,
-    [
-      "run",
-      "--project",
-      "apps/api/src/BuildTrack.Api/BuildTrack.Api.csproj",
-      "--urls",
-      "http://localhost:5000",
-    ],
-    { cwd: root, env: process.env, stdio: "inherit" },
-  ),
   spawn(process.execPath, [viteCommand, "dev"], {
     cwd: root,
     env: process.env,
     stdio: "inherit",
   }),
 ];
+
+let apiProcess = null;
+if (!reuseApi) {
+  apiProcess = spawn(
+    dotnetCommand,
+    [
+      "run",
+      "--project",
+      "apps/api/src/BuildTrack.Api/BuildTrack.Api.csproj",
+      "--urls",
+      "http://127.0.0.1:5000",
+    ],
+    { cwd: root, env: process.env, stdio: "inherit" },
+  );
+  processes.push(apiProcess);
+} else {
+  console.log("API já está em execução na porta 5000; reutilizando o processo existente.");
+}
 
 let stopping = false;
 
@@ -125,7 +147,14 @@ for (const child of processes) {
     stop(1);
   });
 
-  child.once("exit", (code, signal) => {
+  child.once("exit", async (code, signal) => {
+    if (child === apiProcess) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      if (await apiIsAlreadyRunning()) {
+        console.log("A API já está disponível na porta 5000.");
+        return;
+      }
+    }
     if (!stopping) {
       stop(signal ? 1 : (code ?? 1));
     }
