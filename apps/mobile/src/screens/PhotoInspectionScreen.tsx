@@ -72,7 +72,7 @@ export const PhotoInspectionScreen: React.FC = () => {
   const processCapturedPhoto = (uri: string) => {
     setSelectedImageUri(uri);
     setIsAnalyzing(true);
-    setFeedbackMessage('Processando imagem com IA multimodal (Qwen3-VL & YOLO)...');
+    setFeedbackMessage('Processando imagem com IA multimodal (Claude & YOLO)...');
 
     // Simulate backend call to /api/sites/photos/analyze or local intelligence
     setTimeout(() => {

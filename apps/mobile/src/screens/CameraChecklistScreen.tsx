@@ -32,7 +32,7 @@ export const CameraChecklistScreen: React.FC = () => {
   });
 
   const handleCapturePhoto = (item: ChecklistItem) => {
-    // Simulate camera capture and queuing for YOLO + Qwen3-VL analysis
+    // Simulate camera capture and queuing for YOLO + Claude analysis
     offlineQueue.enqueue('photo_analysis', {
       phase: selectedPhase,
       checklistItem: item.label,

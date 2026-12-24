@@ -306,11 +306,11 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   ) => {
     if (mode === 'replace') {
       onUpdateMaterials?.(newMaterials, logs);
-      setDraftSuccess(`Lista recriada com sucesso: ${newMaterials.length} insumos extraídos via Qwen3.5:9b.`);
+      setDraftSuccess(`Lista recriada com sucesso: ${newMaterials.length} insumos extraídos via Claude.`);
     } else {
       const combined = [...materials, ...newMaterials];
       onUpdateMaterials?.(combined, logs);
-      setDraftSuccess(`Mesclagem concluída: ${newMaterials.length} novos insumos adicionados via Qwen3.5:9b.`);
+      setDraftSuccess(`Mesclagem concluída: ${newMaterials.length} novos insumos adicionados via Claude.`);
     }
     setTimeout(() => setDraftSuccess(null), 4000);
   };
@@ -364,7 +364,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           <button
             onClick={() => setShowLogsModal(true)}
             className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-amber-300 rounded-lg shadow-sm border border-slate-700 transition"
-            title="Visualizar logs detalhados do processamento de arquivos (PdfPig & Qwen3.5:9b)"
+            title="Visualizar logs detalhados do processamento de arquivos (PdfPig & Claude)"
           >
             <Terminal className="h-3.5 w-3.5 text-amber-400" />
             <span>Logs de Extração</span>
@@ -377,7 +377,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
               className="flex items-center space-x-1.5 px-3.5 py-1.5 text-xs font-bold bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 rounded-lg shadow-sm transition"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Recriar com IA (Qwen3.5:9b)</span>
+              <span>Recriar com IA (Claude)</span>
             </button>
           )}
 
@@ -442,7 +442,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           <div className="max-w-md mx-auto space-y-1">
             <h4 className="text-base font-bold text-slate-800">Nenhum insumo cadastrado para esta obra</h4>
             <p className="text-xs text-slate-500">
-              Você pode recriar a lista anexando as pranchas executivas para extração multimodal com o Qwen3-VL ou cadastrar materiais manualmente.
+              Você pode recriar a lista anexando as pranchas executivas para extração multimodal com a Claude ou cadastrar materiais manualmente.
             </p>
           </div>
           <div className="flex items-center justify-center gap-3 pt-2">
@@ -452,7 +452,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
                 className="flex items-center space-x-2 px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs shadow transition"
               >
                 <Sparkles className="h-4 w-4" />
-                <span>Extrair Insumos com IA (Qwen3-VL)</span>
+                <span>Extrair Insumos com IA (Claude)</span>
               </button>
             )}
             <button

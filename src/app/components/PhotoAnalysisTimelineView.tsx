@@ -259,7 +259,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
       setPhotoUrl(dataUrl);
-      runOllamaVisionPipeline(file, dataUrl);
+      runVisionPipeline(file, dataUrl);
     };
     reader.readAsDataURL(file);
   };
@@ -279,8 +279,8 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
     }
   };
 
-  // Real multimodal analysis using Ollama Qwen3-VL via the backend API
-  const runOllamaVisionPipeline = async (file: File, _base64Url: string) => {
+  // Real multimodal analysis using Claude via the backend API
+  const runVisionPipeline = async (file: File, _base64Url: string) => {
     setIsAnalyzing(true);
     setAnalysisResult(null);
     setAnalysisProgress(15);
@@ -288,7 +288,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
 
     const stepTimer1 = setTimeout(() => {
       setAnalysisProgress(45);
-      setAnalysisStep('2/3: Enviando para inferência Qwen3-VL (qwen3-vl:8b) no Ollama local...');
+      setAnalysisStep('2/3: Enviando a foto para análise na API da Claude...');
     }, 700);
 
     const stepTimer2 = setTimeout(() => {
@@ -340,7 +340,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
         throw new Error(`API retornou erro ${response.status}`);
       }
     } catch (err) {
-      console.error('Error contacting Ollama vision backend:', err);
+      console.error('Error contacting the vision backend:', err);
       clearTimeout(stepTimer1);
       clearTimeout(stepTimer2);
       alert(`Não foi possível analisar a foto: ${err instanceof Error ? err.message : 'erro desconhecido'}.`);
@@ -369,7 +369,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
       observations: currentResult.formattedSummary,
       detectedElements: [currentResult.stage, `${currentResult.stageProgressPercent}% etapa`, `${currentResult.overallProgressPercent}% total`],
       safetyItems: [currentResult.safetyAlert],
-      contractorNotes: 'Medição homologada pelo engenheiro responsável via inferência IA Qwen3-VL.',
+      contractorNotes: 'Medição homologada pelo engenheiro responsável via inferência da IA Claude.',
       clientApproved: true,
       createdAt: new Date().toISOString()
     };
@@ -421,11 +421,11 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
             <h2 className="text-xl font-bold text-slate-800">Inspeção Visual & Medição com IA</h2>
             <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
               <Sparkles className="h-3 w-3 text-amber-600" />
-              <span>Ollama Qwen3-VL (Ativo)</span>
+              <span>IA Claude</span>
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Inferência multimodal em tempo real com modelo local <strong>qwen3-vl:8b</strong>. Orientação padrão <strong>Horizontal (16:9 Landscape)</strong>.
+            Análise multimodal pela API da Claude (a foto é enviada à Anthropic). Orientação padrão <strong>Horizontal (16:9 Landscape)</strong>.
           </p>
         </div>
 
@@ -479,7 +479,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
             className="flex items-center space-x-2 px-4 py-1.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 rounded-lg text-xs font-bold shadow-sm transition"
           >
             <UploadCloud className="h-4 w-4" />
-            <span>{isAnalyzing ? 'Analisando via Ollama...' : 'Enviar Foto para Análise'}</span>
+            <span>{isAnalyzing ? 'Analisando...' : 'Enviar Foto para Análise'}</span>
           </button>
         </div>
       </div>
@@ -528,20 +528,20 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
                     Modo Panorâmico Horizontal (16:9) Ativo
                   </span>
                   <span className="text-xs text-slate-400 block max-w-md">
-                    Clique em <strong>Enviar Foto para Análise</strong> ou arraste uma foto do canteiro para processar com o modelo Qwen3-VL no Ollama
+                    Clique em <strong>Enviar Foto para Análise</strong> ou arraste uma foto do canteiro para processar com a Claude
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Scanning Laser Animation during real Ollama inference */}
+            {/* Scanning Laser Animation during real inference */}
             {isAnalyzing && (
               <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-xs flex flex-col items-center justify-center z-20">
                 <div className="w-full h-1 bg-amber-400 shadow-[0_0_16px_rgba(245,158,11,1)] absolute top-1/2 animate-pulse" />
                 <div className="bg-slate-900/95 text-white p-6 rounded-2xl border border-amber-500/50 text-center max-w-sm space-y-3 shadow-2xl">
                   <RefreshCw className="h-8 w-8 text-amber-400 animate-spin mx-auto" />
                   <div className="text-sm font-black text-amber-300">
-                    Inferência Multimodal Qwen3-VL
+                    Análise Multimodal com Claude
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">{analysisStep}</p>
                   <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
@@ -550,9 +550,6 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
                       style={{ width: `${analysisProgress}%` }}
                     />
                   </div>
-                  <span className="text-[10px] text-slate-400 font-mono block">
-                    Endpoint: http://localhost:11434 (qwen3-vl:8b)
-                  </span>
                 </div>
               </div>
             )}
@@ -704,7 +701,7 @@ export const PhotoAnalysisTimelineView: React.FC<PhotoAnalysisTimelineViewProps>
                 <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs text-xs space-y-2 flex-1">
                   <div className="flex items-center space-x-1.5 font-bold text-slate-800">
                     <Info className="h-4 w-4 text-amber-600" />
-                    <span>Recomendações Técnicas Geradas pelo Qwen3-VL:</span>
+                    <span>Recomendações Técnicas Geradas pela Claude:</span>
                   </div>
                   <ul className="list-disc pl-5 space-y-1.5 text-slate-600 text-[11px] leading-relaxed">
                     {currentResult.recommendations.map((rec, idx) => (

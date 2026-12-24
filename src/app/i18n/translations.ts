@@ -58,7 +58,7 @@ export const translations = {
     photos: {
       title: 'Inspeção Visual com Inteligência Artificial',
       upload: 'Nova Foto do Canteiro',
-      aiAnalysis: 'Análise Multimodal (YOLOv8 + Qwen3-VL)',
+      aiAnalysis: 'Análise Multimodal (YOLOv8 + Claude)',
       detectedElements: 'Elementos Detectados',
       safetyIssues: 'Conformidade de Segurança (NR-18)',
       qualityIssues: 'Conformidade Técnica (NBR 6118)',
@@ -148,7 +148,7 @@ export const translations = {
     photos: {
       title: 'Visual AI Site Inspection',
       upload: 'Upload Site Photo',
-      aiAnalysis: 'Multimodal Evaluation (YOLOv8 + Qwen3-VL)',
+      aiAnalysis: 'Multimodal Evaluation (YOLOv8 + Claude)',
       detectedElements: 'Detected Elements',
       safetyIssues: 'Safety Compliance (NR-18)',
       qualityIssues: 'Technical Quality (ABNT NBR)',

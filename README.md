@@ -121,6 +121,6 @@ automaticamente. Configure também `SUPABASE_PUBLISHABLE_KEY` no backend para St
 
 Não há catálogo fictício de fornecedores/imóveis nem seed demonstrativo.
 Integrações indisponíveis retornam erros explícitos, não envios, assinaturas,
-medições ou análises simuladas. Falhas do Ollama não geram progresso inventado.
+medições ou análises simuladas. Falhas da API da Claude não geram progresso inventado. A IA roda no backend C#; veja a configuração de credencial em `apps/api/README.md`.
 Percentuais de pagamento configuráveis, limiares climáticos e modelos de etapas
 são parâmetros de domínio, não observações reais de uma obra.

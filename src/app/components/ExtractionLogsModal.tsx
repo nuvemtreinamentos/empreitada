@@ -89,11 +89,11 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                   Logs de Processamento e Extração
                 </h3>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  PdfPig & Qwen3.5:9b
+                  PdfPig & Claude
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Obra: <span className="text-slate-200 font-semibold">{projectName}</span> • Auditoria transparente de texto bruto e inferência local
+                Obra: <span className="text-slate-200 font-semibold">{projectName}</span> • Auditoria transparente de texto bruto e inferência
               </p>
             </div>
           </div>
@@ -209,7 +209,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
             }`}
           >
             <Cpu className="h-4 w-4" />
-            <span>Prompt & Resposta LLM (Qwen3.5:9b)</span>
+            <span>Prompt & Resposta LLM (Claude)</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-emerald-400">
               {currentDoc.llmLog?.success ? 'OK' : 'Falha'}
             </span>
@@ -328,7 +328,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
             </div>
           )}
 
-          {/* TAB 2: LLM (Qwen3.5:9b) */}
+          {/* TAB 2: LLM */}
           {activeSubTab === 'llm' && (
             <div className="space-y-4">
               {/* LLM Info Card */}
@@ -347,7 +347,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                       </span>
                     </div>
                     <span className="text-[11px] text-slate-400">
-                      Temperatura: 0.1 (baixa variabilidade) • Formato estruturado JSON
+                      Formato estruturado JSON
                     </span>
                   </div>
                 </div>
@@ -395,7 +395,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400 font-semibold text-xs flex items-center space-x-1.5">
                     <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>System Prompt Enviado ao Ollama (Regras Anti-Alucinação)</span>
+                    <span>System Prompt Enviado à Claude (Regras Anti-Alucinação)</span>
                   </span>
                   <button
                     onClick={() =>
@@ -416,7 +416,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400 font-semibold text-xs flex items-center space-x-1.5">
                     <Code className="h-3.5 w-3.5 text-blue-400" />
-                    <span>User Prompt Enviado ao Ollama (Contexto do Projeto + Pranchas)</span>
+                    <span>User Prompt Enviado à Claude (Contexto do Projeto + Pranchas)</span>
                   </span>
                   <button
                     onClick={() =>
@@ -475,43 +475,32 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
 
                 {/* Step 3 */}
                 <div className="relative group">
-                  <div className="absolute -left-[31px] top-0 p-1.5 rounded-full bg-slate-900 border-2 border-emerald-400 text-emerald-400">
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <div className="absolute -left-[31px] top-0 p-1.5 rounded-full bg-slate-900 border-2 border-amber-400 text-amber-400">
+                    <Cpu className="h-3.5 w-3.5" />
                   </div>
                   <div>
-                    <span className="text-emerald-400 font-bold text-xs">3. Reconstrução Espacial de Quadros CAD</span>
+                    <span className="text-amber-400 font-bold text-xs">3. Inferência Estruturada com a API da Claude</span>
                     <p className="text-slate-300 text-[11px] mt-0.5">
-                      Detecção de pranchas largas (&gt;1200pt) e isolamento dos quadros laterais (X &ge; 65%). Quadros de portas (P01..P13), janelas (J01..J05), vegetação e legenda elétrica reconstruídos com sucesso.
+                      O texto e as imagens do documento são enviados à Anthropic e a resposta JSON é validada. Se a chamada falhar, nenhum item é gerado.
                     </p>
-                    <span className="text-[10px] text-slate-500 font-mono">Algoritmo: Heurística Espacial CAD + SINAPI</span>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      Modelo: {currentDoc.llmLog?.modelUsed || 'Não informado'} • Duração: {currentDoc.llmLog?.durationMs || 0} ms
+                    </span>
+                    {currentDoc.llmLog?.warnings?.map((warning) => (
+                      <p key={warning} className="text-amber-300 text-[11px] mt-0.5">{warning}</p>
+                    ))}
                   </div>
                 </div>
 
                 {/* Step 4 */}
                 <div className="relative group">
-                  <div className="absolute -left-[31px] top-0 p-1.5 rounded-full bg-slate-900 border-2 border-amber-400 text-amber-400">
-                    <Cpu className="h-3.5 w-3.5" />
-                  </div>
-                  <div>
-                    <span className="text-amber-400 font-bold text-xs">4. Inferência Estruturada com Qwen3.5:9b (Ollama local)</span>
-                    <p className="text-slate-300 text-[11px] mt-0.5">
-                      Envio de prompt estruturado para o modelo qwen3.5:9b na porta 11434 com temperatura 0.1 e parsing robusto de array JSON.
-                    </p>
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      Modelo: {currentDoc.llmLog?.modelUsed || 'Não informado'} • Duração: {currentDoc.llmLog?.durationMs || 0} ms
-                    </span>
-                  </div>
-                </div>
-
-                {/* Step 5 */}
-                <div className="relative group">
                   <div className="absolute -left-[31px] top-0 p-1.5 rounded-full bg-slate-900 border-2 border-cyan-400 text-cyan-400">
                     <ShieldCheck className="h-3.5 w-3.5" />
                   </div>
                   <div>
-                    <span className="text-cyan-400 font-bold text-xs">5. Deduplicação e Ingestão no BOM</span>
+                    <span className="text-cyan-400 font-bold text-xs">4. Itens para a Lista de Materiais</span>
                     <p className="text-slate-300 text-[11px] mt-0.5">
-                      Filtro anti-alucinação executado. {currentDoc.itemsExtractedCount} itens genuínos consolidados e persistidos na aba de Materiais & Suprimentos.
+                      {currentDoc.itemsExtractedCount} itens retornados para este documento. Revise antes de usar.
                     </p>
                     <span className="text-[10px] text-slate-500 font-mono">Total de Insumos: {currentDoc.itemsExtractedCount}</span>
                   </div>
@@ -526,7 +515,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
         <div className="flex items-center justify-between px-6 py-3.5 bg-slate-950 border-t border-slate-800 text-xs">
           <div className="flex items-center space-x-2 text-slate-400">
             <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <span>Processamento 100% local no servidor via Ollama e C# .NET 8 (PdfPig)</span>
+            <span>PdfPig no servidor (.NET 8) e análise pela API da Claude (nuvem da Anthropic)</span>
           </div>
 
           <button

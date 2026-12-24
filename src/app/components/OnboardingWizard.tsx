@@ -337,7 +337,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     });
   };
 
-  const handleExtractWithQwen3VL = async () => {
+  const handleExtractWithAi = async () => {
     const attachedTypes = (['executive', 'structural', 'electrical', 'plumbing'] as const).filter(
       (k) => projectDocs[k].rawFiles.length > 0
     );
@@ -385,7 +385,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
         if (itemsList.length > 0) {
           const newItems: BomItem[] = itemsList.map((d: any, idx: number) => ({
-            id: `qwen-bom-${Date.now()}-${idx}`,
+            id: `ai-bom-${Date.now()}-${idx}`,
             name: d.name,
             category: d.category || 'Geral',
             quantity: Number(d.quantity) || 0,
@@ -402,7 +402,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           }));
 
           const totalSheets = attachedTypes.reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0);
-          setExtractionSourceInfo(`✨ ${newItems.length} materiais, portas, esquadrias e itens extraídos com sucesso pelo Qwen3.5:9b a partir das ${totalSheets} pranchas!`);
+          setExtractionSourceInfo(`✨ ${newItems.length} materiais, portas, esquadrias e itens extraídos com sucesso pela Claude a partir das ${totalSheets} pranchas!`);
           setIsExtractingBom(false);
           return;
         } else {
@@ -412,7 +412,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               extractionLogs: logsList
             }));
           }
-          setExtractionSourceInfo('⚠️ O Qwen3.5:9b analisou os documentos anexados, mas nenhum quadro ou especificação de insumos foi encontrado no texto/tabelas do arquivo.');
+          setExtractionSourceInfo(`⚠️ ${data?.errorMessage || 'A Claude analisou os documentos anexados, mas não encontrou insumos especificados neles.'}`);
           setIsExtractingBom(false);
           return;
         }
@@ -1085,7 +1085,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   <span>Etapa 6: Documentos de Engenharia & Lista de Materiais (BOM)</span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  A lista inicial inicia em branco. Anexe os projetos complementares para extração automatizada de quantitativos com Qwen3-VL ou cadastre manualmente.
+                  A lista inicial inicia em branco. Anexe os projetos complementares para extração automatizada de quantitativos com a Claude ou cadastre manualmente.
                 </p>
               </div>
 
@@ -1575,13 +1575,13 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <div className="space-y-1">
                 <div className="flex items-center space-x-2">
                   <Sparkles className="h-5 w-5 text-amber-400 animate-pulse" />
-                  <span className="font-bold text-sm text-white">Extração Automática de Quantitativos com Qwen3.5:9b</span>
+                  <span className="font-bold text-sm text-white">Extração Automática de Quantitativos com Claude</span>
                   <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded font-mono">
-                    Ollama Local
+                    Anthropic
                   </span>
                 </div>
                 <p className="text-xs text-slate-300">
-                  A IA analisa as pranchas unificadas, tabelas de esquadrias e memoriais anexados via PdfPig e Qwen3.5:9b, extraindo insumos com margem de perda técnica (SINAPI/TCPO 5% a 10%).
+                  A IA analisa as pranchas unificadas, tabelas de esquadrias e memoriais anexados via PdfPig e Claude (os documentos são enviados à Anthropic), extraindo insumos com margem de perda técnica (SINAPI/TCPO 5% a 10%).
                 </p>
                 <div className="text-[11px] text-slate-400 flex items-center space-x-3 pt-1">
                   <span>Pranchas consolidadas: <strong>{(['executive', 'structural', 'electrical', 'plumbing'] as const).reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0)} arquivos</strong></span>
@@ -1594,14 +1594,14 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
               <button
                 type="button"
-                onClick={handleExtractWithQwen3VL}
+                onClick={handleExtractWithAi}
                 disabled={isExtractingBom}
                 className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
               >
                 {isExtractingBom ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
-                    <span>Processando via Qwen3.5:9b...</span>
+                    <span>Processando com Claude...</span>
                   </>
                 ) : (
                   <>
@@ -1614,7 +1614,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
             {/* Extraction Banner Feedback */}
             {extractionSourceInfo && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div role="status" className={`p-3 border rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${extractionSourceInfo.startsWith('⚠️') ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                   <span className="font-semibold">{extractionSourceInfo}</span>
@@ -1631,7 +1631,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                     </button>
                   )}
                   <span className="text-[10px] font-mono bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded">
-                    Qwen3.5:9b + PdfPig
+                    Claude + PdfPig
                   </span>
                 </div>
               </div>

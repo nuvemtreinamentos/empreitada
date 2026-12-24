@@ -190,7 +190,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     });
   };
 
-  const handleExtractWithQwen3VL = async () => {
+  const handleExtractWithAi = async () => {
     const attachedTypes = (['executive', 'structural', 'electrical', 'plumbing'] as const).filter(
       (k) => projectDocs[k].rawFiles.length > 0
     );
@@ -228,8 +228,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
         body: JSON.stringify({
           projectName: project.name,
           typology: project.typology,
-          totalAreaM2: Number(project.areaSqm) || 0,
-          floorsCount: 2,
+          totalAreaM2: Number(project.areaSqm) || null,
           documents: docsPayload
         })
       });
@@ -245,7 +244,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
 
         if (itemsList.length > 0) {
           const newItems: BomItem[] = itemsList.map((d: any, idx: number) => ({
-            id: `qwen-bom-${Date.now()}-${idx}`,
+            id: `ai-bom-${Date.now()}-${idx}`,
             name: d.name,
             category: d.category || 'Geral',
             quantity: Number(d.quantity) || 0,
@@ -257,11 +256,11 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
 
           setExtractedItems(newItems);
           const totalSheets = attachedTypes.reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0);
-          setExtractionFeedback(`✨ ${newItems.length} insumos, esquadrias e materiais extraídos com sucesso pelo Qwen3.5:9b das ${totalSheets} pranchas!`);
+          setExtractionFeedback(`✨ ${newItems.length} insumos, esquadrias e materiais extraídos com sucesso pela Claude das ${totalSheets} pranchas!`);
           setIsExtractingBom(false);
           return;
         } else {
-          setExtractionFeedback('⚠️ O Qwen3.5:9b analisou os documentos anexados, mas nenhum quadro ou especificação de insumos foi encontrado no texto/tabelas do arquivo.');
+          setExtractionFeedback(`⚠️ ${data?.errorMessage || 'A Claude analisou os documentos anexados, mas não encontrou insumos especificados neles.'}`);
           setIsExtractingBom(false);
           return;
         }
@@ -338,7 +337,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                 <h2 className="text-lg font-bold text-white flex items-center space-x-2">
                   <span>Extração Inteligente de Insumos & BOM</span>
                   <span className="text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded">
-                    Qwen3.5:9b + PdfPig
+                    Claude + PdfPig
                   </span>
                 </h2>
                 <p className="text-xs text-slate-400">
@@ -749,16 +748,16 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
               <div className="space-y-1">
                 <div className="flex items-center space-x-2">
                   <Sparkles className="h-5 w-5 text-amber-400 animate-pulse" />
-                  <span className="font-bold text-sm text-white">Extração Automática com Qwen3.5:9b</span>
+                  <span className="font-bold text-sm text-white">Extração Automática com Claude</span>
                 </div>
                 <p className="text-xs text-slate-300">
-                  O pipeline executa extração espacial de tabelas via PdfPig e analisa especificações técnicas via Qwen3.5:9b (portas, esquadrias, vegetação, aço e instalações).
+                  O pipeline executa extração espacial de tabelas via PdfPig e analisa especificações técnicas via Claude (portas, esquadrias, vegetação, aço e instalações). Os documentos são enviados à Anthropic.
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={handleExtractWithQwen3VL}
+                onClick={handleExtractWithAi}
                 disabled={isExtractingBom}
                 className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
               >
