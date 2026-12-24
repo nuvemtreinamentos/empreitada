@@ -72,8 +72,8 @@ public record ReportUnquantified
 
 public static class MaterialReportParser
 {
-    private static readonly string[] Sections =
-        ["documentos", "itens", "especificacoes", "divergencias", "itens_nao_quantificados"];
+    private static readonly string[] RequiredSections = ["documentos", "itens"];
+    private static readonly string[] OptionalSections = ["especificacoes", "divergencias", "itens_nao_quantificados"];
     private static readonly string[] Units = ["pç", "m", "m2", "m3", "kg", "un", "conj"];
     private static readonly string[] Roles = ["compra", "detalhamento"];
     private static readonly string[] Origins = ["tabela", "anotacao", "derivado"];
@@ -94,15 +94,34 @@ public static class MaterialReportParser
             var json = output[start..(end + 1)];
             using (var document = JsonDocument.Parse(json))
             {
-                foreach (var section in Sections)
+                foreach (var section in RequiredSections)
                 {
                     if (!document.RootElement.TryGetProperty(section, out var value) || value.ValueKind != JsonValueKind.Array)
                         throw new FormatException($"a seção \"{section}\" está ausente ou não é uma lista");
                     if (value.EnumerateArray().Any(entry => entry.ValueKind != JsonValueKind.Object))
                         throw new FormatException($"a seção \"{section}\" contém uma entrada inválida");
                 }
+                foreach (var section in OptionalSections)
+                {
+                    if (!document.RootElement.TryGetProperty(section, out var value))
+                        continue;
+                    if (value.ValueKind == JsonValueKind.Null)
+                        continue;
+                    if (value.ValueKind != JsonValueKind.Array)
+                        throw new FormatException($"a seção \"{section}\" não é uma lista");
+                    if (value.EnumerateArray().Any(entry => entry.ValueKind != JsonValueKind.Object))
+                        throw new FormatException($"a seção \"{section}\" contém uma entrada inválida");
+                }
             }
             report = JsonSerializer.Deserialize<MaterialReport>(json, Options)!;
+            report = report with
+            {
+                Documentos = report.Documentos ?? [],
+                Itens = report.Itens ?? [],
+                Especificacoes = report.Especificacoes ?? [],
+                Divergencias = report.Divergencias ?? [],
+                ItensNaoQuantificados = report.ItensNaoQuantificados ?? []
+            };
         }
         catch (JsonException ex)
         {

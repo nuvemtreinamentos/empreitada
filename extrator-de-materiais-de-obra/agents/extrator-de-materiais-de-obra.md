@@ -2,7 +2,7 @@
 name: Extrator de materiais de obra
 model:
   effort:
-    type: low
+    type: medium
   id: claude-haiku-5-5
 description: Extrai listas de materiais de projetos de construção civil em JSON estruturado para cotação.
 mcp_servers: []

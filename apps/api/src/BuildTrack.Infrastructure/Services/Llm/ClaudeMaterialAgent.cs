@@ -41,7 +41,7 @@ public class ClaudeMaterialAgent : IMaterialAgent
         configuration.GetSection("Claude").Bind(_claude);
         configuration.GetSection("Claude:MaterialExtractor").Bind(_options);
         _options.Model = RequiredMaterialModel;
-        _options.Effort = "low";
+        _options.Effort = "medium";
         _apiKey = configuration["ANTHROPIC_API_KEY"];
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;
     }
@@ -119,7 +119,19 @@ public class ClaudeMaterialAgent : IMaterialAgent
         string? answer = null, error = null, state = null, stopReason = null;
         try
         {
-            var page = await Client.Beta.Sessions.Events.List(sessionId, new EventListParams(), ct);
+            var page = await Client.Beta.Sessions.Events.List(sessionId, new EventListParams
+            {
+                Limit = 100,
+                Types =
+                [
+                    BetaManagedAgentsSessionEventType.AgentMessage,
+                    BetaManagedAgentsSessionEventType.SessionStatusRunning,
+                    BetaManagedAgentsSessionEventType.SessionStatusRescheduled,
+                    BetaManagedAgentsSessionEventType.SessionStatusIdle,
+                    BetaManagedAgentsSessionEventType.SessionStatusTerminated,
+                    BetaManagedAgentsSessionEventType.SessionError
+                ]
+            }, ct);
             await foreach (var item in page.Paginate(ct))
             {
                 // Read from the raw JSON so that event types added to the beta API do not break polling.

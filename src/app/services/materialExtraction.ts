@@ -73,14 +73,16 @@ export async function extractMaterials(
 
   const deadline = Date.now() + MAX_WAIT_MS;
   let errors = 0;
+  let pollDelayMs = pollMs;
   while (extraction.status === 'running') {
     if (Date.now() > deadline) throw new Error('A extração está demorando além do esperado. Tente novamente mais tarde.');
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
     try {
       const response = await apiFetch(`/api/bom/extractions/${extraction.id}`);
       if (!response.ok) throw new Error(await readError(response));
       extraction = await response.json();
       errors = 0;
+      pollDelayMs = Math.min(pollDelayMs * 1.5, 8000);
     } catch (error) {
       if (++errors >= MAX_CONSECUTIVE_ERRORS) throw error;
     }

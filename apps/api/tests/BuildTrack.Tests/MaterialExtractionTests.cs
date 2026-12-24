@@ -117,7 +117,7 @@ public class MaterialExtractionTests
             Assert.Equal(2, root.GetProperty("agent").GetProperty("version").GetInt32());
             Assert.Equal("env_01GB44d1D7XEJ4pQVRyc8LWK", root.GetProperty("environment_id").GetString());
             Assert.Equal("claude-haiku-5-5", root.GetProperty("agent").GetProperty("model").GetProperty("id").GetString());
-            Assert.Equal("low", root.GetProperty("agent").GetProperty("model").GetProperty("effort").GetString());
+            Assert.Equal("medium", root.GetProperty("agent").GetProperty("model").GetProperty("effort").GetString());
             Assert.False(root.GetProperty("agent").GetProperty("model").TryGetProperty("speed", out _));
             Assert.Equal("file", root.GetProperty("resources")[0].GetProperty("type").GetString());
             Assert.Equal("/planta (2).pdf", root.GetProperty("resources")[1].GetProperty("mount_path").GetString());
@@ -144,6 +144,24 @@ public class MaterialExtractionTests
         platform.Calls.Clear();
         Assert.Equal("Porta P01", (await Service(platform, owner).GetAsync(started.Id, default))!.Report!.Itens[0].Descricao);
         Assert.Empty(platform.Calls);
+    }
+
+    [Fact]
+    public async Task MissingOptionalSpecificationSection_CompletesWithEmptySpecifications()
+    {
+        var platform = new FakePlatform();
+        var service = Service(platform);
+        var started = await Start(service, "planta.pdf");
+        platform.Finish("""
+            {"documentos":[],"itens":[],"divergencias":[],"itens_nao_quantificados":[]}
+        """);
+
+        var done = (await service.GetAsync(started.Id, default))!;
+
+        Assert.Equal("completed", done.Status);
+        Assert.Empty(done.Report!.Especificacoes);
+        Assert.Empty(done.Report.Divergencias);
+        Assert.Empty(done.Report.ItensNaoQuantificados);
     }
 
     [Theory]
