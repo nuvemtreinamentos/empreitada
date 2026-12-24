@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Beta.Sessions;
@@ -55,6 +56,8 @@ public class ClaudeMaterialAgent : IMaterialAgent
 
     public async Task<AgentSession> StartAsync(IReadOnlyList<AgentInputFile> files, string instruction, CancellationToken ct)
     {
+        var started = Stopwatch.StartNew();
+        var uploadsStarted = Stopwatch.StartNew();
         var fileIds = new List<string>();
         try
         {
@@ -73,6 +76,9 @@ public class ClaudeMaterialAgent : IMaterialAgent
 
             var uploads = await Task.WhenAll(uploadTasks);
             fileIds.AddRange(uploads.Select(upload => upload.ID));
+            _logger.LogInformation(
+                "Claude material extraction: uploaded {FileCount} file(s) in {ElapsedMs} ms",
+                files.Count, uploadsStarted.ElapsedMilliseconds);
 
             using var modelJson = JsonDocument.Parse(JsonSerializer.Serialize(new
             {
@@ -86,6 +92,7 @@ public class ClaudeMaterialAgent : IMaterialAgent
                 Model = new Anthropic.Models.Beta.Sessions.Model(modelJson.RootElement.Clone())
             };
 
+            var sessionStarted = Stopwatch.StartNew();
             var session = await Client.Beta.Sessions.Create(new SessionCreateParams
             {
                 Agent = agentOverride,
@@ -104,6 +111,9 @@ public class ClaudeMaterialAgent : IMaterialAgent
                     }
                 ]
             }, ct);
+            _logger.LogInformation(
+                "Claude material extraction: session {SessionId} created in {ElapsedMs} ms; total start elapsed {TotalElapsedMs} ms",
+                session.ID, sessionStarted.ElapsedMilliseconds, started.ElapsedMilliseconds);
             return new AgentSession(session.ID, fileIds);
         }
         catch (Exception ex)
@@ -116,7 +126,9 @@ public class ClaudeMaterialAgent : IMaterialAgent
 
     public async Task<AgentRunStatus> GetStatusAsync(string sessionId, CancellationToken ct)
     {
+        var pollStarted = Stopwatch.StartNew();
         string? answer = null, error = null, state = null, stopReason = null;
+        var eventCount = 0;
         try
         {
             var page = await Client.Beta.Sessions.Events.List(sessionId, new EventListParams
@@ -134,6 +146,7 @@ public class ClaudeMaterialAgent : IMaterialAgent
             }, ct);
             await foreach (var item in page.Paginate(ct))
             {
+                eventCount++;
                 // Read from the raw JSON so that event types added to the beta API do not break polling.
                 var json = item.Json;
                 switch (Text(json, "type"))
@@ -165,6 +178,10 @@ public class ClaudeMaterialAgent : IMaterialAgent
             throw Failure(ex);
         }
 
+        _logger.LogInformation(
+            "Claude material extraction: polled session={SessionId} events={EventCount} state={State} answerChars={AnswerChars} elapsedMs={ElapsedMs}",
+            sessionId, eventCount, state ?? "unknown", answer?.Length ?? 0, pollStarted.ElapsedMilliseconds);
+
         if (state == "idle" && stopReason == "end_turn")
         {
             return string.IsNullOrWhiteSpace(answer)
@@ -187,6 +204,7 @@ public class ClaudeMaterialAgent : IMaterialAgent
 
     public async Task<bool> CleanupAsync(string sessionId, IReadOnlyList<string> fileIds, bool interrupt, CancellationToken ct)
     {
+        var cleanupStarted = Stopwatch.StartNew();
         try
         {
             if (interrupt)
@@ -197,6 +215,9 @@ public class ClaudeMaterialAgent : IMaterialAgent
                 }, ct);
             }
             await Client.Beta.Sessions.Delete(sessionId, cancellationToken: ct);
+            _logger.LogInformation(
+                "Claude material extraction: cleaned session {SessionId} in {ElapsedMs} ms",
+                sessionId, cleanupStarted.ElapsedMilliseconds);
         }
         catch (AnthropicNotFoundException) { }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -210,8 +231,10 @@ public class ClaudeMaterialAgent : IMaterialAgent
     private async Task<bool> DeleteFilesAsync(IEnumerable<string> fileIds)
     {
         var deleted = true;
+        var cleanupStarted = Stopwatch.StartNew();
         foreach (var id in fileIds)
         {
+            var fileStarted = Stopwatch.StartNew();
             try { await Client.Files.Delete(id); }
             catch (AnthropicNotFoundException) { }
             catch (Exception ex)
@@ -219,7 +242,13 @@ public class ClaudeMaterialAgent : IMaterialAgent
                 _logger.LogWarning(ex, "Could not delete uploaded file {FileId}", id);
                 deleted = false;
             }
+            _logger.LogInformation(
+                "Claude material extraction: deleted file {FileId} in {ElapsedMs} ms",
+                id, fileStarted.ElapsedMilliseconds);
         }
+        _logger.LogInformation(
+            "Claude material extraction: file cleanup completed in {ElapsedMs} ms",
+            cleanupStarted.ElapsedMilliseconds);
         return deleted;
     }
 

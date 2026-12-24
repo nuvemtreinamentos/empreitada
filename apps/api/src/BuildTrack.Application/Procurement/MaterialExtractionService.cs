@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Diagnostics;
 using BuildTrack.Application.Common.Interfaces;
 using BuildTrack.Application.UserData;
 using Microsoft.Extensions.Logging;
@@ -45,10 +46,16 @@ public class MaterialExtractionService(
     public async Task<MaterialExtractionDto> StartAsync(
         IReadOnlyList<AgentInputFile> files, ExtractionProjectContext context, CancellationToken ct)
     {
+        var start = Stopwatch.StartNew();
+        var totalBytes = files.Sum(file => (long)file.Content.Length);
         var prepared = Prepare(files);
+        logger.LogInformation("Material extraction started: {FileCount} file(s), {ByteCount} bytes", prepared.Count, totalBytes);
+        var sweepStarted = Stopwatch.StartNew();
         await SweepAsync(ct);
+        logger.LogInformation("Material extraction sweep completed in {ElapsedMs} ms", sweepStarted.ElapsedMilliseconds);
 
         var session = await agent.StartAsync(prepared, BuildInstruction(prepared, context), ct);
+        logger.LogInformation("Material extraction session {SessionId} created in {ElapsedMs} ms", session.SessionId, start.ElapsedMilliseconds);
         var record = new Record(
             Guid.NewGuid(), Running, DateTime.UtcNow,
             prepared.Select(f => new ExtractionFile(f.FileName, f.Category)).ToList(),
@@ -81,7 +88,11 @@ public class MaterialExtractionService(
         var interrupt = false;
         if (record.Status == Running)
         {
+            var pollStarted = Stopwatch.StartNew();
             var status = await agent.GetStatusAsync(record.SessionId, ct);
+            logger.LogInformation(
+                "Material extraction poll session={SessionId} state={State} elapsedMs={ElapsedMs}",
+                record.SessionId, status.State, pollStarted.ElapsedMilliseconds);
             if (status.State == AgentRunState.Completed)
                 record = Finish(record, status.Output!);
             else if (status.State == AgentRunState.Failed)
@@ -94,7 +105,11 @@ public class MaterialExtractionService(
             else return record;
 
             // The result is saved before anything is removed from the Claude platform.
+            var saveStarted = Stopwatch.StartNew();
             var saved = await SaveAsync(document.Key, record, document.Revision, ct);
+            logger.LogInformation(
+                "Material extraction session {SessionId} record persisted in {ElapsedMs} ms",
+                record.SessionId, saveStarted.ElapsedMilliseconds);
             if (saved == null) return await ReloadAsync(document.Key, ct);
             document = saved;
         }
@@ -117,9 +132,15 @@ public class MaterialExtractionService(
 
     private Record Finish(Record record, string output)
     {
+        var elapsedMs = (DateTime.UtcNow - record.CreatedAt).TotalMilliseconds;
+        var parseStarted = Stopwatch.StartNew();
         try
         {
-            return record with { Status = Completed, Report = MaterialReportParser.Parse(output) };
+            var report = MaterialReportParser.Parse(output);
+            logger.LogInformation(
+                "Material extraction session {SessionId} completed in {ElapsedMs} ms; parse took {ParseElapsedMs} ms; answer chars={AnswerChars}; item count={ItemCount}",
+                record.SessionId, elapsedMs, parseStarted.ElapsedMilliseconds, output.Length, report.Itens.Count);
+            return record with { Status = Completed, Report = report };
         }
         catch (FormatException ex)
         {

@@ -153,7 +153,7 @@ public class MaterialExtractionTests
         var service = Service(platform);
         var started = await Start(service, "planta.pdf");
         platform.Finish("""
-            {"documentos":[],"itens":[],"divergencias":[],"itens_nao_quantificados":[]}
+            {"itens":[{"descricao":"Porta P01","quantidade":2,"unidade":"un","papel":"compra"}]}
         """);
 
         var done = (await service.GetAsync(started.Id, default))!;

@@ -125,14 +125,7 @@ export function pendingReasons(item: ReportItem): string[] {
 }
 
 export function summarizeExtraction(report: MaterialReport, imported: number): string {
-  const blocking = report.divergencias.filter((divergence) => divergence.gravidade === 'bloqueante').length;
-  const pending = report.itens.filter((item) => pendingReasons(item).length > 0).length;
-  const details = [
-    `${report.divergencias.length} divergências (${blocking} bloqueantes)`,
-    `${report.itens_nao_quantificados.length} itens não quantificados`,
-    `${pending} pendências`,
-  ].join(', ');
   return imported > 0
-    ? `✨ ${imported} materiais de compra importados sem preço. Revise: ${details}.`
-    : `⚠️ Nenhum material de compra com quantidade foi encontrado. Revise o relatório: ${details}.`;
+    ? `✨ ${imported} materiais de compra importados sem preço.`
+    : `⚠️ Nenhum material de compra com quantidade foi encontrado.`;
 }

@@ -72,8 +72,8 @@ public record ReportUnquantified
 
 public static class MaterialReportParser
 {
-    private static readonly string[] RequiredSections = ["documentos", "itens"];
-    private static readonly string[] OptionalSections = ["especificacoes", "divergencias", "itens_nao_quantificados"];
+    private static readonly string[] RequiredSections = ["itens"];
+    private static readonly string[] OptionalSections = ["documentos", "especificacoes", "divergencias", "itens_nao_quantificados"];
     private static readonly string[] Units = ["pç", "m", "m2", "m3", "kg", "un", "conj"];
     private static readonly string[] Roles = ["compra", "detalhamento"];
     private static readonly string[] Origins = ["tabela", "anotacao", "derivado"];
@@ -122,6 +122,8 @@ public static class MaterialReportParser
                 Divergencias = report.Divergencias ?? [],
                 ItensNaoQuantificados = report.ItensNaoQuantificados ?? []
             };
+            if (report.Itens.Count == 0)
+                throw new FormatException("nenhum item quantificado foi encontrado");
         }
         catch (JsonException ex)
         {
