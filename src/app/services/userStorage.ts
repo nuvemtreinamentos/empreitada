@@ -26,7 +26,19 @@ export interface SyncStatus {
   error: string | null;
   archives: number;
 }
-export class SupabaseSchemaRequiredError extends Error {
+export class SyncError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SyncError";
+  }
+}
+const httpCauses: Record<number, string> = {
+  401: "A API recusou a sessão (HTTP 401). Saia e entre novamente; se persistir, confira se a API usa o mesmo projeto Supabase do site.",
+  403: "A API negou o acesso a estes dados (HTTP 403). Saia e entre novamente.",
+  409: "Os dados foram alterados em outra aba ou aparelho (conflito de revisão, HTTP 409). Recarregue a página antes de editar.",
+  503: "A API está em execução, mas não conseguiu acessar o Supabase (HTTP 503). Confira DB_PASSWORD e SUPABASE_URL da API e a conexão com o banco.",
+};
+export class SupabaseSchemaRequiredError extends SyncError {
   constructor() {
     super("O banco Supabase ainda não tem o schema necessário ou está desatualizado. Peça ao administrador para executar integralmente supabase/bootstrap_api.sql atualizado no SQL Editor do Supabase e recarregue. Dados locais não confirmados foram preservados.");
     this.name = "SupabaseSchemaRequiredError";
@@ -66,17 +78,19 @@ async function request(store: UserStore, path: string, init?: RequestInit): Prom
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Authorization", `Bearer ${store.token}`);
-  const response = await apiFetch(path, {
-    ...init,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await apiFetch(path, { ...init, headers });
+  } catch {
+    throw new SyncError("A API do Empreitada não está respondendo. Verifique se ela está em execução (porta 5000) e tente novamente. Nada foi apagado.");
+  }
   if (!response.ok) {
     if (response.status === 503) {
       const body: unknown = await response.json().catch(() => null);
       if (body && typeof body === "object" && "code" in body && body.code === "SUPABASE_SCHEMA_REQUIRED")
         throw new SupabaseSchemaRequiredError();
     }
-    throw new Error(`Supabase: operação não confirmada pela API (HTTP ${response.status}).`);
+    throw new SyncError(httpCauses[response.status] ?? `Supabase: operação não confirmada pela API (HTTP ${response.status}).`);
   }
   return response;
 }
@@ -303,7 +317,8 @@ export function getUserStorage(_legacy?: Storage, userId: string | null = curren
 }
 export async function flushUserStorage(): Promise<void> {
   const store = currentUserId ? stores.get(currentUserId) : undefined;
-  if (!store) return;
+  // With nothing pending, a failed load must not block sign-out or account switching.
+  if (!store || (!store.changes.length && !store.flight)) return;
   await run(currentUserId!, store);
   if (store.error || store.changes.length) throw new Error(store.error ?? "Alterações ainda não confirmadas no Supabase.");
 }

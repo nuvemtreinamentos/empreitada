@@ -5,6 +5,7 @@ import { AuthError, type Session, type User } from "@supabase/supabase-js";
 import { AuthProvider, getSessionAccessToken, useAuth } from "../app/context/AuthContext";
 import { installRemoteDataFixture } from "./remote-data-fixture";
 import * as apiClient from "../app/services/apiClient";
+import { getUserStorage } from "../app/services/userStorage";
 
 const sdk = vi.hoisted(() => ({
   configured: true,
@@ -61,6 +62,9 @@ function Probe() {
     <>
       <p>{auth.loading ? "Validando" : auth.user && auth.session ? "Autenticado" : "Deslogado"}</p>
       {auth.authError && <p role="alert">{auth.authError}</p>}
+      {auth.syncError && <p role="alert">{auth.syncError}</p>}
+      <button onClick={auth.retrySync}>Tentar novamente</button>
+      <button onClick={() => void auth.signOut()}>Sair</button>
     </>
   );
 }
@@ -155,21 +159,37 @@ describe("Sessão Supabase sem bypass", () => {
     expect(sdk.getSession).not.toHaveBeenCalled();
     expect(getSessionAccessToken()).toBeNull();
   });
-  it("não libera telas com armazenamento vazio quando a API de dados falha", async () => {
+  it.each([
+    ["API fora do ar", () => Promise.reject(new TypeError("Failed to fetch")), "não está respondendo"],
+    ["banco indisponível", () => Promise.resolve(new Response(null, { status: 503 })), "DB_PASSWORD"],
+    ["token recusado pela API", () => Promise.resolve(new Response(null, { status: 401 })), "recusou a sessão"],
+    ["schema ausente", () => Promise.resolve(Response.json({ code: "SUPABASE_SCHEMA_REQUIRED" }, { status: 503 })), "supabase/bootstrap_api.sql"],
+  ])("mantém o login e explica a causa: %s", async (_name, respond, message) => {
     sdk.getSession.mockResolvedValue({ data: { session }, error: null });
-    vi.spyOn(apiClient, "apiFetch").mockResolvedValue(new Response(null, { status: 503 }));
+    vi.spyOn(apiClient, "apiFetch").mockImplementation(respond);
     render(<AuthProvider><Probe /></AuthProvider>);
-    expect(await screen.findByText("Deslogado")).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("carregar/importar");
-    expect(getSessionAccessToken()).toBeNull();
+    expect(await screen.findByText("Autenticado")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(() => getUserStorage().setItem("buildtrack_projects", "[]")).toThrow("ainda não foram carregados");
   });
-  it("mostra instrução do bootstrap quando a API confirma schema ausente", async () => {
+  it("recupera os dados ao tentar novamente", async () => {
     sdk.getSession.mockResolvedValue({ data: { session }, error: null });
-    vi.spyOn(apiClient, "apiFetch").mockResolvedValue(Response.json({ code: "SUPABASE_SCHEMA_REQUIRED" }, { status: 503 }));
+    const api = vi.spyOn(apiClient, "apiFetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
     render(<AuthProvider><Probe /></AuthProvider>);
-    expect(await screen.findByText("Deslogado")).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent("supabase/bootstrap_api.sql");
-    expect(screen.getByRole("alert")).toHaveTextContent("SQL Editor");
-    expect(getSessionAccessToken()).toBeNull();
+    await screen.findByRole("alert");
+    api.mockImplementation(async () => Response.json([]));
+    act(() => screen.getByText("Tentar novamente").click());
+    expect(await screen.findByText("Autenticado")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+  it("permite sair quando os dados não carregaram", async () => {
+    sdk.getSession.mockResolvedValue({ data: { session }, error: null });
+    sdk.signOut.mockResolvedValue({ error: null });
+    vi.spyOn(apiClient, "apiFetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<AuthProvider><Probe /></AuthProvider>);
+    await screen.findByRole("alert");
+    await act(async () => screen.getByText("Sair").click());
+    expect(sdk.signOut).toHaveBeenCalled();
+    expect(screen.getByText("Deslogado")).toBeVisible();
   });
 });

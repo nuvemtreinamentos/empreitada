@@ -1,13 +1,16 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AuthError, type User, type Session } from "@supabase/supabase-js";
 import { supabase, authConfigurationError } from "../services/supabaseClient";
-import { setStorageUser, hydrateUserStorage, flushUserStorage, SupabaseSchemaRequiredError } from "../services/userStorage";
+import { setStorageUser, hydrateUserStorage, flushUserStorage } from "../services/userStorage";
 
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
   loading: boolean;
   authError: string | null;
+  /** Signed in, but the account data could not be loaded. Protected screens must stay closed. */
+  syncError: string | null;
+  retrySync: () => void;
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signUp: (
     email: string,
@@ -29,6 +32,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(authConfigurationError);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const retryRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let isMounted = true;
@@ -50,7 +55,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setStorageUser(null);
       setSession(null);
       setUser(null);
-      let validated = false;
+      setSyncError(null);
+      retryRef.current = () => void applySession(next, ++revision);
+      let validated: User | null = null;
       try {
         if (next) {
           // getSession reads browser storage; getUser verifies the token with Supabase.
@@ -58,7 +65,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (error) throw error;
           if (!data.user || data.user.id !== next.user.id) throw new AuthError("Sessão inválida.");
           if (!isMounted || version !== revision) return;
-          validated = true;
+          validated = data.user;
           currentSessionToken = next.access_token;
           await hydrateUserStorage(data.user.id, next.access_token);
           if (!isMounted || version !== revision) return;
@@ -68,12 +75,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (isMounted && version === revision) setAuthError(null);
       } catch (cause) {
         if (isMounted && version === revision) {
-          console.warn("Falha ao validar sessão Supabase:", cause);
-          currentSessionToken = null;
-          setStorageUser(null);
-          setAuthError(cause instanceof SupabaseSchemaRequiredError ? cause.message : validated
-            ? "Não foi possível carregar/importar os dados do Supabase. Dados locais não confirmados foram preservados. Recarregue para tentar novamente."
-            : "Não foi possível validar sua sessão. Entre novamente.");
+          if (validated) {
+            console.warn("Falha ao carregar os dados da conta:", cause);
+            setSyncError(cause instanceof Error ? cause.message : "Não foi possível carregar os dados da conta.");
+            setAuthError(null);
+            setSession(next);
+            setUser(validated);
+          } else {
+            console.warn("Falha ao validar sessão Supabase:", cause);
+            currentSessionToken = null;
+            setStorageUser(null);
+            setAuthError("Não foi possível validar sua sessão. Entre novamente.");
+          }
         }
       } finally {
         if (isMounted && version === revision) setLoading(false);
@@ -151,6 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     currentSessionToken = null;
     setStorageUser(null);
+    setSyncError(null);
     setUser(null);
     setSession(null);
   };
@@ -162,6 +176,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         loading,
         authError,
+        syncError,
+        retrySync: () => retryRef.current(),
         signIn,
         signUp,
         signOut,
