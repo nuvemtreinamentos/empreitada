@@ -59,6 +59,22 @@ desenvolvimento, não para um servidor. Use
 (credenciais de curta duração) quando o ambiente oferecer um provedor de
 identidade; caso contrário, uma API key própria do serviço em um cofre de segredos.
 
+### Extração de materiais (Claude Managed Agent)
+
+A extração usa o agente exportado em `extrator-de-materiais-de-obra/`, já criado na
+plataforma, pelas APIs de Files e Sessions (beta). IDs, versão e tempo limite ficam em
+`Claude:MaterialExtractor`; a API não cria nem altera recursos na plataforma.
+
+- `POST /api/bom/extractions`: multipart com `files`, `categories`, `projectName`,
+  `typology`, `totalAreaM2` e `floorsCount`; responde 202 com o `id` do trabalho.
+- `GET /api/bom/extractions/{id}`: andamento e, ao final, o relatório validado.
+- Limites: 20 arquivos, 100 MB no total; PDF, PNG, JPEG ou WEBP (não aceita DWG/DXF).
+
+Limitações: a credencial precisa pertencer ao workspace do agente; o ambiente tem
+rede restrita e OCR (tesseract) apenas em inglês; Managed Agents não é elegível a
+Zero Data Retention. O fluxo foi testado com transporte simulado, não com a Claude
+real, e não está confirmado que o login do `ant` atende às APIs de agentes.
+
 ## Inicializar Supabase vazio ou parcial
 
 Abra `supabase/bootstrap_api.sql`, copie **o arquivo inteiro** e execute no SQL
@@ -130,7 +146,7 @@ ownership na aplicação. Clientes Supabase com papel `authenticated` usam RLS.
 Operações que usam `IApplicationDbContext` persistem no PostgreSQL **remoto**:
 organizações/membros, obras/etapas/tarefas, preços/itens, metadados de fotos/análises,
 BOM, fornecedores/cotações, profissões/equipe/alocações e rascunhos de mensagens.
-Contratos, snapshots e logs de extração também persistem em `user_data_documents`,
+Contratos, snapshots e relatórios de extração também persistem em `user_data_documents`,
 sob chaves internas `server:` que o endpoint público não lista nem modifica.
 Nenhum desses serviços usa armazenamento estático de dados de negócio.
 Clima e resultados de scraping são consultas transitórias.

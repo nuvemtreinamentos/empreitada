@@ -1,0 +1,50 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as apiClient from '../app/services/apiClient';
+import { MaterialReport, extractMaterials, toBomItems } from '../app/services/materialExtraction';
+
+const report: MaterialReport = {
+  documentos: [],
+  itens: [
+    { descricao: 'Porta', codigo: 'P1', quantidade: 3, unidade: 'un', papel: 'compra', fontes: [{ arquivo: 'arq.pdf' }] },
+    { descricao: 'Porta P1 no quadro', quantidade: 3, unidade: 'un', papel: 'detalhamento' },
+    { descricao: 'Piso', quantidade: null, unidade: 'm2', papel: 'compra' },
+  ],
+  especificacoes: [],
+  divergencias: [],
+  itens_nao_quantificados: [],
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('material extraction', () => {
+  it('imports only quantified purchase items, without inventing price or waste', () => {
+    expect(toBomItems(report, 1)).toEqual([
+      {
+        id: 'ai-bom-1-0', name: 'P1 - Porta', category: 'Geral', quantity: 3, unit: 'un',
+        estimatedUnitCost: 0, wasteFactorPercent: 0, sourceProject: 'arq.pdf',
+      },
+    ]);
+  });
+
+  it('sends the original files and polls until the report is ready', async () => {
+    const fetch = vi.spyOn(apiClient, 'apiFetch')
+      .mockResolvedValueOnce(Response.json({ id: 'x', status: 'running' }, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({ error: 'instável' }, { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ id: 'x', status: 'completed', report }));
+    const file = new File(['%PDF-1.7'], 'arq.pdf', { type: 'application/pdf' });
+
+    await expect(extractMaterials([{ file, category: 'Executivo' }], { projectName: 'Obra' }, 1)).resolves.toEqual(report);
+
+    const form = fetch.mock.calls[0]?.[1]?.body as FormData;
+    expect((form.get('files') as File).name).toBe('arq.pdf');
+    expect(form.get('categories')).toBe('Executivo');
+    expect(fetch).toHaveBeenLastCalledWith('/api/bom/extractions/x');
+  });
+
+  it('surfaces the server error instead of returning data', async () => {
+    vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(
+      Response.json({ id: 'x', status: 'failed', error: 'Sem credencial' }, { status: 202 }),
+    );
+    await expect(extractMaterials([], {}, 1)).rejects.toThrow('Sem credencial');
+  });
+});

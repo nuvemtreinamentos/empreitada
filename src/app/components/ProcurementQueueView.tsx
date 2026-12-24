@@ -11,19 +11,18 @@ import {
   X,
   Save,
   CheckCircle2,
-  Terminal,
   ArrowRight,
   Clock
 } from 'lucide-react';
 import { BomItem, SupplierItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
 import { MaterialAiExtractionModal } from './MaterialAiExtractionModal';
-import { ExtractionLogsModal } from './ExtractionLogsModal';
-import { DocumentExtractionLog } from '../types/extractionLogs';
+import { MaterialReportView } from './MaterialReportView';
+import type { MaterialReport } from '../services/materialExtraction';
 
 interface ProcurementQueueViewProps {
   project?: ProjectSummary | null;
-  onUpdateMaterials?: (materials: BomItem[], logs?: DocumentExtractionLog[]) => void;
+  onUpdateMaterials?: (materials: BomItem[], report?: MaterialReport) => void;
   compact?: boolean;
   onViewFullProcurement?: () => void;
 }
@@ -40,7 +39,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [draftSuccess, setDraftSuccess] = useState<string | null>(null);
   const [showAiModal, setShowAiModal] = useState<boolean>(false);
-  const [showLogsModal, setShowLogsModal] = useState<boolean>(false);
+  const [showReport, setShowReport] = useState<boolean>(false);
   const [editingItem, setEditingItem] = useState<BomItem | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
 
@@ -302,14 +301,14 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   const handleApplyAiMaterials = (
     newMaterials: BomItem[],
     mode: 'replace' | 'append',
-    logs?: DocumentExtractionLog[]
+    report?: MaterialReport
   ) => {
     if (mode === 'replace') {
-      onUpdateMaterials?.(newMaterials, logs);
+      onUpdateMaterials?.(newMaterials, report);
       setDraftSuccess(`Lista recriada com sucesso: ${newMaterials.length} insumos extraídos via Claude.`);
     } else {
       const combined = [...materials, ...newMaterials];
-      onUpdateMaterials?.(combined, logs);
+      onUpdateMaterials?.(combined, report);
       setDraftSuccess(`Mesclagem concluída: ${newMaterials.length} novos insumos adicionados via Claude.`);
     }
     setTimeout(() => setDraftSuccess(null), 4000);
@@ -360,15 +359,15 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
             <span>+ Novo Insumo</span>
           </button>
 
-          {/* Action: View Extraction Logs */}
-          <button
-            onClick={() => setShowLogsModal(true)}
-            className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-amber-300 rounded-lg shadow-sm border border-slate-700 transition"
-            title="Visualizar logs detalhados do processamento de arquivos (PdfPig & Claude)"
-          >
-            <Terminal className="h-3.5 w-3.5 text-amber-400" />
-            <span>Logs de Extração</span>
-          </button>
+          {project?.extractionReport && (
+            <button
+              onClick={() => setShowReport((value) => !value)}
+              aria-expanded={showReport}
+              className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+            >
+              <span>Relatório da Extração</span>
+            </button>
+          )}
 
           {/* Action: Recreate / Extract with AI */}
           {project && (
@@ -389,6 +388,8 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           </div>
         </div>
       </div>
+
+      {showReport && project?.extractionReport && <MaterialReportView report={project.extractionReport} />}
 
       {draftSuccess && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center space-x-2 shadow-2xs">
@@ -708,14 +709,6 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           onApplyMaterials={handleApplyAiMaterials}
         />
       )}
-
-      {/* Extraction Logs Modal */}
-      <ExtractionLogsModal
-        isOpen={showLogsModal}
-        onClose={() => setShowLogsModal(false)}
-        logs={project?.extractionLogs}
-        projectName={project?.name}
-      />
     </div>
   );
 };

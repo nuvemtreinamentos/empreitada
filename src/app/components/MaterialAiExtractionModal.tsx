@@ -14,23 +14,21 @@ import {
   Building2,
   Plus,
   Trash2,
-  Check,
-  Terminal
+  Check
 } from 'lucide-react';
 import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
 import { BomItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
-import { DocumentExtractionLog } from '../types/extractionLogs';
-import { ExtractionLogsModal } from './ExtractionLogsModal';
-import { apiFetch } from '../services/apiClient';
 import { persistSourceFiles } from '../services/userStorage';
+import { MaterialReport, extractMaterials, summarizeExtraction, toBomItems } from '../services/materialExtraction';
+import { MaterialReportView } from './MaterialReportView';
 
 interface MaterialAiExtractionModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: ProjectSummary;
-  onApplyMaterials: (materials: BomItem[], mode: 'replace' | 'append', logs?: DocumentExtractionLog[]) => void;
+  onApplyMaterials: (materials: BomItem[], mode: 'replace' | 'append', report?: MaterialReport) => void;
 }
 
 interface ProjectDocState {
@@ -72,8 +70,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
 
   const [isExtractingBom, setIsExtractingBom] = useState(false);
   const [extractedItems, setExtractedItems] = useState<BomItem[]>([]);
-  const [extractedLogs, setExtractedLogs] = useState<DocumentExtractionLog[]>([]);
-  const [showLogsModal, setShowLogsModal] = useState(false);
+  const [extractionReport, setExtractionReport] = useState<MaterialReport | null>(null);
   const [extractionFeedback, setExtractionFeedback] = useState<string | null>(null);
   const [applyMode, setApplyMode] = useState<'replace' | 'append'>('replace');
 
@@ -204,75 +201,32 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     setExtractionFeedback(null);
 
     try {
-      const docsPayload = attachedTypes.map((typeKey) => {
-        const doc = projectDocs[typeKey];
-        const typeLabels: Record<string, string> = {
-          executive: 'Projeto Executivo / Arquitetônico',
-          structural: 'Projeto Estrutural / Fundações',
-          electrical: 'Projeto Elétrico',
-          plumbing: 'Projeto Hidrossanitário'
-        };
-        return {
-          documentType: typeLabels[typeKey] || typeKey,
-          fileName: doc.mergedResult?.fileName || `${typeKey}-consolidado.pdf`,
-          base64Content: doc.mergedResult?.mergedBase64 || ''
-        };
-      });
-      await persistSourceFiles(attachedTypes.flatMap((typeKey) => projectDocs[typeKey].rawFiles.map((item) => item.file)), {
+      const typeLabels: Record<string, string> = {
+        executive: 'Projeto Executivo / Arquitetônico',
+        structural: 'Projeto Estrutural / Fundações',
+        electrical: 'Projeto Elétrico',
+        plumbing: 'Projeto Hidrossanitário'
+      };
+      const files = attachedTypes.flatMap((typeKey) =>
+        projectDocs[typeKey].rawFiles.map((item) => ({ file: item.file, category: typeLabels[typeKey] }))
+      );
+      await persistSourceFiles(files.map((item) => item.file), {
         projectName: project.name, projectId: project.id,
       });
 
-      const response = await apiFetch('/api/bom/extract-from-documents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectName: project.name,
-          typology: project.typology,
-          totalAreaM2: Number(project.areaSqm) || null,
-          documents: docsPayload
-        })
+      const report = await extractMaterials(files, {
+        projectName: project.name,
+        typology: project.typology,
+        totalAreaM2: Number(project.areaSqm) || null
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        const itemsList = Array.isArray(data) ? data : (data?.items || []);
-        const logsList: DocumentExtractionLog[] = Array.isArray(data?.logs) ? data.logs : [];
-
-        if (logsList.length > 0) {
-          setExtractedLogs(logsList);
-        }
-
-        if (itemsList.length > 0) {
-          const newItems: BomItem[] = itemsList.map((d: any, idx: number) => ({
-            id: `ai-bom-${Date.now()}-${idx}`,
-            name: d.name,
-            category: d.category || 'Geral',
-            quantity: Number(d.quantity) || 0,
-            unit: d.unit || 'un',
-            estimatedUnitCost: Number(d.estimatedUnitCost) || 0,
-            wasteFactorPercent: Number(d.wastePercent) || 0,
-            sourceProject: d.sourceDocument || ''
-          }));
-
-          setExtractedItems(newItems);
-          const totalSheets = attachedTypes.reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0);
-          setExtractionFeedback(`✨ ${newItems.length} insumos, esquadrias e materiais extraídos com sucesso pela Claude das ${totalSheets} pranchas!`);
-          setIsExtractingBom(false);
-          return;
-        } else {
-          setExtractionFeedback(`⚠️ ${data?.errorMessage || 'A Claude analisou os documentos anexados, mas não encontrou insumos especificados neles.'}`);
-          setIsExtractingBom(false);
-          return;
-        }
-      } else {
-        const errText = await response.text();
-        console.error('API error on extraction:', errText);
-      }
+      const newItems = toBomItems(report);
+      setExtractionReport(report);
+      setExtractedItems(newItems);
+      setExtractionFeedback(summarizeExtraction(report, newItems.length));
     } catch (e) {
-      console.error('API call failed:', e);
+      console.error('Extraction failed:', e);
+      setExtractionFeedback(`⚠️ ${e instanceof Error ? e.message : 'Falha na extração.'}`);
     }
-
-    setExtractionFeedback('⚠️ Falha na comunicação com o backend de extração. Verifique se a API está ativa.');
     setIsExtractingBom(false);
   };
 
@@ -307,7 +261,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       alert('Nenhum insumo extraído ou cadastrado para aplicar.');
       return;
     }
-    onApplyMaterials(extractedItems, applyMode, extractedLogs);
+    onApplyMaterials(extractedItems, applyMode, extractionReport ?? undefined);
     onClose();
   };
 
@@ -337,7 +291,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                 <h2 className="text-lg font-bold text-white flex items-center space-x-2">
                   <span>Extração Inteligente de Insumos & BOM</span>
                   <span className="text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded">
-                    Claude + PdfPig
+                    Agente Claude
                   </span>
                 </h2>
                 <p className="text-xs text-slate-400">
@@ -438,7 +392,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('executive', e)}
                               className="hidden"
                             />
@@ -452,7 +406,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('executive', e)}
                             className="hidden"
                           />
@@ -531,7 +485,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('structural', e)}
                               className="hidden"
                             />
@@ -545,7 +499,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('structural', e)}
                             className="hidden"
                           />
@@ -624,7 +578,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('electrical', e)}
                               className="hidden"
                             />
@@ -638,7 +592,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('electrical', e)}
                             className="hidden"
                           />
@@ -717,7 +671,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                              accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('plumbing', e)}
                               className="hidden"
                             />
@@ -731,7 +685,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('plumbing', e)}
                             className="hidden"
                           />
@@ -751,7 +705,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                   <span className="font-bold text-sm text-white">Extração Automática com Claude</span>
                 </div>
                 <p className="text-xs text-slate-300">
-                  O pipeline executa extração espacial de tabelas via PdfPig e analisa especificações técnicas via Claude (portas, esquadrias, vegetação, aço e instalações). Os documentos são enviados à Anthropic.
+                  O agente "Extrator de materiais de obra" analisa PDFs e imagens (PNG, JPEG, WebP) e lista materiais, divergências e pendências, sem preços. A extração leva alguns minutos. Os documentos são enviados à Anthropic.
                 </p>
               </div>
 
@@ -777,23 +731,13 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
 
             {/* Feedback notification */}
             {extractionFeedback && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center space-x-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                  <span className="font-semibold">{extractionFeedback}</span>
-                </div>
-                {extractedLogs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowLogsModal(true)}
-                    className="flex items-center space-x-1.5 px-3 py-1 bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold rounded-lg border border-slate-700 text-[11px] self-start sm:self-auto transition shadow-xs"
-                  >
-                    <Terminal className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Ver Logs de Extração ({extractedLogs.length})</span>
-                  </button>
-                )}
+              <div role="status" className={`p-3 border rounded-xl text-xs flex items-center space-x-2 ${extractionFeedback.startsWith('⚠️') ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span className="font-semibold">{extractionFeedback}</span>
               </div>
             )}
+
+            {extractionReport && <MaterialReportView report={extractionReport} />}
 
             {/* Extracted Items Section */}
             <div className="space-y-3 pt-2 border-t border-slate-200">
@@ -1005,15 +949,6 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
           totalPages={viewerModal.totalPages}
           totalSizeFormatted={viewerModal.totalSizeFormatted}
           sheetNames={viewerModal.sheetNames}
-        />
-      )}
-
-      {showLogsModal && (
-        <ExtractionLogsModal
-          isOpen={showLogsModal}
-          onClose={() => setShowLogsModal(false)}
-          logs={extractedLogs}
-          projectName={project.name}
         />
       )}
     </>

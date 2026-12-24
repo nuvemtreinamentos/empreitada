@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 
 import { BomItem, MilestoneItem, CrewItem, SupplierItem, ProjectParticipant } from './OnboardingWizard';
-import { DocumentExtractionLog } from '../types/extractionLogs';
+import type { MaterialReport } from '../services/materialExtraction';
 import { calculateExecutedProgress } from '../utils/projectProgress';
 import { ProjectWeatherRow } from './ProjectWeatherRow';
 
@@ -51,7 +51,7 @@ export interface ProjectSummary {
   milestones?: MilestoneItem[];
   crewTeam?: CrewItem[];
   preferredSuppliers?: SupplierItem[];
-  extractionLogs?: DocumentExtractionLog[];
+  extractionReport?: MaterialReport;
   description?: string;
   ownerName?: string;
   ownerContact?: string;

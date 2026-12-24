@@ -16,7 +16,7 @@ import { ContractorPricingSettingsModal } from './components/ContractorPricingSe
 import { AuthModal } from './components/AuthModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getStoredContractorPricingSettings } from './types/contractorPricing';
-import { DocumentExtractionLog } from './types/extractionLogs';
+import type { MaterialReport } from './services/materialExtraction';
 import { calculateExecutedProgress } from './utils/projectProgress';
 import { getUserStorage, flushUserStorage } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
@@ -190,7 +190,7 @@ const DashboardContent: React.FC = () => {
       criticalPathSlackDays: 0,
       indexReference: indexRef,
       materials: formData.initialMaterials || [],
-      extractionLogs: formData.extractionLogs || [],
+      extractionReport: formData.extractionReport,
       milestones: formData.milestones.map((milestone) => ({
         ...milestone,
         plannedCost: Math.round((Number(formData.budget) || 0) * milestone.weight) / 100
@@ -231,14 +231,14 @@ const DashboardContent: React.FC = () => {
   const handleUpdateProjectMaterials = (
     projectId: string,
     updatedMaterials: BomItem[],
-    logs?: DocumentExtractionLog[]
+    report?: MaterialReport
   ) => {
     const updated = projects.map((p) => {
       if (p.id === projectId) {
         return {
           ...p,
           materials: updatedMaterials,
-          extractionLogs: logs && logs.length > 0 ? logs : p.extractionLogs
+          extractionReport: report ?? p.extractionReport
         };
       }
       return p;
@@ -250,7 +250,7 @@ const DashboardContent: React.FC = () => {
           ? {
               ...prev,
               materials: updatedMaterials,
-              extractionLogs: logs && logs.length > 0 ? logs : prev.extractionLogs
+              extractionReport: report ?? prev.extractionReport
             }
           : null
       );
@@ -668,7 +668,7 @@ const DashboardContent: React.FC = () => {
                     project={selectedProject}
                     compact={true}
                     onViewFullProcurement={() => setActiveTab('procurement')}
-                    onUpdateMaterials={(mats, logs) => handleUpdateProjectMaterials(selectedProject.id, mats, logs)}
+                    onUpdateMaterials={(mats, report) => handleUpdateProjectMaterials(selectedProject.id, mats, report)}
                   />
                 </div>
               </div>
@@ -683,7 +683,7 @@ const DashboardContent: React.FC = () => {
             {activeTab === 'procurement' && (
               <ProcurementQueueView
                 project={selectedProject}
-                onUpdateMaterials={(mats, logs) => handleUpdateProjectMaterials(selectedProject.id, mats, logs)}
+                onUpdateMaterials={(mats, report) => handleUpdateProjectMaterials(selectedProject.id, mats, report)}
               />
             )}
             {activeTab === 'crews' && (

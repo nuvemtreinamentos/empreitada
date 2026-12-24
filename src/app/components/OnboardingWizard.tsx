@@ -27,15 +27,13 @@ import {
   Layers,
   Eye,
   Download,
-  FolderPlus,
-  Terminal
+  FolderPlus
 } from 'lucide-react';
 import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
-import { DocumentExtractionLog } from '../types/extractionLogs';
-import { ExtractionLogsModal } from './ExtractionLogsModal';
-import { apiFetch } from '../services/apiClient';
 import { persistSourceFiles } from '../services/userStorage';
+import { MaterialReport, extractMaterials, summarizeExtraction, toBomItems } from '../services/materialExtraction';
+import { MaterialReportView } from './MaterialReportView';
 import { rebalanceWeights } from '../utils/projectProgress';
 
 export interface WizardFormData {
@@ -60,7 +58,7 @@ export interface WizardFormData {
   budget: number | '';
   milestones: MilestoneItem[];
   initialMaterials: BomItem[];
-  extractionLogs?: DocumentExtractionLog[];
+  extractionReport?: MaterialReport;
   crewTeam: CrewItem[];
   preferredSuppliers: SupplierItem[];
 }
@@ -154,7 +152,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       { name: 'Entrega e regularização', weight: 2 }
     ].map((milestone) => ({ ...milestone, id: crypto.randomUUID() })),
     initialMaterials: [] as BomItem[],
-    extractionLogs: [] as DocumentExtractionLog[],
+    extractionReport: undefined as MaterialReport | undefined,
     crewTeam: [] as CrewItem[],
     preferredSuppliers: [] as SupplierItem[]
   }));
@@ -192,7 +190,6 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   });
 
   const [isExtractingBom, setIsExtractingBom] = useState(false);
-  const [showLogsModal, setShowLogsModal] = useState(false);
   const [extractionSourceInfo, setExtractionSourceInfo] = useState<string | null>(null);
 
   const handleFileUpload = async (
@@ -351,80 +348,34 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     setExtractionSourceInfo(null);
 
     try {
-      const docsPayload = attachedTypes.map((typeKey) => {
-        const doc = projectDocs[typeKey];
-        const typeLabels: Record<string, string> = {
-          executive: 'Projeto Executivo / Arquitetônico',
-          structural: 'Projeto Estrutural / Fundações',
-          electrical: 'Projeto Elétrico',
-          plumbing: 'Projeto Hidrossanitário'
-        };
-        return {
-          documentType: typeLabels[typeKey] || typeKey,
-          fileName: doc.mergedResult?.fileName || `${typeKey}-consolidado.pdf`,
-          base64Content: doc.mergedResult?.mergedBase64 || ''
-        };
+      const typeLabels: Record<string, string> = {
+        executive: 'Projeto Executivo / Arquitetônico',
+        structural: 'Projeto Estrutural / Fundações',
+        electrical: 'Projeto Elétrico',
+        plumbing: 'Projeto Hidrossanitário'
+      };
+      const files = attachedTypes.flatMap((typeKey) =>
+        projectDocs[typeKey].rawFiles.map((item) => ({ file: item.file, category: typeLabels[typeKey] }))
+      );
+
+      const report = await extractMaterials(files, {
+        projectName: formData.name,
+        typology: formData.typology,
+        totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
+        floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount)
       });
+      const newItems = toBomItems(report);
 
-      const response = await apiFetch('/api/bom/extract-from-documents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectName: formData.name,
-          typology: formData.typology,
-          totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
-          floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount),
-          documents: docsPayload
-        })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const itemsList = Array.isArray(data) ? data : (data?.items || []);
-        const logsList: DocumentExtractionLog[] = Array.isArray(data?.logs) ? data.logs : [];
-
-        if (itemsList.length > 0) {
-          const newItems: BomItem[] = itemsList.map((d: any, idx: number) => ({
-            id: `ai-bom-${Date.now()}-${idx}`,
-            name: d.name,
-            category: d.category || 'Geral',
-            quantity: Number(d.quantity) || 0,
-            unit: d.unit || 'un',
-            estimatedUnitCost: Number(d.estimatedUnitCost) || 0,
-            wasteFactorPercent: Number(d.wastePercent) || 0,
-            sourceProject: d.sourceDocument || ''
-          }));
-
-          setFormData((prev) => ({
-            ...prev,
-            initialMaterials: [...prev.initialMaterials, ...newItems],
-            extractionLogs: logsList.length > 0 ? logsList : prev.extractionLogs
-          }));
-
-          const totalSheets = attachedTypes.reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0);
-          setExtractionSourceInfo(`✨ ${newItems.length} materiais, portas, esquadrias e itens extraídos com sucesso pela Claude a partir das ${totalSheets} pranchas!`);
-          setIsExtractingBom(false);
-          return;
-        } else {
-          if (logsList.length > 0) {
-            setFormData((prev) => ({
-              ...prev,
-              extractionLogs: logsList
-            }));
-          }
-          setExtractionSourceInfo(`⚠️ ${data?.errorMessage || 'A Claude analisou os documentos anexados, mas não encontrou insumos especificados neles.'}`);
-          setIsExtractingBom(false);
-          return;
-        }
-      } else {
-        const errText = await response.text();
-        console.error('API error on extraction:', errText);
-      }
+      setFormData((prev) => ({
+        ...prev,
+        initialMaterials: [...prev.initialMaterials, ...newItems],
+        extractionReport: report
+      }));
+      setExtractionSourceInfo(summarizeExtraction(report, newItems.length));
     } catch (e) {
-      console.error('API call failed:', e);
+      console.error('Extraction failed:', e);
+      setExtractionSourceInfo(`⚠️ ${e instanceof Error ? e.message : 'Falha na extração.'} Você também pode cadastrar os insumos manualmente.`);
     }
-
-    setExtractionSourceInfo('⚠️ Falha na comunicação com o serviço de extração. Verifique se o backend está ativo ou cadastre os insumos manualmente.');
     setIsExtractingBom(false);
   };
 
@@ -1202,7 +1153,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                                                          accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('executive', e)}
                               className="hidden"
                             />
@@ -1216,7 +1167,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('executive', e)}
                             className="hidden"
                           />
@@ -1316,7 +1267,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                                                          accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('structural', e)}
                               className="hidden"
                             />
@@ -1330,7 +1281,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('structural', e)}
                             className="hidden"
                           />
@@ -1430,7 +1381,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                                                          accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('electrical', e)}
                               className="hidden"
                             />
@@ -1444,7 +1395,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('electrical', e)}
                             className="hidden"
                           />
@@ -1544,7 +1495,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                                                          accept=".pdf,.png,.jpg,.jpeg,.webp"
                               onChange={(e) => handleFileUpload('plumbing', e)}
                               className="hidden"
                             />
@@ -1558,7 +1509,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.dwg,.dxf,.png,.jpg,.jpeg"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp"
                             onChange={(e) => handleFileUpload('plumbing', e)}
                             className="hidden"
                           />
@@ -1581,7 +1532,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   </span>
                 </div>
                 <p className="text-xs text-slate-300">
-                  A IA analisa as pranchas unificadas, tabelas de esquadrias e memoriais anexados via PdfPig e Claude (os documentos são enviados à Anthropic), extraindo insumos com margem de perda técnica (SINAPI/TCPO 5% a 10%).
+                  O agente "Extrator de materiais de obra" analisa PDFs e imagens (PNG, JPEG, WebP) e lista materiais, divergências e pendências, sem preços nem margem de perda. A extração leva alguns minutos. Os documentos são enviados à Anthropic.
                 </p>
                 <div className="text-[11px] text-slate-400 flex items-center space-x-3 pt-1">
                   <span>Pranchas consolidadas: <strong>{(['executive', 'structural', 'electrical', 'plumbing'] as const).reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0)} arquivos</strong></span>
@@ -1619,23 +1570,10 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                   <span className="font-semibold">{extractionSourceInfo}</span>
                 </div>
-                <div className="flex items-center space-x-2">
-                  {formData.extractionLogs && formData.extractionLogs.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowLogsModal(true)}
-                      className="flex items-center space-x-1.5 px-3 py-1 border border-slate-300 bg-white hover:bg-slate-100 hover:border-slate-900 text-slate-900 font-medium rounded-full text-[11px] transition shadow-xs"
-                    >
-                      <Terminal className="h-3.5 w-3.5 text-slate-900" />
-                      <span>Ver Logs ({formData.extractionLogs.length})</span>
-                    </button>
-                  )}
-                  <span className="text-[10px] font-mono bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded">
-                    Claude + PdfPig
-                  </span>
-                </div>
               </div>
             )}
+
+            {formData.extractionReport && <MaterialReportView report={formData.extractionReport} />}
 
             {/* Cost & Summary Header */}
             <div className="p-3 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -2073,16 +2011,6 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         totalSizeFormatted={viewerModal.totalSizeFormatted}
         sheetNames={viewerModal.sheetNames}
       />
-
-      {/* Extraction Logs Modal */}
-      {showLogsModal && (
-        <ExtractionLogsModal
-          isOpen={showLogsModal}
-          onClose={() => setShowLogsModal(false)}
-          logs={formData.extractionLogs}
-          projectName={formData.name}
-        />
-      )}
     </div>
   );
 };

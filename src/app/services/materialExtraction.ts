@@ -1,0 +1,136 @@
+import { apiFetch } from './apiClient';
+import type { BomItem } from '../components/OnboardingWizard';
+
+export interface ReportItem {
+  descricao: string;
+  descricao_normalizada?: string | null;
+  categoria?: string | null;
+  disciplina?: string | null;
+  secao?: string | null;
+  codigo?: string | null;
+  especificacao?: Record<string, unknown> | null;
+  quantidade?: number | null;
+  quantidade_original?: string | null;
+  unidade?: string | null;
+  papel: 'compra' | 'detalhamento';
+  origem?: string | null;
+  confianca?: 'alta' | 'media' | 'baixa' | null;
+  fontes?: { arquivo?: string | null; pagina?: string | null; quadro?: string | null }[] | null;
+  observacao?: string | null;
+}
+
+export interface MaterialReport {
+  documentos: {
+    arquivo?: string | null; disciplina?: string | null; prancha?: string | null;
+    revisao?: string | null; data?: string | null; responsavel_tecnico?: string | null;
+  }[];
+  itens: ReportItem[];
+  especificacoes: { descricao: string; valor?: string | null; arquivo?: string | null }[];
+  divergencias: { descricao: string; arquivos?: string[] | null; gravidade: 'bloqueante' | 'atencao' }[];
+  itens_nao_quantificados: { item: string; motivo?: string | null }[];
+}
+
+interface Extraction {
+  id: string;
+  status: 'running' | 'completed' | 'failed';
+  report?: MaterialReport | null;
+  error?: string | null;
+}
+
+export interface ExtractionContext {
+  projectName?: string;
+  typology?: string;
+  totalAreaM2?: number | null;
+  floorsCount?: number | null;
+}
+
+const MAX_CONSECUTIVE_ERRORS = 5;
+const MAX_WAIT_MS = 20 * 60 * 1000;
+
+async function readError(response: Response): Promise<string> {
+  const body = await response.json().catch(() => null);
+  return body?.error || `Falha no serviço de extração (HTTP ${response.status}).`;
+}
+
+/** Sends the original files to the extraction agent and waits for its report. */
+export async function extractMaterials(
+  files: { file: File; category: string }[],
+  context: ExtractionContext,
+  pollMs = 4000,
+): Promise<MaterialReport> {
+  const form = new FormData();
+  for (const { file, category } of files) {
+    form.append('files', file, file.name);
+    form.append('categories', category);
+  }
+  for (const [key, value] of Object.entries(context)) {
+    if (value !== null && value !== undefined && value !== '') form.append(key, String(value));
+  }
+
+  const started = await apiFetch('/api/bom/extractions', { method: 'POST', body: form });
+  if (!started.ok) throw new Error(await readError(started));
+  let extraction: Extraction = await started.json();
+
+  const deadline = Date.now() + MAX_WAIT_MS;
+  let errors = 0;
+  while (extraction.status === 'running') {
+    if (Date.now() > deadline) throw new Error('A extração está demorando além do esperado. Tente novamente mais tarde.');
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    try {
+      const response = await apiFetch(`/api/bom/extractions/${extraction.id}`);
+      if (!response.ok) throw new Error(await readError(response));
+      extraction = await response.json();
+      errors = 0;
+    } catch (error) {
+      if (++errors >= MAX_CONSECUTIVE_ERRORS) throw error;
+    }
+  }
+
+  if (extraction.status !== 'completed' || !extraction.report) {
+    throw new Error(extraction.error || 'A extração falhou. Nenhum dado foi importado.');
+  }
+  return extraction.report;
+}
+
+export const sourceFiles = (item: ReportItem): string =>
+  [...new Set((item.fontes ?? []).map((source) => source.arquivo).filter(Boolean))].join(', ');
+
+/**
+ * Only purchase items with a stated quantity enter the material list: detailing items would be counted twice,
+ * and the agent reports no prices, so cost and waste start at zero for the user to fill in.
+ */
+export function toBomItems(report: MaterialReport, stamp = Date.now()): BomItem[] {
+  return report.itens
+    .filter((item) => item.papel === 'compra' && item.quantidade !== null && item.quantidade !== undefined)
+    .map((item, index) => ({
+      id: `ai-bom-${stamp}-${index}`,
+      name: item.codigo && !item.descricao.includes(item.codigo) ? `${item.codigo} - ${item.descricao}` : item.descricao,
+      category: item.categoria || item.disciplina || 'Geral',
+      quantity: item.quantidade as number,
+      unit: item.unidade || '',
+      estimatedUnitCost: 0,
+      wasteFactorPercent: 0,
+      sourceProject: sourceFiles(item),
+    }));
+}
+
+export function pendingReasons(item: ReportItem): string[] {
+  const reasons: string[] = [];
+  if (item.quantidade === null || item.quantidade === undefined) reasons.push('sem quantidade');
+  if (!item.unidade) reasons.push('sem unidade');
+  if (item.confianca === 'baixa') reasons.push('baixa confiança');
+  return reasons;
+}
+
+export function summarizeExtraction(report: MaterialReport, imported: number): string {
+  const blocking = report.divergencias.filter((divergence) => divergence.gravidade === 'bloqueante').length;
+  const pending = report.itens.filter((item) => pendingReasons(item).length > 0).length;
+  const details = [
+    `${report.divergencias.length} divergências (${blocking} bloqueantes)`,
+    `${report.itens_nao_quantificados.length} itens não quantificados`,
+    `${pending} pendências`,
+  ].join(', ');
+  return imported > 0
+    ? `✨ ${imported} materiais de compra importados sem preço. Revise: ${details}.`
+    : `⚠️ Nenhum material de compra com quantidade foi encontrado. Revise o relatório: ${details}.`;
+}
