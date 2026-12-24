@@ -21,7 +21,6 @@ public class MaterialExtractorOptions
     public int TimeoutSeconds { get; set; } = 900;
     public string Model { get; set; } = "claude-haiku-5-5";
     public string Effort { get; set; } = "low";
-    public string Speed { get; set; } = "fast";
 }
 
 /// <summary>Runs the Claude Managed Agent that extracts materials, through the Files and Sessions APIs.</summary>
@@ -43,7 +42,6 @@ public class ClaudeMaterialAgent : IMaterialAgent
         configuration.GetSection("Claude:MaterialExtractor").Bind(_options);
         _options.Model = RequiredMaterialModel;
         _options.Effort = "low";
-        _options.Speed = "fast";
         _apiKey = configuration["ANTHROPIC_API_KEY"];
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;
     }
@@ -79,8 +77,7 @@ public class ClaudeMaterialAgent : IMaterialAgent
             using var modelJson = JsonDocument.Parse(JsonSerializer.Serialize(new
             {
                 id = _options.Model,
-                effort = _options.Effort,
-                speed = _options.Speed
+                effort = _options.Effort
             }));
             var agentOverride = new BetaManagedAgentsAgentWithOverridesParams
             {

@@ -4,7 +4,6 @@ model:
   effort:
     type: low
   id: claude-haiku-5-5
-  speed: fast
 description: Extrai listas de materiais de projetos de construção civil em JSON estruturado para cotação.
 mcp_servers: []
 tools:

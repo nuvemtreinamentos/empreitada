@@ -118,7 +118,7 @@ public class MaterialExtractionTests
             Assert.Equal("env_01GB44d1D7XEJ4pQVRyc8LWK", root.GetProperty("environment_id").GetString());
             Assert.Equal("claude-haiku-5-5", root.GetProperty("agent").GetProperty("model").GetProperty("id").GetString());
             Assert.Equal("low", root.GetProperty("agent").GetProperty("model").GetProperty("effort").GetString());
-            Assert.Equal("fast", root.GetProperty("agent").GetProperty("model").GetProperty("speed").GetString());
+            Assert.False(root.GetProperty("agent").GetProperty("model").TryGetProperty("speed", out _));
             Assert.Equal("file", root.GetProperty("resources")[0].GetProperty("type").GetString());
             Assert.Equal("/planta (2).pdf", root.GetProperty("resources")[1].GetProperty("mount_path").GetString());
             Assert.Equal("user.message", root.GetProperty("initial_events")[0].GetProperty("type").GetString());
