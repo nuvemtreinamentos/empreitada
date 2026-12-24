@@ -41,6 +41,8 @@ public static class DependencyInjection
 
         // HTTP Clients & External Services
         services.AddHttpClient<ILlmProvider, ClaudeLlmProvider>();
+        services.AddHttpClient<IMaterialAgent, ClaudeMaterialAgent>();
+        services.AddScoped<MaterialExtractionService>();
         services.AddHttpClient<IDetector, YoloDetectorService>();
         services.AddHttpClient<WeatherService>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("HousingScraper")

@@ -1,8 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Anthropic;
-using Anthropic.Credentials;
-using Anthropic.Exceptions;
 using Anthropic.Models.Messages;
 using BuildTrack.Application.Common.Interfaces;
 using Microsoft.Extensions.Configuration;
@@ -44,29 +42,10 @@ public class ClaudeLlmProvider : ILlmProvider
     }
 
     /// <summary>True when an environment variable or CLI sign-in profile supplies a credential.</summary>
-    protected virtual bool HasAmbientCredential() =>
-        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_AUTH_TOKEN"))
-        || AnthropicCredentials.Resolve(null, null, _httpClient) != null;
+    protected virtual bool HasAmbientCredential() => ClaudeClient.HasAmbientCredential(_httpClient);
 
-    private AnthropicClient GetClient()
-    {
-        if (_client != null) return _client;
-        var timeout = TimeSpan.FromSeconds(_options.TimeoutSeconds);
-        if (!string.IsNullOrWhiteSpace(_apiKey))
-        {
-            return _client = new AnthropicClient
-            {
-                ApiKey = _apiKey, HttpClient = _httpClient, Timeout = timeout, MaxRetries = _options.MaxRetries
-            };
-        }
-        // Checked up front so that no document leaves the server without a credential.
-        if (!HasAmbientCredential()) throw new LlmException(NotConfiguredMessage);
-        // ApiKey is deliberately not assigned: assigning it (even null) disables profile resolution.
-        return _client = new AnthropicClient
-        {
-            HttpClient = _httpClient, Timeout = timeout, MaxRetries = _options.MaxRetries
-        };
-    }
+    private AnthropicClient GetClient() =>
+        _client ??= ClaudeClient.Create(_apiKey, _httpClient, _options, HasAmbientCredential);
 
     public async Task<string> GenerateTextAsync(LlmPrompt prompt, CancellationToken cancellationToken = default) =>
         (await SendAsync(prompt, prompt.UserPrompt, cancellationToken)).Text;
@@ -128,26 +107,9 @@ public class ClaudeLlmProvider : ILlmProvider
         catch (Exception ex) when (ex is not LlmException && !ct.IsCancellationRequested)
         {
             _logger.LogError(ex, "Claude request failed for model {Model}", _options.Model);
-            throw new LlmException(Describe(ex), ex);
+            throw new LlmException(ClaudeClient.Describe(ex, _options.Model), ex);
         }
     }
-
-    private string Describe(Exception exception) => exception switch
-    {
-        AnthropicApiException api => (int)api.StatusCode switch
-        {
-            401 => "A Claude recusou a credencial. Refaça `ant auth login` ou revise ANTHROPIC_API_KEY e reinicie a API.",
-            403 => "A credencial da Claude não tem permissão para este modelo ou workspace.",
-            404 => $"Modelo da Claude não encontrado: {_options.Model}. Revise a configuração Claude:Model.",
-            400 or 413 => "A Claude rejeitou a solicitação. Verifique o tamanho e o formato dos arquivos e o saldo da conta.",
-            429 => "Limite de uso da Claude atingido. Aguarde e tente novamente.",
-            >= 500 => "A Claude está indisponível ou sobrecarregada. Tente novamente em instantes.",
-            _ => $"Erro {(int)api.StatusCode} na API da Claude."
-        },
-        AnthropicIOException or HttpRequestException or OperationCanceledException =>
-            "Não foi possível conectar à API da Claude ou o tempo limite foi excedido.",
-        _ => "Falha ao autenticar ou chamar a API da Claude. Verifique o login (`ant auth status`) e os logs da API."
-    };
 
     private static MediaType DetectMediaType(string base64)
     {
