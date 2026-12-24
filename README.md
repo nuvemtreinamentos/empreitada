@@ -23,6 +23,16 @@ npm i
 npm run dev
 ```
 
+Para iniciar o frontend e a API C# juntos com um único comando, na raiz do
+repositório:
+
+```sh
+pnpm start
+```
+
+O comando lê `.env` e `.env.local` da raiz e configura o processo da API. O frontend
+usa a porta configurada pelo Vite e a API fica disponível em `http://localhost:5000`.
+
 ## Acesso interno e clima por obra
 
 Configure `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` reais em um `.env`
