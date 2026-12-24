@@ -6,6 +6,7 @@ import { AuthProvider, getSessionAccessToken, useAuth } from "../app/context/Aut
 import { installRemoteDataFixture } from "./remote-data-fixture";
 import * as apiClient from "../app/services/apiClient";
 import { getUserStorage } from "../app/services/userStorage";
+import { friendlyAuthError } from "../lib/user-friendly-errors";
 
 const sdk = vi.hoisted(() => ({
   configured: true,
@@ -55,6 +56,18 @@ const session: Session = {
   expires_in: 3600,
   token_type: "bearer",
 };
+
+describe("Mensagens de autenticação", () => {
+  it.each([
+    ["Invalid login credentials", "E-mail ou senha inválidos"],
+    ["Invalid API key", "configuração de acesso"],
+    ["Email not confirmed", "Confirme seu e-mail"],
+    ["Too many requests", "Aguarde alguns minutos"],
+    ["Unexpected backend response", "Não foi possível concluir a operação"],
+  ])("traduz %s", (message, expected) => {
+    expect(friendlyAuthError(new AuthError(message))).toContain(expected);
+  });
+});
 
 function Probe() {
   const auth = useAuth();

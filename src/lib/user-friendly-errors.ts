@@ -33,6 +33,20 @@ export function friendlyAuthError(error: unknown): string {
   if (normalized.includes("failed to fetch") || normalized.includes("network")) {
     return "Não foi possível conectar ao serviço. Verifique sua internet e tente novamente.";
   }
+  if (
+    normalized.includes("invalid api key") ||
+    normalized.includes("invalid jwt") ||
+    normalized.includes("apikey") ||
+    normalized.includes("project not found")
+  ) {
+    return "A configuração de acesso está desatualizada. Atualize o sistema ou tente novamente mais tarde.";
+  }
+  if (normalized.includes("email") && (normalized.includes("invalid") || normalized.includes("format"))) {
+    return "Informe um endereço de e-mail válido.";
+  }
+  if (normalized.includes("timeout") || normalized.includes("unavailable") || normalized.includes("temporarily")) {
+    return "O serviço de acesso está temporariamente indisponível. Tente novamente em alguns minutos.";
+  }
   return "Não foi possível concluir a operação. Verifique os dados e tente novamente.";
 }
 

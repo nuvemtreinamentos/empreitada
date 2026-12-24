@@ -40,6 +40,39 @@ for (const envFile of envFiles) {
   parseEnvFile(envFile);
 }
 
+function invalidPlaceholder(value) {
+  if (!value) return true;
+  const normalized = value.trim().toLowerCase();
+  return (
+    normalized === "your-supabase-anon-key" ||
+    normalized.includes("placeholder") ||
+    normalized.includes("your-supabase") ||
+    normalized.includes("change-me")
+  );
+}
+
+const supabaseUrl = process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
+const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY?.trim();
+
+if (!supabaseUrl || !/^https?:\/\//iu.test(supabaseUrl)) {
+  console.error("Não foi possível iniciar: a URL do Supabase não está configurada corretamente.");
+  process.exit(1);
+}
+
+if (invalidPlaceholder(supabaseAnonKey)) {
+  console.error("Não foi possível iniciar: a chave pública do Supabase não está configurada corretamente.");
+  process.exit(1);
+}
+
+const databaseConfigured =
+  Boolean(process.env.ConnectionStrings__DefaultConnection?.trim()) ||
+  Boolean(process.env.DB_PASSWORD?.trim() && supabaseUrl);
+
+if (!databaseConfigured) {
+  console.error("Não foi possível iniciar: a conexão com o banco do Supabase não está configurada.");
+  process.exit(1);
+}
+
 const viteCommand = resolve(root, "node_modules", "vite", "bin", "vite.js");
 const dotnetCommand = process.platform === "win32" ? "dotnet.exe" : "dotnet";
 

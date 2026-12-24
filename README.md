@@ -32,6 +32,10 @@ pnpm start
 
 O comando lê `.env` e `.env.local` da raiz e configura o processo da API. O frontend
 usa a porta configurada pelo Vite e a API fica disponível em `http://localhost:5000`.
+Antes de iniciar os processos, o comando valida a URL e a chave pública do Supabase
+e a conexão configurada com o banco. Arquivo ausente ou valores de exemplo são
+bloqueados na inicialização com uma mensagem no terminal, evitando que o sistema
+publique uma configuração incompleta.
 
 ## Acesso interno e clima por obra
 
