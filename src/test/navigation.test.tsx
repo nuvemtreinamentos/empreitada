@@ -65,7 +65,9 @@ describe("Navegação principal", () => {
     expect(within(nav).getByRole("button", { name: /precificação & pagamento/i })).toBeVisible();
 
     // Na página inicial (Início), exibe a utilidade do sistema e o botão Começar, sem listagem de obras e sem botão novo projeto
-    expect(within(main).getByText(/entenda o funcionamento completo da plataforma/i)).toBeVisible();
+    expect(within(main).queryByText(/empreitada — plataforma de gestão de obras/i)).not.toBeInTheDocument();
+    expect(within(main).queryByText(/entenda o funcionamento completo da plataforma/i)).not.toBeInTheDocument();
+    expect(within(main).queryByText(/obras monitoradas.*empreitada multi-site/i)).not.toBeInTheDocument();
     expect(within(main).getByRole("button", { name: /começar/i })).toBeVisible();
     expect(within(main).queryByRole("button", { name: /novo projeto/i })).not.toBeInTheDocument();
     expect(within(main).queryByText(/nenhuma obra cadastrada/i)).not.toBeInTheDocument();

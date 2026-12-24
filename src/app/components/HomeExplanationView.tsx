@@ -6,7 +6,6 @@ import {
   Users,
   ShieldCheck,
   ArrowRight,
-  Building2,
   CheckCircle2,
   DollarSign,
   Layers
@@ -24,7 +23,6 @@ export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
   onStart,
   onStartProjects,
   onOpenPricing,
-  projectsCount = 0
 }) => {
   const handleStart = () => {
     if (onStart) {
@@ -41,15 +39,8 @@ export const HomeExplanationView: React.FC<HomeExplanationViewProps> = ({
 
   return (
     <div className="space-y-10 max-w-5xl mx-auto py-6">
-      {/* Top Badge & Header */}
+      {/* Header */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border border-slate-300 bg-white text-slate-900 shadow-2xs">
-            <Building2 className="h-3.5 w-3.5 text-slate-800" />
-            <span>{projectsCount} {projectsCount === 1 ? 'Obra Monitorada' : 'Obras Monitoradas'} · Empreitada Multi-Site</span>
-          </span>
-        </div>
-
         <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-slate-900 leading-tight">
           Gestão Completa de Obras, Canteiros e Equipes
         </h1>

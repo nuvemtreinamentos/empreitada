@@ -319,22 +319,18 @@ const DashboardContent: React.FC = () => {
       ? 'Fornecedores e cotações'
       : currentView === 'pricing'
         ? 'Precificação & Pagamento'
-        : currentView === 'home' && !selectedProject
-          ? 'Empreitada — Plataforma de Gestão de Obras'
-          : selectedProject
-            ? tabs.find((tab) => tab.id === activeTab)?.label || selectedProject.name
-            : 'Obras e projetos';
+        : selectedProject
+          ? tabs.find((tab) => tab.id === activeTab)?.label || selectedProject.name
+          : 'Obras e projetos';
   const pageDescription = showWizard
     ? 'Configure as informações da sua obra.'
     : currentView === 'suppliers'
       ? 'Gerencie fornecedores e cotações das suas obras.'
       : currentView === 'pricing'
         ? 'Configure a precificação padrão do empreiteiro e condições de pagamento.'
-        : currentView === 'home' && !selectedProject
-          ? 'Entenda o funcionamento completo da plataforma para gestão integrada de canteiros de obra.'
-          : selectedProject
-            ? selectedProject.name
-            : 'Acompanhe e gerencie suas obras.';
+        : selectedProject
+          ? selectedProject.name
+          : 'Acompanhe e gerencie suas obras.';
 
   if (authLoading) {
     return <main className="min-h-screen flex items-center justify-center bg-white text-black" role="status">Verificando sessão…</main>;
@@ -454,15 +450,17 @@ const DashboardContent: React.FC = () => {
           <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />
         ) : (
           <section className="w-full min-w-0 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
-            <div className="p-4 sm:p-6 bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-start gap-3 border-b border-slate-700 shrink-0">
-              <div className="shrink-0 p-2.5 bg-amber-500/20 rounded-xl border border-amber-400/30 text-amber-300">
-                {currentView === 'suppliers' ? <Truck className="w-6 h-6" /> : <Building2 className="w-6 h-6" />}
+            {!(currentView === 'home' && !selectedProject) && (
+              <div className="p-4 sm:p-6 bg-linear-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-start gap-3 border-b border-slate-700 shrink-0">
+                <div className="shrink-0 p-2.5 bg-amber-500/20 rounded-xl border border-amber-400/30 text-amber-300">
+                  {currentView === 'suppliers' ? <Truck className="w-6 h-6" /> : <Building2 className="w-6 h-6" />}
+                </div>
+                <div className="min-w-0">
+                  <h1 className="text-xl font-bold tracking-tight break-words">{pageTitle}</h1>
+                  <p className="text-xs text-slate-300 mt-0.5 break-words">{pageDescription}</p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h1 className="text-xl font-bold tracking-tight break-words">{pageTitle}</h1>
-                <p className="text-xs text-slate-300 mt-0.5 break-words">{pageDescription}</p>
-              </div>
-            </div>
+            )}
             <div className="min-w-0 p-4 sm:p-6">
         {showWizard ? (
           <OnboardingWizard
