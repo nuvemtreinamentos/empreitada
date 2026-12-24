@@ -40,14 +40,12 @@ for (const envFile of envFiles) {
   parseEnvFile(envFile);
 }
 
-const viteCommand =
-  process.platform === "win32"
-    ? resolve(root, "node_modules", ".bin", "vite.cmd")
-    : resolve(root, "node_modules", ".bin", "vite");
+const viteCommand = resolve(root, "node_modules", "vite", "bin", "vite.js");
+const dotnetCommand = process.platform === "win32" ? "dotnet.exe" : "dotnet";
 
 const processes = [
   spawn(
-    "dotnet",
+    dotnetCommand,
     [
       "run",
       "--project",
@@ -55,9 +53,9 @@ const processes = [
       "--urls",
       "http://localhost:5000",
     ],
-    { cwd: root, env: process.env, stdio: "inherit", shell: process.platform === "win32" },
+    { cwd: root, env: process.env, stdio: "inherit" },
   ),
-  spawn(viteCommand, ["dev"], {
+  spawn(process.execPath, [viteCommand, "dev"], {
     cwd: root,
     env: process.env,
     stdio: "inherit",
