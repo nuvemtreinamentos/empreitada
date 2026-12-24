@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
+import { rebalanceWeights } from "../app/utils/projectProgress";
 import { setStorageUser, getUserStorage, hydrateUserStorage, getStorageSyncStatus } from "../app/services/userStorage";
 import { installRemoteDataFixture } from "./remote-data-fixture";
 
@@ -123,7 +124,19 @@ describe("Cadastro de projeto", () => {
     ).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
-  it("adiciona e remove etapas sem redistribuir percentuais e persiste custos na API", async () => {
+  it("fecha exatamente 100% ao redistribuir, inclusive nos casos de borda", () => {
+    const rebalance = (...weights: number[]) =>
+      rebalanceWeights(weights.map((weight) => ({ weight }))).map((stage) => stage.weight);
+    expect(rebalance(10, 30)).toEqual([25, 75]);
+    expect(rebalance(1, 1, 1)).toEqual([33.34, 33.33, 33.33]);
+    expect(rebalance(0, 0, 0, 0)).toEqual([25, 25, 25, 25]);
+    expect(rebalance(0, 7)).toEqual([0, 100]);
+    expect(rebalance(0)).toEqual([100]);
+    expect(rebalance(80, 80)).toEqual([50, 50]);
+    expect(rebalance()).toEqual([]);
+  });
+
+  it("redistribui ao remover etapa, não ao adicionar ou editar, e persiste custos na API", async () => {
     const { unmount } = render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
     fireEvent.change(screen.getByLabelText(/nome do empreendimento/i), { target: { value: "Obra personalizada" } });
@@ -135,12 +148,13 @@ describe("Cadastro de projeto", () => {
     fireEvent.click(screen.getByRole("button", { name: /5\. etapas construtivas/i }));
     fireEvent.click(screen.getByRole("button", { name: /^remover etapa 1$/i }));
     expect(screen.queryByDisplayValue("Estudo de viabilidade")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("% do custo total da etapa 1")).toHaveValue(5);
+    expect(screen.getByLabelText("% do custo total da etapa 1")).toHaveValue(5.05);
+    expect(screen.getByLabelText("% do custo total da etapa 8")).toHaveValue(31.32);
+    expect(screen.getByText("100%")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /adicionar etapa/i }));
     fireEvent.change(screen.getByLabelText("Nome da etapa 10"), { target: { value: "Paisagismo" } });
     fireEvent.change(screen.getByLabelText("% do custo total da etapa 10"), { target: { value: "1.5" } });
-    expect(screen.getByText("100.5%")).toBeVisible();
-    expect(screen.getByText(/Não há redistribuição automática/)).toBeVisible();
+    expect(screen.getByText("101.5%")).toBeVisible();
     expect(screen.getByText("R$ 1.500,00")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /8\. revisão/i }));
     fireEvent.click(screen.getByRole("button", { name: /criar e salvar obra/i }));
@@ -150,7 +164,7 @@ describe("Cadastro de projeto", () => {
     await hydrateUserStorage("test-user", "test-user");
     const [saved] = JSON.parse(getUserStorage().getItem("buildtrack_projects")!);
     expect(saved.milestones).toHaveLength(10);
-    expect(saved.milestones[0]).toMatchObject({ name: "Projetos", weight: 5, plannedCost: 5000 });
+    expect(saved.milestones[0]).toMatchObject({ name: "Projetos", weight: 5.05, plannedCost: 5050 });
     expect(saved.milestones[9]).toMatchObject({ name: "Paisagismo", weight: 1.5, plannedCost: 1500 });
     expect(localStorage.length).toBe(0);
   });

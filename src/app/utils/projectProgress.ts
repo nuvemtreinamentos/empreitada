@@ -1,6 +1,30 @@
 import { MilestoneItem } from '../components/OnboardingWizard';
 
 /**
+ * Redistribui os percentuais proporcionalmente para totalizar exatamente 100%.
+ * Trabalha em centésimos e entrega a sobra do arredondamento aos maiores restos.
+ * Se todos os pesos forem zero, divide igualmente.
+ */
+export function rebalanceWeights<T extends { weight: number }>(stages: T[]): T[] {
+  let units = stages.map((stage) => Math.round(stage.weight * 100));
+  let total = units.reduce((sum, unit) => sum + unit, 0);
+  if (!total) {
+    units = units.map(() => 1);
+    total = units.length;
+  }
+
+  const shares = units.map((unit) => Math.floor((unit * 10000) / total));
+  const leftover = stages.length ? 10000 - shares.reduce((sum, share) => sum + share, 0) : 0;
+  units
+    .map((unit, index) => ({ index, remainder: (unit * 10000) % total }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index)
+    .slice(0, leftover)
+    .forEach(({ index }) => shares[index]!++);
+
+  return stages.map((stage, index) => ({ ...stage, weight: shares[index]! / 100 }));
+}
+
+/**
  * Calculates the real executed physical progress of a project,
  * strictly derived from the stages/milestones confirmed by the user.
  * 

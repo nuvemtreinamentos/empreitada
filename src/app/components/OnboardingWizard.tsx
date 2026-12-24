@@ -36,6 +36,7 @@ import { DocumentExtractionLog } from '../types/extractionLogs';
 import { ExtractionLogsModal } from './ExtractionLogsModal';
 import { apiFetch } from '../services/apiClient';
 import { persistSourceFiles } from '../services/userStorage';
+import { rebalanceWeights } from '../utils/projectProgress';
 
 export interface WizardFormData {
   name: string;
@@ -451,7 +452,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   const handleRemoveMilestone = (id: string) => {
     setFormData((prev) => ({
       ...prev,
-      milestones: prev.milestones.filter((m) => m.id !== id)
+      milestones: rebalanceWeights(prev.milestones.filter((m) => m.id !== id))
     }));
   };
 
@@ -999,7 +1000,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 )}
                 <span>
                   Total do custo distribuído: <strong>{totalMilestoneWeight}%</strong>
-                  {totalMilestoneWeight !== 100 && ' (Atenção: ajuste os percentuais para totalizar 100%. Não há redistribuição automática.)'}
+                  {totalMilestoneWeight !== 100 && ' (Atenção: ajuste os percentuais para totalizar 100%.)'}
+                  {' '}Ao remover uma etapa, os percentuais são recalculados automaticamente.
                 </span>
               </div>
 

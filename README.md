@@ -47,7 +47,10 @@ Consulte os limites e a licença do Open-Meteo em `apps/api/README.md`.
 No cadastro de novas obras, a etapa 5 começa com dez etapas básicas, de estudo
 de viabilidade até entrega e regularização, totalizando 100% na coluna
 “% do custo total”. Nomes e percentuais são editáveis, com adição e remoção de etapas.
-O total permanece visível e avisa quando diferir de 100%, sem redistribuição automática.
+O total permanece visível e avisa quando diferir de 100%.
+Ao **remover** uma etapa, os percentuais restantes são redistribuídos proporcionalmente
+(`novo = peso / soma_restante × 100`, 2 casas, sobra pelos maiores restos), fechando em 100%;
+se todos forem 0%, a divisão é igual. Adicionar (etapa entra com 0%) ou editar não redistribui.
 O custo previsto de cada etapa é o orçamento da obra multiplicado pelo percentual;
 etapas e custos são salvos no documento da obra no Supabase, sem novo schema.
 Obras já cadastradas não recebem nem têm suas etapas substituídas por esse modelo.
