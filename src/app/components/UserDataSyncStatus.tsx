@@ -29,6 +29,7 @@ export function UserDataSyncStatus() {
     link.click();
     URL.revokeObjectURL(url);
   };
+  if (!status.error && !status.pending && !status.archives && !sourcesError && !sources.length) return null;
   return (
     <div className="mx-auto max-w-7xl px-4 py-2 text-sm">
       {status.error ? (
@@ -42,17 +43,11 @@ export function UserDataSyncStatus() {
         <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3">
           Sincronizando {status.pending} alteração(ões) no Supabase. Não feche a página até a confirmação.
         </div>
-      ) : status.ready ? <p role="status" className="text-slate-600">Dados confirmados no Supabase.</p> : null}
+      ) : null}
       {status.archives > 0 && (
         <p className="mt-2">
           {status.archives} registro(s) antigo(s) divergente(s) preservado(s) no Supabase, sem sobrescrever os atuais.
           <button className="ml-auto mt-2 block rounded border border-gray-300 bg-white px-3 py-1 text-black" onClick={exportArchives}>Exportar registros preservados</button>
-        </p>
-      )}
-      {getUserStorage().getItem("buildtrack_legacy_quarantine_notice") && (
-        <p className="mt-2">
-          Legados sem proprietário verificado foram preservados em arquivo administrativo no Supabase.
-          Não foram atribuídos a esta conta; a recuperação exige revisão de propriedade pelo administrador.
         </p>
       )}
       {sourcesError && <p role="alert">Não foi possível apresentar o inventário de arquivos privados.</p>}

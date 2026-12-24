@@ -2,7 +2,9 @@ import React from "react";
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
-import { setStorageUser, hydrateUserStorage } from "../app/services/userStorage";
+import { setStorageUser, hydrateUserStorage, getUserStorage, flushUserStorage, retryUserStorage } from "../app/services/userStorage";
+import { UserDataSyncStatus } from "../app/components/UserDataSyncStatus";
+import * as apiClient from "../app/services/apiClient";
 import { installRemoteDataFixture } from "./remote-data-fixture";
 
 const authState = vi.hoisted(() => ({ authenticated: true, loading: false, authError: null as string | null, signIn: vi.fn() }));
@@ -77,6 +79,27 @@ describe("Navegação principal", () => {
     expect(screen.getByRole("button", { name: /começar/i })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^entrar$/i }));
     expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("supabase/bootstrap_api.sql");
+  });
+  it("omite mensagens técnicas de sucesso e quarentena sem excluir o registro preservado", async () => {
+    getUserStorage().setItem("buildtrack_legacy_quarantine_notice", "2");
+    await flushUserStorage();
+    const { container } = render(<UserDataSyncStatus />);
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByText(/Dados confirmados no Supabase/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Legados sem proprietário/)).not.toBeInTheDocument();
+    expect(getUserStorage().getItem("buildtrack_legacy_quarantine_notice")).toBe("2");
+  });
+  it("continua exibindo erro real de sincronização e ação para tentar novamente", async () => {
+    vi.spyOn(apiClient, "apiFetch").mockResolvedValue(new Response(null, { status: 503 }));
+    getUserStorage().setItem("buildtrack_projects", "[]");
+    await expect(flushUserStorage()).rejects.toThrow("503");
+    const { unmount } = render(<UserDataSyncStatus />);
+    expect(screen.getByRole("alert")).toHaveTextContent("HTTP 503");
+    expect(screen.getByRole("button", { name: /tentar sincronizar/i })).toBeVisible();
+    unmount();
+    vi.restoreAllMocks();
+    installRemoteDataFixture();
+    await retryUserStorage();
   });
   it("botão Começar exige autenticação mesmo com precificação persistida", () => {
     authState.authenticated = false;
