@@ -74,6 +74,11 @@ export function setStorageUser(userId: string | null): void {
   notify();
 }
 
+export function refreshStorageToken(userId: string, token: string): void {
+  const store = stores.get(userId);
+  if (store) store.token = token;
+}
+
 async function request(store: UserStore, path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");

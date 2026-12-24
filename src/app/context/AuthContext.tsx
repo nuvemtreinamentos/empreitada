@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AuthError, type User, type Session } from "@supabase/supabase-js";
 import { supabase, authConfigurationError } from "../services/supabaseClient";
-import { setStorageUser, hydrateUserStorage, flushUserStorage } from "../services/userStorage";
+import { setStorageUser, hydrateUserStorage, flushUserStorage, refreshStorageToken } from "../services/userStorage";
 
 interface AuthContextValue {
   user: User | null;
@@ -48,8 +48,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
     let revision = 0;
+    let loadedUserId: string | null = null;
     const applySession = async (next: Session | null, version: number) => {
       if (!isMounted || version !== revision) return;
+      // Supabase repeats SIGNED_IN on tab focus and emits TOKEN_REFRESHED. Reloading the
+      // same account would unmount open screens and discard their unsaved state.
+      if (next && next.user.id === loadedUserId) {
+        currentSessionToken = next.access_token;
+        refreshStorageToken(loadedUserId, next.access_token);
+        setSession(next);
+        return;
+      }
+      loadedUserId = null;
       setLoading(true);
       currentSessionToken = null;
       setStorageUser(null);
@@ -69,6 +79,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           currentSessionToken = next.access_token;
           await hydrateUserStorage(data.user.id, next.access_token);
           if (!isMounted || version !== revision) return;
+          loadedUserId = data.user.id;
           setSession(next);
           setUser(data.user);
         }

@@ -182,6 +182,27 @@ describe("Sessão Supabase sem bypass", () => {
     expect(await screen.findByText("Autenticado")).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+  it.each(["SIGNED_IN", "TOKEN_REFRESHED"])("não desmonta a tela em %s da mesma conta", async (event) => {
+    sdk.getSession.mockResolvedValue({ data: { session }, error: null });
+    let mounts = 0;
+    function Screen() {
+      React.useEffect(() => { mounts++; }, []);
+      return null;
+    }
+    function Gate() {
+      const auth = useAuth();
+      return auth.loading || !auth.user ? <p>Validando</p> : <Screen />;
+    }
+    render(<AuthProvider><Gate /></AuthProvider>);
+    await waitFor(() => expect(mounts).toBe(1));
+    await act(async () => {
+      sdk.listener?.(event, { ...session, access_token: "renewed-token" });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(screen.queryByText("Validando")).not.toBeInTheDocument();
+    expect(mounts).toBe(1);
+    expect(getSessionAccessToken()).toBe("renewed-token");
+  });
   it("permite sair quando os dados não carregaram", async () => {
     sdk.getSession.mockResolvedValue({ data: { session }, error: null });
     sdk.signOut.mockResolvedValue({ error: null });
