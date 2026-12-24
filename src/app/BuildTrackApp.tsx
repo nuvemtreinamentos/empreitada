@@ -14,6 +14,7 @@ import { WorkerHousingView } from './components/WorkerHousingView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
 import { ContractorPricingSettingsModal } from './components/ContractorPricingSettingsModal';
 import { AuthModal } from './components/AuthModal';
+import { AccountDataError } from './components/AccountDataError';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getStoredContractorPricingSettings } from './types/contractorPricing';
 import { DocumentExtractionLog } from './types/extractionLogs';
@@ -777,7 +778,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 }
 
 const UserDashboard: React.FC = () => {
-  const { user, session } = useAuth();
+  const { user, session, syncError } = useAuth();
+  if (user && syncError) return <AccountDataError />;
   return <DashboardContent key={user && session ? user.id : 'public'} />;
 };
 
