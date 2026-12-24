@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const envFiles = [resolve(root, ".env"), resolve(root, ".env.local")];
+const inheritedEnvKeys = new Set(Object.keys(process.env));
 
 function parseEnvFile(file) {
   if (!existsSync(file)) return;
@@ -29,7 +30,7 @@ function parseEnvFile(file) {
       value = value.replace(/\s+#.*$/u, "").trim();
     }
 
-    if (!(match[1] in process.env)) {
+    if (!inheritedEnvKeys.has(match[1])) {
       process.env[match[1]] = value;
     }
   }
