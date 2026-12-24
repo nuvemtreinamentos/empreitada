@@ -115,7 +115,7 @@ export interface SupplierItem {
 }
 
 export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }) => {
-  const { t, locale } = useTranslation();
+  const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState(1);
 
   // Form State
@@ -532,30 +532,16 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap gap-3 items-center justify-between border-b pb-4">
-        <div>
-          <div className="flex items-center space-x-2">
-            <span className="bg-amber-500 text-slate-950 font-black text-xs px-2 py-0.5 rounded uppercase">
-              Assistente de Configuração
-            </span>
-            <span className="text-xs text-slate-400 font-mono">Etapa {currentStep} de 8</span>
-          </div>
-          <h2 className="text-xl font-bold text-slate-800 mt-1">{t.onboarding.title}</h2>
-          <p className="text-xs text-slate-500">
-            {locale === 'pt-BR'
-              ? 'Configure parâmetros estruturais, índices de custo, etapas, materiais e equipes da nova obra.'
-              : 'Setup structural parameters, cost indices, milestones, BOM and crew teams for the new project.'}
-          </p>
-        </div>
-        <button
-          onClick={onCancel}
-          className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 transition"
-        >
-          ✕ Cancelar
-        </button>
-      </div>
+    <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
+      <button
+        type="button"
+        onClick={onCancel}
+        aria-label="Fechar cadastro"
+        title="Fechar cadastro"
+        className="absolute top-3 right-3 z-10 p-1.5 rounded-full border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
+      >
+        <X className="h-4 w-4" />
+      </button>
 
       {/* Progress tracker */}
       <div className="grid grid-cols-4 md:grid-cols-8 gap-2">
