@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../app/services/apiClient';
-import { MaterialReport, extractMaterials, toBomItems } from '../app/services/materialExtraction';
+import {
+  MaterialReport,
+  extractMaterials,
+  mergeMaterialReports,
+  toBomItems,
+} from '../app/services/materialExtraction';
 
 const report: MaterialReport = {
   documentos: [],
@@ -17,6 +22,21 @@ const report: MaterialReport = {
 afterEach(() => vi.restoreAllMocks());
 
 describe('material extraction', () => {
+  it('soma relatórios incrementais sem incluir a extração anterior novamente', () => {
+    const electrical = {
+      ...report,
+      itens: [report.itens[0]],
+    };
+    const foundation = {
+      ...report,
+      itens: [report.itens[1]],
+    };
+
+    const merged = mergeMaterialReports(electrical, foundation);
+
+    expect(merged.itens).toEqual([report.itens[0], report.itens[1]]);
+  });
+
   it('imports only quantified purchase items, without inventing price or waste', () => {
     expect(toBomItems(report, 1)).toEqual([
       {

@@ -32,7 +32,13 @@ import {
 import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
 import { persistSourceFiles } from '../services/userStorage';
-import { MaterialReport, extractMaterials, summarizeExtraction, toBomItems } from '../services/materialExtraction';
+import {
+  MaterialReport,
+  extractMaterials,
+  mergeMaterialReports,
+  summarizeExtraction,
+  toBomItems,
+} from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
 import { rebalanceWeights } from '../utils/projectProgress';
 import {
@@ -196,6 +202,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
   const [isExtractingBom, setIsExtractingBom] = useState(false);
   const [extractionSourceInfo, setExtractionSourceInfo] = useState<string | null>(null);
+  const [processedFileIds, setProcessedFileIds] = useState<Set<string>>(() => new Set());
 
   const handleFileUpload = async (
     type: 'executive' | 'structural' | 'electrical' | 'plumbing',
@@ -344,8 +351,17 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       (k) => projectDocs[k].rawFiles.length > 0
     );
 
-    if (attachedTypes.length === 0) {
-      alert('Por favor, faça o upload de ao menos uma prancha ou projeto (Executivo, Estrutural, Elétrico ou Hidráulico) para a IA extrair os quantitativos.');
+    const pendingFiles = attachedTypes.flatMap((typeKey) =>
+      projectDocs[typeKey].rawFiles
+        .filter((item) => !processedFileIds.has(item.id))
+        .map((item) => ({
+          typeKey,
+          item,
+        }))
+    );
+
+    if (pendingFiles.length === 0) {
+      alert('Todos os arquivos anexados já foram processados.');
       return;
     }
 
@@ -359,8 +375,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         electrical: 'Projeto Elétrico',
         plumbing: 'Projeto Hidrossanitário'
       };
-      const files = attachedTypes.flatMap((typeKey) =>
-        projectDocs[typeKey].rawFiles.map((item) => ({ file: item.file, category: typeLabels[typeKey] }))
+      const files = pendingFiles.map(({ typeKey, item }) =>
+        ({ file: item.file, category: typeLabels[typeKey] })
       );
 
       const report = await extractMaterials(files, {
@@ -374,8 +390,13 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       setFormData((prev) => ({
         ...prev,
         initialMaterials: [...prev.initialMaterials, ...newItems],
-        extractionReport: report
+        extractionReport: mergeMaterialReports(prev.extractionReport, report)
       }));
+      setProcessedFileIds((previous) => {
+        const next = new Set(previous);
+        pendingFiles.forEach(({ item }) => next.add(item.id));
+        return next;
+      });
       setExtractionSourceInfo(summarizeExtraction(report, newItems.length));
     } catch (e) {
       console.error('Extraction failed:', e);
@@ -535,6 +556,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     { num: 7, title: t.onboarding.step7, icon: Users },
     { num: 8, title: t.onboarding.step8, icon: Rocket }
   ];
+  const hasPendingExtractionFiles = (
+    ['executive', 'structural', 'electrical', 'plumbing'] as const
+  ).some((typeKey) =>
+    projectDocs[typeKey].rawFiles.some((item) => !processedFileIds.has(item.id))
+  );
 
   const normalizeMunicipalitySearch = (value: string) =>
     value
@@ -1605,7 +1631,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <button
                 type="button"
                 onClick={handleExtractWithAi}
-                disabled={isExtractingBom}
+                disabled={isExtractingBom || !hasPendingExtractionFiles}
                 className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
               >
                 {isExtractingBom ? (
@@ -1614,10 +1640,14 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                     <span>Processando com Claude...</span>
                   </>
                 ) : (
-                  <>
-                    <Sparkles className="h-4 w-4 text-slate-950" />
-                    <span>Extrair Lista de Materiais</span>
-                  </>
+                  hasPendingExtractionFiles ? (
+                    <>
+                      <Sparkles className="h-4 w-4 text-slate-950" />
+                      <span>Extrair Lista de Materiais</span>
+                    </>
+                  ) : (
+                    <span>Arquivos já processados</span>
+                  )
                 )}
               </button>
             </div>

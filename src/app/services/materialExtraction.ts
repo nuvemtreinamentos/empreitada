@@ -114,6 +114,23 @@ export function toBomItems(report: MaterialReport, stamp = Date.now()): BomItem[
       wasteFactorPercent: 0,
       sourceProject: sourceFiles(item),
     }));
+};
+
+export function mergeMaterialReports(
+  previous: MaterialReport | undefined,
+  current: MaterialReport,
+): MaterialReport {
+  if (!previous) return current;
+  return {
+    documentos: [...previous.documentos, ...current.documentos],
+    itens: [...previous.itens, ...current.itens],
+    especificacoes: [...previous.especificacoes, ...current.especificacoes],
+    divergencias: [...previous.divergencias, ...current.divergencias],
+    itens_nao_quantificados: [
+      ...previous.itens_nao_quantificados,
+      ...current.itens_nao_quantificados,
+    ],
+  };
 }
 
 export function pendingReasons(item: ReportItem): string[] {
