@@ -40,6 +40,17 @@ for (const envFile of envFiles) {
   parseEnvFile(envFile);
 }
 
+if (!process.env.VITE_SUPABASE_URL?.trim() && process.env.SUPABASE_URL?.trim()) {
+  process.env.VITE_SUPABASE_URL = process.env.SUPABASE_URL.trim();
+}
+
+if (
+  !process.env.VITE_SUPABASE_ANON_KEY?.trim() &&
+  process.env.SUPABASE_PUBLISHABLE_KEY?.trim()
+) {
+  process.env.VITE_SUPABASE_ANON_KEY = process.env.SUPABASE_PUBLISHABLE_KEY.trim();
+}
+
 function invalidPlaceholder(value) {
   if (!value) return true;
   const normalized = value.trim().toLowerCase();
