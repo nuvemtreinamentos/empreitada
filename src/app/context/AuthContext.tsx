@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AuthError, type User, type Session } from "@supabase/supabase-js";
 import { supabase, authConfigurationError } from "../services/supabaseClient";
-import { setStorageUser, hydrateUserStorage, flushUserStorage, refreshStorageToken, SyncError } from "../services/userStorage";
+import { setStorageUser, hydrateInitialProjects, flushUserStorage, refreshStorageToken, SyncError } from "../services/userStorage";
 import { friendlyOperationError } from "../../lib/user-friendly-errors";
 
 interface AuthContextValue {
@@ -78,7 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!isMounted || version !== revision) return;
           validated = data.user;
           currentSessionToken = next.access_token;
-          await hydrateUserStorage(data.user.id, next.access_token);
+          await hydrateInitialProjects(data.user.id, next.access_token);
           if (!isMounted || version !== revision) return;
           loadedUserId = data.user.id;
           setSession(next);

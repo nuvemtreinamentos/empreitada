@@ -19,7 +19,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { getStoredContractorPricingSettings } from './types/contractorPricing';
 import type { MaterialReport } from './services/materialExtraction';
 import { calculateExecutedProgress } from './utils/projectProgress';
-import { getUserStorage, flushUserStorage } from './services/userStorage';
+import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
 import {
   Building2,
@@ -70,8 +70,20 @@ const DashboardContent: React.FC = () => {
   const [wizardRequested, setShowWizard] = useState(false);
   const [reportRequested, setShowReport] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [loadingPageKeys, setLoadingPageKeys] = useState(false);
   const showWizard = authenticated && wizardRequested;
   const showReport = authenticated && reportRequested;
+  const loadPageKeys = async (keys: string[]) => {
+    setLoadingPageKeys(true);
+    try {
+      await loadUserStorageKeys(keys);
+      setDataError(null);
+    } catch {
+      setDataError('Não foi possível carregar os dados desta página.');
+    } finally {
+      setLoadingPageKeys(false);
+    }
+  };
   useEffect(() => {
     const reloadConfirmedProjects = () => {
       if (!authenticated) return;
@@ -125,18 +137,25 @@ const DashboardContent: React.FC = () => {
 
   const handleGoSuppliers = () => {
     if (!authenticated) setShowAuthModal(true);
+    if (!authenticated) return;
     setSelectedProject(null);
     setShowWizard(false);
     setShowReport(false);
-    setCurrentView('suppliers');
+    void loadPageKeys([
+      'buildtrack_suppliers_catalog',
+      'buildtrack_project_quotations',
+    ]).then(() => setCurrentView('suppliers'));
   };
 
   const handleGoPricing = () => {
     if (!authenticated) setShowAuthModal(true);
+    if (!authenticated) return;
     setSelectedProject(null);
     setShowWizard(false);
     setShowReport(false);
-    setCurrentView('pricing');
+    void loadPageKeys([
+      'buildtrack_contractor_pricing_settings',
+    ]).then(() => setCurrentView('pricing'));
   };
 
   const handleSelectProject = (project: ProjectSummary) => {
@@ -152,6 +171,35 @@ const DashboardContent: React.FC = () => {
     setShowReport(false);
     setCurrentView('projects');
     setActiveTab('dashboard');
+  };
+
+  const handleOpenWizard = () => {
+    void loadPageKeys(['buildtrack_source_files']).then(() => setShowWizard(true));
+  };
+
+  const handleOpenTab = (tab: typeof activeTab) => {
+    if (!selectedProject) {
+      setActiveTab(tab);
+      return;
+    }
+    const projectId = selectedProject.id;
+    const keys =
+      tab === 'crews'
+        ? [`buildtrack_crew_${projectId}`]
+        : tab === 'housing'
+          ? [
+              `buildtrack_housing_ref_loc_${projectId}`,
+              `buildtrack_housing_properties_${projectId}`,
+              `buildtrack_crew_${projectId}`,
+            ]
+          : tab === 'photos'
+            ? [`buildtrack_snapshots_${projectId}`]
+            : [];
+    if (keys.length === 0) {
+      setActiveTab(tab);
+      return;
+    }
+    void loadPageKeys(keys).then(() => setActiveTab(tab));
   };
 
   const handleCreateProject = async (formData: WizardFormData) => {
@@ -429,7 +477,7 @@ const DashboardContent: React.FC = () => {
             {tabs.map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleOpenTab(tab.id)}
                 className={`py-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition ${
                   activeTab === tab.id ? 'border-slate-900 text-slate-900 font-bold' : 'border-transparent text-slate-500 hover:text-slate-900'
                 }`}
@@ -446,6 +494,7 @@ const DashboardContent: React.FC = () => {
       {/* Main Content Area */}
       <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
         {dataError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{dataError}</p>}
+        {loadingPageKeys && <p role="status" className="mb-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">Carregando dados desta página…</p>}
         {currentView === 'pricing' ? (
           <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />
         ) : (
@@ -486,7 +535,7 @@ const DashboardContent: React.FC = () => {
           <ProjectListView
             projects={projects}
             onSelectProject={handleSelectProject}
-            onNewProject={() => setShowWizard(true)}
+            onNewProject={handleOpenWizard}
             onDeleteProject={handleDeleteProject}
           />
         ) : (

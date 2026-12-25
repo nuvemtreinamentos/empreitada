@@ -21,7 +21,14 @@ export function installRemoteDataFixture() {
     }
     if (path === "/api/user-files/resolve")
       return Response.json(body.references.map((reference: string) => ({ reference, url: `https://storage.example.test/${encodeURIComponent(reference)}` })));
-    if (method === "GET") return Response.json([...data.values()]);
+    if (method === "GET") {
+      const url = new URL(path, "http://fixture.test");
+      const keys = url.searchParams.get("keys")?.split(",").filter(Boolean);
+      const values = keys
+        ? [...data.values()].filter((record) => keys.includes(record.key))
+        : [...data.values()];
+      return Response.json(values);
+    }
     if (method === "DELETE") {
       const url = new URL(path, "http://fixture.test");
       data.delete(url.searchParams.get("key")!);

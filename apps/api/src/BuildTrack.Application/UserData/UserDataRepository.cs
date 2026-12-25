@@ -30,6 +30,17 @@ public class UserDataRepository(IApplicationDbContext context)
         return await query.OrderBy(d => d.Key).Select(d => new UserDataDto(d.Key, d.Value, d.Revision)).ToListAsync(ct);
     }
 
+    public async Task<List<UserDataDto>> ListAsync(IReadOnlyCollection<string> keys, CancellationToken ct = default)
+    {
+        if (keys.Count == 0) return [];
+        var uniqueKeys = keys.Distinct(StringComparer.Ordinal).ToArray();
+        return await context.UserDataDocuments.AsNoTracking()
+            .Where(d => uniqueKeys.Contains(d.Key))
+            .OrderBy(d => d.Key)
+            .Select(d => new UserDataDto(d.Key, d.Value, d.Revision))
+            .ToListAsync(ct);
+    }
+
     public async Task<UserDataDto?> GetAsync(string key, CancellationToken ct = default) =>
         await context.UserDataDocuments.AsNoTracking().Where(d => d.Key == key)
             .Select(d => new UserDataDto(d.Key, d.Value, d.Revision)).SingleOrDefaultAsync(ct);

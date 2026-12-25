@@ -152,11 +152,11 @@ describe("Navegação principal", () => {
     ).toBeVisible();
   });
 
-  it("usuário autenticado volta às obras pelo logo, nunca à home pública", () => {
+  it("usuário autenticado volta às obras pelo logo, nunca à home pública", async () => {
     render(<App />);
     // Vai para fornecedores
     fireEvent.click(screen.getByRole("button", { name: /fornecedores/i }));
-    expect(screen.getByText("Catálogo de fornecedores")).toBeVisible();
+    expect(await screen.findByText("Catálogo de fornecedores")).toBeVisible();
 
     // Clica no logo -> volta para Início
     fireEvent.click(
@@ -168,7 +168,7 @@ describe("Navegação principal", () => {
     // Vai para Obras e abre o assistente
     fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
-    expect(screen.getByText("Assistente de cadastro")).toBeVisible();
+    expect(await screen.findByText("Assistente de cadastro")).toBeVisible();
 
     // Clica no logo -> volta para Início
     fireEvent.click(
@@ -177,19 +177,23 @@ describe("Navegação principal", () => {
     expect(screen.getByRole("button", { name: /novo projeto/i })).toBeVisible();
   });
 
-  it("abre a configuração de preços pela barra superior", () => {
+  it("abre a configuração de preços pela barra superior", async () => {
     render(<App />);
     const nav = screen.getByRole("navigation", { name: /navegação principal/i });
     fireEvent.click(within(nav).getByRole("button", { name: /precificação & pagamento/i }));
-    expect(within(nav).getByRole("button", { name: /precificação & pagamento/i })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await waitFor(() =>
+      expect(within(nav).getByRole("button", { name: /precificação & pagamento/i })).toHaveAttribute(
+        "aria-current",
+        "page",
+      ),
     );
-    expect(within(screen.getByRole("main")).getByText("Configuração de preços")).toBeVisible();
+    expect(await within(screen.getByRole("main")).findByText("Configuração de preços")).toBeVisible();
     fireEvent.click(within(nav).getByRole("button", { name: /fornecedores/i }));
-    expect(within(nav).getByRole("button", { name: /fornecedores/i })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await waitFor(() =>
+      expect(within(nav).getByRole("button", { name: /fornecedores/i })).toHaveAttribute(
+        "aria-current",
+        "page",
+      ),
     );
   });
 
@@ -207,10 +211,10 @@ describe("Navegação principal", () => {
     },
   );
 
-  it("oculta imediatamente estado interno após perder a sessão", () => {
+  it("oculta imediatamente estado interno após perder a sessão", async () => {
     const { rerender } = render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
-    expect(screen.getByText("Assistente de cadastro")).toBeVisible();
+    expect(await screen.findByText("Assistente de cadastro")).toBeVisible();
     authState.authenticated = false;
     rerender(<App />);
     expect(screen.queryByText("Assistente de cadastro")).not.toBeInTheDocument();

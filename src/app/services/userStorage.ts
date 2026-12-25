@@ -49,6 +49,7 @@ let currentUserId: string | null = null;
 const stores = new Map<string, UserStore>();
 const listeners = new Set<() => void>();
 let status: SyncStatus = { ready: false, pending: 0, error: null, archives: 0 };
+let initialProjectsHydration: Promise<void> | null = null;
 
 function notify() {
   const store = currentUserId ? stores.get(currentUserId) : undefined;
@@ -209,6 +210,103 @@ async function run(userId: string, store: UserStore): Promise<void> {
     }
   });
   await store.flight;
+}
+
+export async function hydrateInitialProjects(userId: string, token: string): Promise<void> {
+  if (initialProjectsHydration) return initialProjectsHydration;
+
+  initialProjectsHydration = (async () => {
+    setStorageUser(userId);
+    let store = stores.get(userId);
+    if (!store) {
+      store = {
+        token,
+        ready: false,
+        values: new Map(),
+        confirmed: new Map(),
+        references: new Map(),
+        changes: [],
+        flight: null,
+        error: null,
+        archives: 0,
+      };
+      stores.set(userId, store);
+    }
+    store.token = token;
+    const active = store;
+
+    try {
+      const response = await request(active, "/api/user-data?keys=buildtrack_projects");
+      const records: unknown = await response.json();
+      if (!Array.isArray(records)) throw new Error("Resposta inválida da persistência Supabase.");
+
+      const projectRecord = records.find((record) => (
+        record &&
+        typeof record === "object" &&
+        "key" in record &&
+        record.key === "buildtrack_projects"
+      ));
+      if (projectRecord) {
+        const saved = document(projectRecord);
+        active.confirmed.set(saved.key, saved);
+        active.values.set(saved.key, await visible(active, saved.value));
+      } else {
+        active.confirmed.delete("buildtrack_projects");
+        active.values.delete("buildtrack_projects");
+      }
+
+      active.ready = true;
+      active.error = null;
+      notify();
+    } catch (error) {
+      active.error =
+        error instanceof SyncError
+          ? error.message
+          : "Não foi possível carregar as obras. Tente novamente.";
+      active.ready = false;
+      notify();
+      throw error;
+    }
+  })().finally(() => {
+    initialProjectsHydration = null;
+  });
+
+  return initialProjectsHydration;
+}
+
+export async function loadUserStorageKeys(keys: readonly string[]): Promise<void> {
+  const userId = currentUserId;
+  if (!userId) return;
+  const store = stores.get(userId);
+  if (!store?.ready) return;
+
+  const uniqueKeys = [...new Set(keys)].filter((key) => key.length > 0);
+  if (uniqueKeys.length === 0) return;
+
+  try {
+    const response = await request(store, `/api/user-data?keys=${encodeURIComponent(uniqueKeys.join(","))}`);
+    const records: unknown = await response.json();
+    if (!Array.isArray(records)) throw new Error("Resposta inválida da persistência Supabase.");
+
+    for (const record of records) {
+      const saved = document(record);
+      if (!uniqueKeys.includes(saved.key)) continue;
+      store.confirmed.set(saved.key, saved);
+      store.values.set(saved.key, await visible(store, saved.value));
+    }
+
+    for (const key of uniqueKeys) {
+      if (!records.some((record) => record && typeof record === "object" && "key" in record && record.key === key)) {
+        store.confirmed.delete(key);
+        store.values.delete(key);
+      }
+    }
+    notify();
+  } catch (error) {
+    throw error instanceof SyncError
+      ? error
+      : new SyncError("Não foi possível carregar estes dados. Tente novamente.");
+  }
 }
 
 export async function hydrateUserStorage(userId: string, token: string, legacy: Storage = localStorage): Promise<void> {

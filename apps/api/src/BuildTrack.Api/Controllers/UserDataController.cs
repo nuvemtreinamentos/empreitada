@@ -8,8 +8,20 @@ namespace BuildTrack.Api.Controllers;
 public class UserDataController(UserDataRepository documents) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<List<UserDataDto>>> List(CancellationToken ct) =>
-        (await documents.ListAsync(ct: ct)).Where(d => !d.Key.StartsWith("server:", StringComparison.OrdinalIgnoreCase)).ToList();
+    public async Task<ActionResult<List<UserDataDto>>> List([FromQuery] string? keys, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(keys))
+            return (await documents.ListAsync(ct: ct))
+                .Where(d => !d.Key.StartsWith("server:", StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var requestedKeys = keys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(key => !key.StartsWith("server:", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (requestedKeys.Count > 100)
+            return Problem(statusCode: 400, detail: "At most 100 keys can be requested.");
+        return await documents.ListAsync(requestedKeys, ct);
+    }
 
     [HttpPut, RequestSizeLimit(12 * 1024 * 1024)]
     public async Task<ActionResult<UserDataDto>> Put(PutUserDataRequest request, CancellationToken ct)

@@ -39,7 +39,7 @@ describe("Cadastro de projeto", () => {
     fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
     expect(screen.queryByText("Código Interno da Obra")).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/nome do empreendimento/i)).toHaveValue("");
+    expect(await screen.findByLabelText(/nome do empreendimento/i)).toHaveValue("");
     expect(screen.getByLabelText(/nome do proprietário/i)).toHaveValue("");
     expect(screen.getByLabelText(/engenheiro \/ arquiteto/i)).toHaveValue("");
 
@@ -125,11 +125,11 @@ describe("Cadastro de projeto", () => {
     ).toBeVisible();
   });
 
-  it("exibe precificação no corpo da página", () => {
+  it("exibe precificação no corpo da página", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /precificação & pagamento/i }));
     expect(
-      within(screen.getByRole("main")).getByText("Precificação & Fluxo de Pagamento Global"),
+      await within(screen.getByRole("main")).findByText("Precificação & Fluxo de Pagamento Global"),
     ).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -148,7 +148,7 @@ describe("Cadastro de projeto", () => {
   it("redistribui ao remover etapa, não ao adicionar ou editar, e persiste custos na API", async () => {
     const { unmount } = render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
-    fireEvent.change(screen.getByLabelText(/nome do empreendimento/i), { target: { value: "Obra personalizada" } });
+    fireEvent.change(await screen.findByLabelText(/nome do empreendimento/i), { target: { value: "Obra personalizada" } });
     fireEvent.click(screen.getByRole("button", { name: /2\. localização/i }));
     fireEvent.change(screen.getByLabelText("Estado (UF)"), { target: { value: "SP" } });
     fireEvent.change(screen.getByLabelText("Município / Cidade"), { target: { value: "Campinas" } });

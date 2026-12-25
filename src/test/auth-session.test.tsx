@@ -119,6 +119,22 @@ describe("Sessão Supabase sem bypass", () => {
     expect(getSessionAccessToken()).toBe(session.access_token);
   });
 
+  it("autenticação inicial carrega somente a chave de obras", async () => {
+    sdk.getSession.mockResolvedValue({ data: { session }, error: null });
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    await screen.findByText("Autenticado");
+
+    const calls = vi.mocked(apiClient.apiFetch).mock.calls;
+    const userDataCalls = calls
+      .map(([path]) => path)
+      .filter((path) => typeof path === "string" && path.startsWith("/api/user-data"));
+    expect(userDataCalls).toEqual(["/api/user-data?keys=buildtrack_projects"]);
+  });
+
   it("remove acesso imediatamente no evento de saída", async () => {
     sdk.getSession.mockResolvedValue({ data: { session }, error: null });
     render(
