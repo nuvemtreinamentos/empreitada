@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
-import { BomItem } from './OnboardingWizard';
+import { MaterialItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
 import { persistSourceFiles } from '../services/userStorage';
 import {
@@ -26,7 +26,7 @@ import {
   startMaterialExtraction,
   listMaterialExtractionJobs,
   summarizeExtraction,
-  toBomItems,
+  toMaterialItems,
   MaterialExtractionJobStatus,
 } from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
@@ -35,7 +35,7 @@ interface MaterialAiExtractionModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: ProjectSummary;
-  onApplyMaterials: (materials: BomItem[], mode: 'replace' | 'append', report?: MaterialReport) => void;
+  onApplyMaterials: (materials: MaterialItem[], mode: 'replace' | 'append', report?: MaterialReport) => void;
 }
 
 interface ProjectDocState {
@@ -75,8 +75,8 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     sheetNames: []
   });
 
-  const [isExtractingBom, setIsExtractingBom] = useState(false);
-  const [extractedItems, setExtractedItems] = useState<BomItem[]>([]);
+  const [isExtractingMaterials, setIsExtractingMaterials] = useState(false);
+  const [extractedItems, setExtractedItems] = useState<MaterialItem[]>([]);
   const [extractionReport, setExtractionReport] = useState<MaterialReport | null>(null);
   const [extractionFeedback, setExtractionFeedback] = useState<string | null>(null);
   const [applyMode, setApplyMode] = useState<'replace' | 'append'>('replace');
@@ -106,7 +106,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       (job) => ['completed', 'partial'].includes(job.status) && job.report,
     );
     if (!completed?.report) return;
-    const items = toBomItems(completed.report);
+    const items = toMaterialItems(completed.report);
     setExtractionReport(completed.report);
     setExtractedItems(items);
     setExtractionFeedback(summarizeExtraction(completed.report, items.length));
@@ -235,7 +235,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       return;
     }
 
-    setIsExtractingBom(true);
+    setIsExtractingMaterials(true);
     setExtractionFeedback(null);
 
     try {
@@ -264,10 +264,10 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       console.error('Extraction failed:', e);
       setExtractionFeedback('⚠️ Não foi possível processar os materiais no momento. Tente novamente.');
     }
-    setIsExtractingBom(false);
+    setIsExtractingMaterials(false);
   };
 
-  const handleUpdateExtractedItem = (id: string, field: keyof BomItem, value: any) => {
+  const handleUpdateExtractedItem = (id: string, field: keyof MaterialItem, value: any) => {
     setExtractedItems((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, [field]: (field === 'quantity' || field === 'estimatedUnitCost' || field === 'wasteFactorPercent') ? Number(value) : value } : item
@@ -280,8 +280,8 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   };
 
   const handleAddManualItem = () => {
-    const newItem: BomItem = {
-      id: `manual-bom-${Date.now()}`,
+    const newItem: MaterialItem = {
+      id: `manual-material-list-${Date.now()}`,
       name: 'Novo Insumo / Material',
       category: 'Geral',
       quantity: 1,
@@ -326,7 +326,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
               </div>
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-                  <span>Extração Inteligente de Insumos & BOM</span>
+                  <span>Extração Inteligente de Insumos & Lista de Materiais</span>
                   <span className="text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded">
                     Agente Claude
                   </span>
@@ -739,10 +739,10 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
               <button
                 type="button"
                 onClick={handleExtractWithAi}
-                disabled={isExtractingBom}
+                disabled={isExtractingMaterials}
                 className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
               >
-                {isExtractingBom ? (
+                {isExtractingMaterials ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
                     <span>Processando Pranchas...</span>

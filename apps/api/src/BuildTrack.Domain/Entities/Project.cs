@@ -22,7 +22,7 @@ public class Project : BaseEntity
 
     public ICollection<Milestone> Milestones { get; set; } = new List<Milestone>();
     public ICollection<SitePhoto> SitePhotos { get; set; } = new List<SitePhoto>();
-    public ICollection<BomItem> BomItems { get; set; } = new List<BomItem>();
+    public ICollection<MaterialItem> MaterialItems { get; set; } = new List<MaterialItem>();
     public ICollection<CrewAllocation> CrewAllocations { get; set; } = new List<CrewAllocation>();
     public ICollection<MessageDraft> MessageDrafts { get; set; } = new List<MessageDraft>();
     public ICollection<MaterialExtractionJob> MaterialExtractionJobs { get; set; } = new List<MaterialExtractionJob>();
@@ -45,7 +45,7 @@ public class Milestone : BaseEntity
 
     public ICollection<ProjectTask> Tasks { get; set; } = new List<ProjectTask>();
     public ICollection<SitePhoto> SitePhotos { get; set; } = new List<SitePhoto>();
-    public ICollection<BomItem> BomItems { get; set; } = new List<BomItem>();
+    public ICollection<MaterialItem> MaterialItems { get; set; } = new List<MaterialItem>();
 }
 
 public class ProjectTask : BaseEntity

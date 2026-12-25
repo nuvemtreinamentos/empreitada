@@ -1,5 +1,5 @@
 import { apiFetch } from './apiClient';
-import type { BomItem } from '../components/OnboardingWizard';
+import type { MaterialItem } from '../components/OnboardingWizard';
 
 export interface ReportItem {
   descricao: string;
@@ -84,13 +84,13 @@ export async function startMaterialExtraction(
     if (value !== null && value !== undefined && value !== '') form.append(key, String(value));
   }
 
-  const response = await apiFetch('/api/bom/extractions', { method: 'POST', body: form });
+  const response = await apiFetch('/api/material-list/extractions', { method: 'POST', body: form });
   if (response.status !== 202) throw new Error(await readError(response));
   return await response.json() as MaterialExtractionJobStatus;
 }
 
 export async function getMaterialExtractionJob(jobId: string): Promise<MaterialExtractionJobStatus | null> {
-  const response = await apiFetch(`/api/bom/extractions/${jobId}`);
+  const response = await apiFetch(`/api/material-list/extractions/${jobId}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(await readError(response));
   return await response.json() as MaterialExtractionJobStatus;
@@ -98,7 +98,7 @@ export async function getMaterialExtractionJob(jobId: string): Promise<MaterialE
 
 export async function listMaterialExtractionJobs(projectId?: string): Promise<MaterialExtractionJobStatus[]> {
   const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
-  const response = await apiFetch(`/api/bom/extractions${query}`);
+  const response = await apiFetch(`/api/material-list/extractions${query}`);
   if (!response.ok) throw new Error(await readError(response));
   return await response.json() as MaterialExtractionJobStatus[];
 }
@@ -149,11 +149,11 @@ export const sourceFiles = (item: ReportItem): string =>
  * Only purchase items with a stated quantity enter the material list: detailing items would be counted twice,
  * and the agent reports no prices, so cost and waste start at zero for the user to fill in.
  */
-export function toBomItems(report: MaterialReport, stamp = Date.now()): BomItem[] {
+export function toMaterialItems(report: MaterialReport, stamp = Date.now()): MaterialItem[] {
   return report.itens
     .filter((item) => item.papel === 'compra' && item.quantidade !== null && item.quantidade !== undefined)
     .map((item, index) => ({
-      id: `ai-bom-${stamp}-${index}`,
+      id: `ai-material-list-${stamp}-${index}`,
       name: item.codigo && !item.descricao.includes(item.codigo) ? `${item.codigo} - ${item.descricao}` : item.descricao,
       category: item.categoria || item.disciplina || 'Geral',
       quantity: item.quantidade as number,

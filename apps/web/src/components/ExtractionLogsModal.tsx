@@ -546,7 +546,7 @@ export const ExtractionLogsModal: React.FC<ExtractionLogsModalProps> = ({
                     <ShieldCheck className="h-3.5 w-3.5" />
                   </div>
                   <div>
-                    <span className="text-cyan-400 font-bold text-xs">5. Deduplicação e Ingestão no BOM</span>
+                    <span className="text-cyan-400 font-bold text-xs">5. Deduplicação e Ingestão no Lista de Materiais</span>
                     <p className="text-slate-300 text-[11px] mt-0.5">
                       Filtro anti-alucinação executado. {currentDoc.itemsExtractedCount} itens genuínos consolidados e persistidos na aba de Materiais & Suprimentos.
                     </p>

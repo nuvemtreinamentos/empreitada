@@ -5,26 +5,26 @@ namespace BuildTrack.Api.Controllers;
 
 [ApiController]
 [Route("api/procurement")]
-public class BomController : ControllerBase
+public class MaterialListController : ControllerBase
 {
     private readonly IProcurementService _procurementService;
 
-    public BomController(IProcurementService procurementService)
+    public MaterialListController(IProcurementService procurementService)
     {
         _procurementService = procurementService;
     }
 
-    [HttpGet("projects/{projectId:guid}/bom")]
-    public async Task<ActionResult<List<BomItemDto>>> GetBom(Guid projectId, CancellationToken ct)
+    [HttpGet("projects/{projectId:guid}/materials")]
+    public async Task<ActionResult<List<MaterialItemDto>>> GetMaterialList(Guid projectId, CancellationToken ct)
     {
-        var items = await _procurementService.GetBomByProjectAsync(projectId, ct);
+        var items = await _procurementService.GetMaterialListByProjectAsync(projectId, ct);
         return Ok(items);
     }
 
-    [HttpPost("bom")]
-    public async Task<ActionResult> CreateBomItem([FromBody] CreateBomItemRequest request, CancellationToken ct)
+    [HttpPost("materials")]
+    public async Task<ActionResult> CreateMaterialItem([FromBody] CreateMaterialItemRequest request, CancellationToken ct)
     {
-        var item = await _procurementService.CreateBomItemAsync(request, ct);
+        var item = await _procurementService.CreateMaterialItemAsync(request, ct);
         return Ok(item);
     }
 

@@ -4,7 +4,7 @@ Backend Web API built with .NET 8, C#, and ASP.NET Core following Clean Architec
 
 ## Architecture
 
-- **BuildTrack.Domain**: Enterprise entities, enums, aggregate roots (Project, Milestone, BaselinePriceList, SitePhoto, PhotoAnalysis, BomItem, Supplier, Crew).
+- **BuildTrack.Domain**: Enterprise entities, enums, aggregate roots (Project, Milestone, BaselinePriceList, SitePhoto, PhotoAnalysis, MaterialItem, Supplier, Crew).
 - **BuildTrack.Application**: Business use cases, DTOs, service interfaces (`ILlmProvider`, `IDetector`, `IMessageChannel`, `IApplicationDbContext`).
 - **BuildTrack.Infrastructure**: EF Core with Npgsql, Claude API client (official `Anthropic` SDK), YOLO microservice client, Email & WhatsApp message channels, Supabase JWT auth.
 - **BuildTrack.Api**: RESTful controllers, Swagger documentation, middleware pipeline.
@@ -22,7 +22,7 @@ Swagger UI will be available at: `http://localhost:5000/swagger`
 
 ## IA: API da Claude
 
-A leitura de projetos (BOM) e a análise de fotos usam a
+A leitura de projetos (Lista de Materiais) e a análise de fotos usam a
 [API da Claude](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/csharp),
 chamada somente pelo backend, em rotas que exigem JWT. Os textos, plantas e fotos
 enviados para análise **saem do servidor e são processados pela Anthropic**.
@@ -66,9 +66,9 @@ plataforma, pelas APIs de Files e Sessions (beta). IDs, versão e tempo limite f
 `Claude:MaterialExtractor`; a API não cria nem altera recursos na plataforma.
 Cada sessão usa somente `claude-haiku-5-5`, com esforço médio e o modo de velocidade padrão.
 
-- `POST /api/bom/extractions`: multipart com `files`, `categories`, `projectName`,
+- `POST /api/material-list/extractions`: multipart com `files`, `categories`, `projectName`,
   `typology`, `totalAreaM2` e `floorsCount`; responde 202 com o `id` do trabalho.
-- `GET /api/bom/extractions/{id}`: andamento e, ao final, o relatório validado.
+- `GET /api/material-list/extractions/{id}`: andamento e, ao final, o relatório validado.
 - Limites: 20 arquivos, 100 MB no total; PDF, PNG, JPEG ou WEBP (não aceita DWG/DXF).
 
 Limitações: a credencial precisa pertencer ao workspace do agente; o ambiente tem
@@ -146,7 +146,7 @@ ownership na aplicação. Clientes Supabase com papel `authenticated` usam RLS.
 
 Operações que usam `IApplicationDbContext` persistem no PostgreSQL **remoto**:
 organizações/membros, obras/etapas/tarefas, preços/itens, metadados de fotos/análises,
-BOM, fornecedores/cotações, profissões/equipe/alocações e rascunhos de mensagens.
+Lista de Materiais, fornecedores/cotações, profissões/equipe/alocações e rascunhos de mensagens.
 Contratos, snapshots e relatórios de extração também persistem em `user_data_documents`,
 sob chaves internas `server:` que o endpoint público não lista nem modifica.
 Nenhum desses serviços usa armazenamento estático de dados de negócio.

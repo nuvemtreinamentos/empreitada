@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { LanguageProvider, useTranslation } from './i18n/LanguageContext';
 import { ProjectListView, ProjectSummary } from './components/ProjectListView';
-import { OnboardingWizard, WizardFormData, BomItem, MilestoneItem } from './components/OnboardingWizard';
+import { OnboardingWizard, WizardFormData, MaterialItem, MilestoneItem } from './components/OnboardingWizard';
 import { GanttView } from './components/GanttView';
 import { CrewCapacityView } from './components/CrewCapacityView';
 import { ProcurementQueueView } from './components/ProcurementQueueView';
@@ -127,7 +127,7 @@ const DashboardContent: React.FC = () => {
 
   const handleUpdateProjectMaterials = (
     projectId: string,
-    updatedMaterials: BomItem[],
+    updatedMaterials: MaterialItem[],
     logs?: DocumentExtractionLog[]
   ) => {
     const updated = projects.map((p) => {
@@ -506,7 +506,7 @@ const DashboardContent: React.FC = () => {
                     </div>
                     <span className="text-[11px] text-slate-500 mt-1 block">
                       {selectedProject.materials && selectedProject.materials.length > 0
-                        ? `Orçamento BOM: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(
+                        ? `Orçamento Lista de Materiais: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(
                             selectedProject.materials.reduce((acc, m) => {
                               const qty = Number(m.quantity) || 1;
                               const waste = 1 + ((Number(m.wasteFactorPercent) || 0) / 100);

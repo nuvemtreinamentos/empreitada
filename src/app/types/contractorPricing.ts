@@ -18,7 +18,7 @@ export interface ContractorPricingSettings {
   laborPricingBasis: LaborPricingBasis; // 'per_m2' | 'fixed_global'
   laborRatePerM2: number; // R$/m² (ex: 850)
   fixedGlobalLaborAmount: number; // R$ fechado
-  materialEstimationSource: 'project_bom' | 'cub_sinapi';
+  materialEstimationSource: 'project_material_list' | 'cub_sinapi';
   cubSinapiRatePerM2: number; // R$/m² de referência para insumos (ex: 1850)
   paymentFlow: PaymentFlowSettings;
   bankDetails?: string;
@@ -34,7 +34,7 @@ export const DEFAULT_CONTRACTOR_PRICING_SETTINGS: ContractorPricingSettings = {
   laborPricingBasis: 'per_m2',
   laborRatePerM2: 0,
   fixedGlobalLaborAmount: 0,
-  materialEstimationSource: 'project_bom',
+  materialEstimationSource: 'project_material_list',
   cubSinapiRatePerM2: 0,
   paymentFlow: {
     downPaymentPercent: 15,

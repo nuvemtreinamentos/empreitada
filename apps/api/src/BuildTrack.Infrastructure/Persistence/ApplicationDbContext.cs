@@ -31,7 +31,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<BaselinePriceItem> BaselinePriceItems => Set<BaselinePriceItem>();
     public DbSet<SitePhoto> SitePhotos => Set<SitePhoto>();
     public DbSet<PhotoAnalysis> PhotoAnalyses => Set<PhotoAnalysis>();
-    public DbSet<BomItem> BomItems => Set<BomItem>();
+    public DbSet<MaterialItem> MaterialItems => Set<MaterialItem>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<SupplierQuote> SupplierQuotes => Set<SupplierQuote>();
     public DbSet<Trade> Trades => Set<Trade>();
@@ -62,7 +62,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<BaselinePriceItem>().ToTable("baseline_price_items");
         modelBuilder.Entity<SitePhoto>().ToTable("site_photos");
         modelBuilder.Entity<PhotoAnalysis>().ToTable("photo_analyses");
-        modelBuilder.Entity<BomItem>().ToTable("bom_items");
+        modelBuilder.Entity<MaterialItem>().ToTable("material_items");
         modelBuilder.Entity<Supplier>().ToTable("suppliers");
         modelBuilder.Entity<SupplierQuote>().ToTable("supplier_quotes");
         modelBuilder.Entity<Trade>().ToTable("trades");
@@ -113,9 +113,9 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .HasForeignKey(a => a.SitePhotoId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        modelBuilder.Entity<BomItem>()
+        modelBuilder.Entity<MaterialItem>()
             .HasOne(b => b.Project)
-            .WithMany(p => p.BomItems)
+            .WithMany(p => p.MaterialItems)
             .HasForeignKey(b => b.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 

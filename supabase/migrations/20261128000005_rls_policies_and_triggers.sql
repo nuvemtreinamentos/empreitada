@@ -80,7 +80,7 @@ BEGIN
           AND table_name IN (
             'profiles', 'organizations', 'projects', 'milestones',
             'project_tasks', 'baseline_price_lists', 'baseline_price_items',
-            'bom_items', 'suppliers', 'supplier_quotes', 'crew_members',
+            'material_items', 'suppliers', 'supplier_quotes', 'crew_members',
             'crew_allocations', 'message_drafts'
           )
     LOOP
@@ -104,7 +104,7 @@ ALTER TABLE public.baseline_price_lists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.baseline_price_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.site_photos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.photo_analyses ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.bom_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.material_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.suppliers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.supplier_quotes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.trades ENABLE ROW LEVEL SECURITY;
@@ -268,10 +268,10 @@ CREATE POLICY "Service and members can insert/update photo analyses"
     );
 
 -- --------------------------------------------------------------------
--- BOM, Suppliers, Quotes, Trades, Crews & Messages Policies
+-- Lista de Materiais, Suppliers, Quotes, Trades, Crews & Messages Policies
 -- --------------------------------------------------------------------
-CREATE POLICY "Members can manage BOM items of their projects"
-    ON public.bom_items FOR ALL
+CREATE POLICY "Members can manage material items of their projects"
+    ON public.material_items FOR ALL
     USING (
         project_id IN (
             SELECT id FROM public.projects WHERE organization_id IN (SELECT public.current_user_org_ids())

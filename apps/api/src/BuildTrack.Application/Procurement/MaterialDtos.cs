@@ -2,7 +2,7 @@ using BuildTrack.Domain.Enums;
 
 namespace BuildTrack.Application.Procurement;
 
-public record BomItemDto(
+public record MaterialItemDto(
     Guid Id,
     Guid ProjectId,
     Guid? MilestoneId,
@@ -17,10 +17,10 @@ public record BomItemDto(
     decimal ConsumedQuantity,
     decimal? TargetPricePerUnit,
     DateOnly? RequiredDate,
-    BomItemStatus Status
+    MaterialItemStatus Status
 );
 
-public record CreateBomItemRequest(
+public record CreateMaterialItemRequest(
     Guid ProjectId,
     Guid? MilestoneId,
     Guid? BaselinePriceItemId,
@@ -50,7 +50,7 @@ public record MessageDraftDto(
 public record DraftProcurementMessageRequest(
     Guid ProjectId,
     Guid SupplierId,
-    List<Guid> BomItemIds,
+    List<Guid> MaterialItemIds,
     MessageChannelType Channel,
     string Language = "pt-BR"
 );

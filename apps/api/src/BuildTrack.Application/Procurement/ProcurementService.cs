@@ -9,8 +9,8 @@ namespace BuildTrack.Application.Procurement;
 
 public interface IProcurementService
 {
-    Task<List<BomItemDto>> GetBomByProjectAsync(Guid projectId, CancellationToken ct = default);
-    Task<BomItem> CreateBomItemAsync(CreateBomItemRequest request, CancellationToken ct = default);
+    Task<List<MaterialItemDto>> GetMaterialListByProjectAsync(Guid projectId, CancellationToken ct = default);
+    Task<MaterialItem> CreateMaterialItemAsync(CreateMaterialItemRequest request, CancellationToken ct = default);
     Task<MessageDraftDto> DraftNegotiationMessageAsync(DraftProcurementMessageRequest request, CancellationToken ct = default);
     Task<bool> ApproveAndSendMessageAsync(Guid messageDraftId, Guid userId, CancellationToken ct = default);
     Task<List<MessageDraftDto>> GetMessagesByProjectAsync(Guid projectId, CancellationToken ct = default);
@@ -33,15 +33,15 @@ public class ProcurementService : IProcurementService
         _logger = logger;
     }
 
-    public async Task<List<BomItemDto>> GetBomByProjectAsync(Guid projectId, CancellationToken ct = default)
+    public async Task<List<MaterialItemDto>> GetMaterialListByProjectAsync(Guid projectId, CancellationToken ct = default)
     {
-        return await _context.BomItems
+        return await _context.MaterialItems
             .AsNoTracking()
             .Where(b => b.ProjectId == projectId)
             .Include(b => b.Milestone)
             .OrderBy(b => b.Category)
             .ThenBy(b => b.Name)
-            .Select(b => new BomItemDto(
+            .Select(b => new MaterialItemDto(
                 b.Id,
                 b.ProjectId,
                 b.MilestoneId,
@@ -61,9 +61,9 @@ public class ProcurementService : IProcurementService
             .ToListAsync(ct);
     }
 
-    public async Task<BomItem> CreateBomItemAsync(CreateBomItemRequest request, CancellationToken ct = default)
+    public async Task<MaterialItem> CreateMaterialItemAsync(CreateMaterialItemRequest request, CancellationToken ct = default)
     {
-        var item = new BomItem
+        var item = new MaterialItem
         {
             ProjectId = request.ProjectId,
             MilestoneId = request.MilestoneId,
@@ -75,10 +75,10 @@ public class ProcurementService : IProcurementService
             EstimatedQuantity = request.EstimatedQuantity,
             TargetPricePerUnit = request.TargetPricePerUnit,
             RequiredDate = request.RequiredDate,
-            Status = BomItemStatus.Needed
+            Status = MaterialItemStatus.Needed
         };
 
-        _context.BomItems.Add(item);
+        _context.MaterialItems.Add(item);
         await _context.SaveChangesAsync(ct);
         return item;
     }
@@ -89,15 +89,15 @@ public class ProcurementService : IProcurementService
             .FirstOrDefaultAsync(s => s.Id == request.SupplierId, ct);
         if (supplier == null) throw new ArgumentException("Supplier not found");
 
-        var bomItems = await _context.BomItems
-            .Where(b => request.BomItemIds.Contains(b.Id))
+        var materialItems = await _context.MaterialItems
+            .Where(b => request.MaterialItemIds.Contains(b.Id))
             .ToListAsync(ct);
 
         var recipient = request.Channel == MessageChannelType.Email
             ? supplier.Email ?? ""
             : supplier.Phone ?? "";
 
-        var itemsList = string.Join("\n", bomItems.Select(i => $"- {i.Name}: {i.EstimatedQuantity} {i.Unit}"));
+        var itemsList = string.Join("\n", materialItems.Select(i => $"- {i.Name}: {i.EstimatedQuantity} {i.Unit}"));
 
         string subject;
         string content;
@@ -253,26 +253,26 @@ public class ProcurementService : IProcurementService
             deliveryDays = parsedDays;
         }
 
-        // Find the latest BOM item quoting for this category or supplier
-        var bomItem = await _context.BomItems
-            .Where(b => b.Status == BomItemStatus.Needed || b.Status == BomItemStatus.Quoting)
+        // Find the latest material item quoted for this category or supplier
+        var materialItem = await _context.MaterialItems
+            .Where(b => b.Status == MaterialItemStatus.Needed || b.Status == MaterialItemStatus.Quoting)
             .OrderByDescending(b => b.CreatedAt)
             .FirstOrDefaultAsync(ct);
 
-        if (bomItem == null) return null;
+        if (materialItem == null) return null;
 
         var quote = new SupplierQuote
         {
-            BomItemId = bomItem.Id,
+            MaterialItemId = materialItem.Id,
             SupplierId = supplier.Id,
-            QuotedUnitPrice = quotedPrice > 0 ? quotedPrice : (bomItem.TargetPricePerUnit ?? 100m),
+            QuotedUnitPrice = quotedPrice > 0 ? quotedPrice : (materialItem.TargetPricePerUnit ?? 100m),
             DeliveryDays = deliveryDays,
             ValidUntil = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(15)),
             Status = "received"
         };
 
         _context.SupplierQuotes.Add(quote);
-        bomItem.Status = BomItemStatus.Quoting;
+        materialItem.Status = MaterialItemStatus.Quoting;
         await _context.SaveChangesAsync(ct);
 
         _logger.LogInformation("Parsed inbound quote from {SupplierName}: R$ {Price:N2}, {Days} days [LGPD-Consent logged]", supplier.Name, quote.QuotedUnitPrice, quote.DeliveryDays);

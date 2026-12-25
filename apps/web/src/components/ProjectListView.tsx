@@ -20,7 +20,7 @@ import {
   DollarSign
 } from 'lucide-react';
 
-import { BomItem, MilestoneItem, CrewItem, SupplierItem } from './OnboardingWizard';
+import { MaterialItem, MilestoneItem, CrewItem, SupplierItem } from './OnboardingWizard';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { calculateExecutedProgress } from '../utils/projectProgress';
 import { ContractorPricingSettingsModal } from './ContractorPricingSettingsModal';
@@ -44,7 +44,7 @@ export interface ProjectSummary {
   currentMilestone: string;
   criticalPathSlackDays: number;
   indexReference: string; // e.g. SINAPI-SP, CUB-SP
-  materials?: BomItem[];
+  materials?: MaterialItem[];
   milestones?: MilestoneItem[];
   crewTeam?: CrewItem[];
   preferredSuppliers?: SupplierItem[];

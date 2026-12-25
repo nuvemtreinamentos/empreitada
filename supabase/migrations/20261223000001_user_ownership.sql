@@ -8,7 +8,7 @@ BEGIN
     FOREACH table_name IN ARRAY ARRAY[
         'organizations', 'organization_members', 'projects', 'milestones',
         'project_tasks', 'baseline_price_lists', 'baseline_price_items', 'site_photos',
-        'photo_analyses', 'bom_items', 'suppliers', 'supplier_quotes', 'trades',
+        'photo_analyses', 'material_items', 'suppliers', 'supplier_quotes', 'trades',
         'crew_members', 'crew_allocations', 'message_drafts'
     ]
     LOOP
