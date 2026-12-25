@@ -4,7 +4,7 @@ import {
   MaterialReport,
   extractMaterials,
   mergeMaterialReports,
-  toBomItems,
+  toMaterialItems,
 } from '../app/services/materialExtraction';
 
 const report: MaterialReport = {
@@ -38,9 +38,9 @@ describe('material extraction', () => {
   });
 
   it('imports only quantified purchase items, without inventing price or waste', () => {
-    expect(toBomItems(report, 1)).toEqual([
+    expect(toMaterialItems(report, 1)).toEqual([
       {
-        id: 'ai-bom-1-0', name: 'P1 - Porta', category: 'Geral', quantity: 3, unit: 'un',
+        id: 'ai-material-list-1-0', name: 'P1 - Porta', category: 'Geral', quantity: 3, unit: 'un',
         estimatedUnitCost: 0, wasteFactorPercent: 0, sourceProject: 'arq.pdf',
       },
     ]);
@@ -58,7 +58,7 @@ describe('material extraction', () => {
     const form = fetch.mock.calls[0]?.[1]?.body as FormData;
     expect((form.get('files') as File).name).toBe('arq.pdf');
     expect(form.get('categories')).toBe('Executivo');
-    expect(fetch).toHaveBeenLastCalledWith('/api/bom/extractions/x');
+    expect(fetch).toHaveBeenLastCalledWith('/api/material-list/extractions/x');
   });
 
   it('exibe uma mensagem amigável em vez de detalhes internos do servidor', async () => {

@@ -54,7 +54,7 @@ public class ReportsController : ControllerBase
     {
         var project = await _context.Projects
             .Include(p => p.Milestones)
-            .Include(p => p.BomItems)
+            .Include(p => p.MaterialItems)
             .FirstOrDefaultAsync(p => p.Id == projectId, ct);
 
         if (project == null) return null;

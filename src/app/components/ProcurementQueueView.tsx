@@ -14,7 +14,7 @@ import {
   ArrowRight,
   Clock
 } from 'lucide-react';
-import { BomItem, SupplierItem } from './OnboardingWizard';
+import { MaterialItem, SupplierItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
 import { MaterialAiExtractionModal } from './MaterialAiExtractionModal';
 import { MaterialReportView } from './MaterialReportView';
@@ -22,7 +22,7 @@ import type { MaterialReport } from '../services/materialExtraction';
 
 interface ProcurementQueueViewProps {
   project?: ProjectSummary | null;
-  onUpdateMaterials?: (materials: BomItem[], report?: MaterialReport) => void;
+  onUpdateMaterials?: (materials: MaterialItem[], report?: MaterialReport) => void;
   compact?: boolean;
   onViewFullProcurement?: () => void;
 }
@@ -33,14 +33,14 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   compact = false,
   onViewFullProcurement
 }) => {
-  const materials: BomItem[] = project?.materials || [];
+  const materials: MaterialItem[] = project?.materials || [];
   const suppliers: SupplierItem[] = project?.preferredSuppliers || [];
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [draftSuccess, setDraftSuccess] = useState<string | null>(null);
   const [showAiModal, setShowAiModal] = useState<boolean>(false);
   const [showReport, setShowReport] = useState<boolean>(false);
-  const [editingItem, setEditingItem] = useState<BomItem | null>(null);
+  const [editingItem, setEditingItem] = useState<MaterialItem | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
 
   const categories = Array.from(new Set(materials.map((m) => m.category || 'Geral')));
@@ -60,7 +60,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
     return undefined;
   };
 
-  const calculateLeadTimeInfo = (material: BomItem, index: number) => {
+  const calculateLeadTimeInfo = (material: MaterialItem, index: number) => {
     const supplier = getSupplierForCategory(material.category);
     const qty = Number(material.quantity) || 0;
     const wasteMultiplier = 1 + ((Number(material.wasteFactorPercent) || 0) / 100);
@@ -261,7 +261,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   // Start creating new manual material
   const handleOpenCreateModal = () => {
     setEditingItem({
-      id: `manual-bom-${Date.now()}`,
+      id: `manual-material-list-${Date.now()}`,
       name: '',
       category: 'Geral',
       quantity: 1,
@@ -274,7 +274,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
   };
 
   // Open edit modal for existing item
-  const handleOpenEditModal = (item: BomItem) => {
+  const handleOpenEditModal = (item: MaterialItem) => {
     setEditingItem({ ...item });
     setIsCreatingNew(false);
   };
@@ -299,7 +299,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
 
   // Apply AI-extracted materials
   const handleApplyAiMaterials = (
-    newMaterials: BomItem[],
+    newMaterials: MaterialItem[],
     mode: 'replace' | 'append',
     report?: MaterialReport
   ) => {
@@ -381,7 +381,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           )}
 
           <div className="text-right pl-3 border-l border-slate-200 ml-1">
-            <span className="text-slate-400 block text-[10px]">Orçamento Total BOM</span>
+            <span className="text-slate-400 block text-[10px]">Orçamento Total Lista de Materiais</span>
             <span className="text-sm font-black text-slate-900 font-mono">
               {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(totalProcurementBudget)}
             </span>

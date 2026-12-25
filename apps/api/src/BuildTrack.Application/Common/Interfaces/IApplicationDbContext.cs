@@ -16,7 +16,7 @@ public interface IApplicationDbContext
     DbSet<BaselinePriceItem> BaselinePriceItems { get; }
     DbSet<SitePhoto> SitePhotos { get; }
     DbSet<PhotoAnalysis> PhotoAnalyses { get; }
-    DbSet<BomItem> BomItems { get; }
+    DbSet<MaterialItem> MaterialItems { get; }
     DbSet<Supplier> Suppliers { get; }
     DbSet<SupplierQuote> SupplierQuotes { get; }
     DbSet<Trade> Trades { get; }

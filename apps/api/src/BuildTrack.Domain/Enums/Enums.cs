@@ -43,7 +43,7 @@ public enum PhotoAnalysisStatus
     Failed
 }
 
-public enum BomItemStatus
+public enum MaterialItemStatus
 {
     Needed,
     Quoting,

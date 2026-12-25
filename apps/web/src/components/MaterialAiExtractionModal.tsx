@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
-import { BomItem } from './OnboardingWizard';
+import { MaterialItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
 import { DocumentExtractionLog } from '../types/extractionLogs';
 import { ExtractionLogsModal } from './ExtractionLogsModal';
@@ -27,7 +27,7 @@ interface MaterialAiExtractionModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: ProjectSummary;
-  onApplyMaterials: (materials: BomItem[], mode: 'replace' | 'append', logs?: DocumentExtractionLog[]) => void;
+  onApplyMaterials: (materials: MaterialItem[], mode: 'replace' | 'append', logs?: DocumentExtractionLog[]) => void;
 }
 
 interface ProjectDocState {
@@ -67,8 +67,8 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     sheetNames: []
   });
 
-  const [isExtractingBom, setIsExtractingBom] = useState(false);
-  const [extractedItems, setExtractedItems] = useState<BomItem[]>([]);
+  const [isExtractingMaterials, setIsExtractingMaterials] = useState(false);
+  const [extractedItems, setExtractedItems] = useState<MaterialItem[]>([]);
   const [extractedLogs, setExtractedLogs] = useState<DocumentExtractionLog[]>([]);
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [extractionFeedback, setExtractionFeedback] = useState<string | null>(null);
@@ -197,7 +197,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       return;
     }
 
-    setIsExtractingBom(true);
+    setIsExtractingMaterials(true);
     setExtractionFeedback(null);
 
     try {
@@ -216,7 +216,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
         };
       });
 
-      const response = await fetch('http://localhost:5000/api/bom/extract-from-documents', {
+      const response = await fetch('http://localhost:5000/api/material-list/extract-from-documents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -238,8 +238,8 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
         }
 
         if (itemsList.length > 0) {
-          const newItems: BomItem[] = itemsList.map((d: any, idx: number) => ({
-            id: `qwen-bom-${Date.now()}-${idx}`,
+          const newItems: MaterialItem[] = itemsList.map((d: any, idx: number) => ({
+            id: `qwen-material-list-${Date.now()}-${idx}`,
             name: d.name,
             category: d.category || 'Geral',
             quantity: Number(d.quantity) || 1,
@@ -252,11 +252,11 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
           setExtractedItems(newItems);
           const totalSheets = attachedTypes.reduce((acc, k) => acc + projectDocs[k].rawFiles.length, 0);
           setExtractionFeedback(`✨ ${newItems.length} insumos, esquadrias e materiais extraídos com sucesso pelo Qwen3.5:9b das ${totalSheets} pranchas!`);
-          setIsExtractingBom(false);
+          setIsExtractingMaterials(false);
           return;
         } else {
           setExtractionFeedback('⚠️ O Qwen3.5:9b analisou os documentos anexados, mas nenhum quadro ou especificação de insumos foi encontrado no texto/tabelas do arquivo.');
-          setIsExtractingBom(false);
+          setIsExtractingMaterials(false);
           return;
         }
       } else {
@@ -268,10 +268,10 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     }
 
     setExtractionFeedback('⚠️ Falha na comunicação com o backend de extração. Verifique se a API está ativa.');
-    setIsExtractingBom(false);
+    setIsExtractingMaterials(false);
   };
 
-  const handleUpdateExtractedItem = (id: string, field: keyof BomItem, value: any) => {
+  const handleUpdateExtractedItem = (id: string, field: keyof MaterialItem, value: any) => {
     setExtractedItems((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, [field]: (field === 'quantity' || field === 'estimatedUnitCost' || field === 'wasteFactorPercent') ? Number(value) : value } : item
@@ -284,8 +284,8 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   };
 
   const handleAddManualItem = () => {
-    const newItem: BomItem = {
-      id: `manual-bom-${Date.now()}`,
+    const newItem: MaterialItem = {
+      id: `manual-material-list-${Date.now()}`,
       name: 'Novo Insumo / Material',
       category: 'Geral',
       quantity: 1,
@@ -330,7 +330,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
               </div>
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center space-x-2">
-                  <span>Extração Inteligente de Insumos & BOM</span>
+                  <span>Extração Inteligente de Insumos & Lista de Materiais</span>
                   <span className="text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded">
                     Qwen3.5:9b + PdfPig
                   </span>
@@ -753,10 +753,10 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
               <button
                 type="button"
                 onClick={handleExtractWithQwen3VL}
-                disabled={isExtractingBom}
+                disabled={isExtractingMaterials}
                 className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
               >
-                {isExtractingBom ? (
+                {isExtractingMaterials ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
                     <span>Processando Pranchas...</span>

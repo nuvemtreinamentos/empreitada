@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BuildTrack.Api.Controllers;
 
 [ApiController]
-[Route("api/bom/extractions")]
+[Route("api/material-list/extractions")]
 public class MaterialExtractionController(MaterialExtractionService extractions) : ControllerBase
 {
     // Multipart overhead on top of the file limit.

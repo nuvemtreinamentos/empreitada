@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { ProjectSummary } from './ProjectListView';
-import { BomItem } from './OnboardingWizard';
+import { MaterialItem } from './OnboardingWizard';
 import { Supplier, ProjectQuotation, QuotedMaterialItem } from '../types/supplier';
 import { SupplierDiscoveryModal } from './SupplierDiscoveryModal';
 import {
@@ -31,7 +31,7 @@ import {
 interface SuppliersManagementViewProps {
   projects: ProjectSummary[];
   onBack: () => void;
-  onUpdateProjectMaterials?: (projectId: string, updatedMaterials: BomItem[]) => void;
+  onUpdateProjectMaterials?: (projectId: string, updatedMaterials: MaterialItem[]) => void;
   initialProjectId?: string;
 }
 
@@ -253,7 +253,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   const [quoteSuccessMessage, setQuoteSuccessMessage] = useState<string | null>(null);
 
   // Available project materials for quotation
-  const projectMaterials: BomItem[] = useMemo(() => {
+  const projectMaterials: MaterialItem[] = useMemo(() => {
     if (!selectedProject) return [];
     if (selectedProject.materials && selectedProject.materials.length > 0) {
       return selectedProject.materials;

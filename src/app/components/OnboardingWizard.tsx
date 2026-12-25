@@ -37,7 +37,7 @@ import {
   extractMaterials,
   mergeMaterialReports,
   summarizeExtraction,
-  toBomItems,
+  toMaterialItems,
 } from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
 import { rebalanceWeights } from '../utils/projectProgress';
@@ -67,7 +67,7 @@ export interface WizardFormData {
   targetEndDate: string;
   budget: number | '';
   milestones: MilestoneItem[];
-  initialMaterials: BomItem[];
+  initialMaterials: MaterialItem[];
   extractionReport?: MaterialReport;
   crewTeam: CrewItem[];
   preferredSuppliers: SupplierItem[];
@@ -97,7 +97,7 @@ export interface MilestoneItem {
   targetEndDate?: string;
 }
 
-export interface BomItem {
+export interface MaterialItem {
   id: string;
   name: string;
   category?: string;
@@ -162,7 +162,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       { name: 'Acabamentos', weight: 31 },
       { name: 'Entrega e regularização', weight: 2 }
     ].map((milestone) => ({ ...milestone, id: crypto.randomUUID() })),
-    initialMaterials: [] as BomItem[],
+    initialMaterials: [] as MaterialItem[],
     extractionReport: undefined as MaterialReport | undefined,
     crewTeam: [] as CrewItem[],
     preferredSuppliers: [] as SupplierItem[]
@@ -200,7 +200,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     sheetNames: []
   });
 
-  const [isExtractingBom, setIsExtractingBom] = useState(false);
+  const [isExtractingMaterials, setIsExtractingMaterials] = useState(false);
   const [extractionSourceInfo, setExtractionSourceInfo] = useState<string | null>(null);
   const [processedFileIds, setProcessedFileIds] = useState<Set<string>>(() => new Set());
 
@@ -365,7 +365,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       return;
     }
 
-    setIsExtractingBom(true);
+    setIsExtractingMaterials(true);
     setExtractionSourceInfo(null);
 
     try {
@@ -385,7 +385,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
         floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount)
       });
-      const newItems = toBomItems(report);
+      const newItems = toMaterialItems(report);
 
       setFormData((prev) => ({
         ...prev,
@@ -402,7 +402,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       console.error('Extraction failed:', e);
       setExtractionSourceInfo('⚠️ Não foi possível processar os materiais no momento. Tente novamente ou cadastre os insumos manualmente.');
     }
-    setIsExtractingBom(false);
+    setIsExtractingMaterials(false);
   };
 
   // Milestone Actions
@@ -435,8 +435,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
   const totalMilestoneWeight = Math.round(formData.milestones.reduce((acc, m) => acc + m.weight, 0) * 100) / 100;
 
-  // Material (BOM) Actions
-  const handleUpdateMaterial = (id: string, field: keyof BomItem, value: any) => {
+  // Material (Lista de Materiais) Actions
+  const handleUpdateMaterial = (id: string, field: keyof MaterialItem, value: any) => {
     setFormData((prev) => ({
       ...prev,
       initialMaterials: prev.initialMaterials.map((mat) =>
@@ -581,7 +581,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
   return (
     <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
-      {isExtractingBom && (
+      {isExtractingMaterials && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1130,7 +1130,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           </div>
         )}
 
-        {/* Step 6: Documentos de Engenharia & Lista de Materiais (BOM) */}
+        {/* Step 6: Documentos de Engenharia & Lista de Materiais */}
         {currentStep === 6 && (
           <div className="space-y-5">
             {/* Step Header */}
@@ -1138,7 +1138,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <div>
                 <div className="flex items-center space-x-2 text-slate-900 font-bold text-base">
                   <DollarSign className="h-5 w-5 text-amber-500" />
-                  <span>Etapa 6: Documentos de Engenharia & Lista de Materiais (BOM)</span>
+                  <span>Etapa 6: Documentos de Engenharia & Lista de Materiais</span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   A lista inicial inicia em branco. Anexe os projetos complementares para extração automatizada de quantitativos com a Claude ou cadastre manualmente.
@@ -1631,10 +1631,10 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <button
                 type="button"
                 onClick={handleExtractWithAi}
-                disabled={isExtractingBom || !hasPendingExtractionFiles}
+                disabled={isExtractingMaterials || !hasPendingExtractionFiles}
                 className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
               >
-                {isExtractingBom ? (
+                {isExtractingMaterials ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
                     <span>Processando com Claude...</span>
@@ -1677,14 +1677,14 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               </span>
             </div>
 
-            {/* Editable BOM Table or Empty State */}
+            {/* Editable Lista de Materiais Table or Empty State */}
             {formData.initialMaterials.length === 0 ? (
               <div className="bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center space-y-3">
                 <div className="inline-flex p-3 bg-white rounded-full text-slate-400 shadow-2xs">
                   <Package className="h-6 w-6" />
                 </div>
                 <div className="max-w-md mx-auto space-y-1">
-                  <h4 className="text-sm font-bold text-slate-800">A Lista de Materiais (BOM) está em branco</h4>
+                  <h4 className="text-sm font-bold text-slate-800">A Lista de Materiais está em branco</h4>
                   <p className="text-xs text-slate-500">
                     Faça o upload dos projetos executivo, estrutural, elétrico e hidráulico acima e clique em <strong>"Extrair Lista de Materiais"</strong> para preenchimento com IA, ou adicione itens manualmente.
                   </p>
@@ -2026,7 +2026,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <span className="text-[10px] text-emerald-600 block">Total: {totalMilestoneWeight}%</span>
               </div>
               <div className="p-2 bg-slate-50 rounded-lg">
-                <span className="text-[10px] text-slate-500 block">Insumos BOM</span>
+                <span className="text-[10px] text-slate-500 block">Insumos Lista de Materiais</span>
                 <span className="font-bold text-slate-800 text-sm">{formData.initialMaterials.length} materiais</span>
                 <span className="text-[10px] text-slate-500 block">
                   {formData.initialMaterials.length === 0 ? 'Em branco (obra inicial)' : 'Estimados com perda'}

@@ -1,9 +1,9 @@
 -- ====================================================================
--- BuildTrack Migration 04: Procurement (BOM), Crews, and Messages
+-- BuildTrack Migration 04: Procurement (Lista de Materiais), Crews, and Messages
 -- ====================================================================
 
--- Bill of Materials (BOM) Items
-CREATE TABLE IF NOT EXISTS public.bom_items (
+-- Itens da Lista de Materiais
+CREATE TABLE IF NOT EXISTS public.material_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
     milestone_id UUID REFERENCES public.milestones(id) ON DELETE SET NULL,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS public.suppliers (
 -- Supplier Quotes
 CREATE TABLE IF NOT EXISTS public.supplier_quotes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    bom_item_id UUID NOT NULL REFERENCES public.bom_items(id) ON DELETE CASCADE,
+    material_item_id UUID NOT NULL REFERENCES public.material_items(id) ON DELETE CASCADE,
     supplier_id UUID NOT NULL REFERENCES public.suppliers(id) ON DELETE CASCADE,
     quoted_unit_price NUMERIC(12, 2) NOT NULL,
     delivery_days INT NOT NULL DEFAULT 1,
@@ -111,8 +111,8 @@ CREATE TABLE IF NOT EXISTS public.message_drafts (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
 
-CREATE INDEX IF NOT EXISTS idx_bom_items_project ON public.bom_items(project_id);
-CREATE INDEX IF NOT EXISTS idx_bom_items_milestone ON public.bom_items(milestone_id);
+CREATE INDEX IF NOT EXISTS idx_material_items_project ON public.material_items(project_id);
+CREATE INDEX IF NOT EXISTS idx_material_items_milestone ON public.material_items(milestone_id);
 CREATE INDEX IF NOT EXISTS idx_suppliers_org ON public.suppliers(organization_id);
 CREATE INDEX IF NOT EXISTS idx_crew_members_org ON public.crew_members(organization_id);
 CREATE INDEX IF NOT EXISTS idx_crew_allocations_project ON public.crew_allocations(project_id);

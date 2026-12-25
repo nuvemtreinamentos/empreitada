@@ -12,7 +12,7 @@ public enum ProcurementUrgencyStatus
 }
 
 public record ProcurementScheduleItem(
-    Guid BomItemId,
+    Guid MaterialItemId,
     string ItemName,
     string Category,
     decimal Quantity,
@@ -40,7 +40,7 @@ public record RankedSupplierQuote(
 public interface IProcurementLeadTimeService
 {
     ProcurementScheduleItem CalculateOrderByDate(
-        Guid bomItemId,
+        Guid materialItemId,
         string itemName,
         string category,
         decimal quantity,
@@ -68,7 +68,7 @@ public record SupplierQuoteEvaluationInput(
 public class ProcurementLeadTimeService : IProcurementLeadTimeService
 {
     public ProcurementScheduleItem CalculateOrderByDate(
-        Guid bomItemId,
+        Guid materialItemId,
         string itemName,
         string category,
         decimal quantity,
@@ -103,7 +103,7 @@ public class ProcurementLeadTimeService : IProcurementLeadTimeService
         }
 
         return new ProcurementScheduleItem(
-            bomItemId,
+            materialItemId,
             itemName,
             category,
             quantity,

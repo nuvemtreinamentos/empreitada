@@ -3,7 +3,7 @@ using BuildTrack.Domain.Enums;
 
 namespace BuildTrack.Domain.Entities;
 
-public class BomItem : BaseEntity
+public class MaterialItem : BaseEntity
 {
     public Guid ProjectId { get; set; }
     public Project? Project { get; set; }
@@ -20,7 +20,7 @@ public class BomItem : BaseEntity
     public decimal ConsumedQuantity { get; set; }
     public decimal? TargetPricePerUnit { get; set; }
     public DateOnly? RequiredDate { get; set; }
-    public BomItemStatus Status { get; set; } = BomItemStatus.Needed;
+    public MaterialItemStatus Status { get; set; } = MaterialItemStatus.Needed;
 
     public ICollection<SupplierQuote> Quotes { get; set; } = new List<SupplierQuote>();
 }
@@ -46,8 +46,8 @@ public class Supplier : BaseEntity
 
 public class SupplierQuote : BaseEntity
 {
-    public Guid BomItemId { get; set; }
-    public BomItem? BomItem { get; set; }
+    public Guid MaterialItemId { get; set; }
+    public MaterialItem? MaterialItem { get; set; }
     public Guid SupplierId { get; set; }
     public Supplier? Supplier { get; set; }
     public decimal QuotedUnitPrice { get; set; }

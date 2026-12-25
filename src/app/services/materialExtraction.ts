@@ -1,5 +1,5 @@
 import { apiFetch } from './apiClient';
-import type { BomItem } from '../components/OnboardingWizard';
+import type { MaterialItem } from '../components/OnboardingWizard';
 
 export interface ReportItem {
   descricao: string;
@@ -67,7 +67,7 @@ export async function extractMaterials(
     if (value !== null && value !== undefined && value !== '') form.append(key, String(value));
   }
 
-  const started = await apiFetch('/api/bom/extractions', { method: 'POST', body: form });
+  const started = await apiFetch('/api/material-list/extractions', { method: 'POST', body: form });
   if (!started.ok) throw new Error(await readError(started));
   let extraction: Extraction = await started.json();
 
@@ -78,7 +78,7 @@ export async function extractMaterials(
     if (Date.now() > deadline) throw new Error('A extração está demorando além do esperado. Tente novamente mais tarde.');
     await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
     try {
-      const response = await apiFetch(`/api/bom/extractions/${extraction.id}`);
+      const response = await apiFetch(`/api/material-list/extractions/${extraction.id}`);
       if (!response.ok) throw new Error(await readError(response));
       extraction = await response.json();
       errors = 0;
@@ -101,11 +101,11 @@ export const sourceFiles = (item: ReportItem): string =>
  * Only purchase items with a stated quantity enter the material list: detailing items would be counted twice,
  * and the agent reports no prices, so cost and waste start at zero for the user to fill in.
  */
-export function toBomItems(report: MaterialReport, stamp = Date.now()): BomItem[] {
+export function toMaterialItems(report: MaterialReport, stamp = Date.now()): MaterialItem[] {
   return report.itens
     .filter((item) => item.papel === 'compra' && item.quantidade !== null && item.quantidade !== undefined)
     .map((item, index) => ({
-      id: `ai-bom-${stamp}-${index}`,
+      id: `ai-material-list-${stamp}-${index}`,
       name: item.codigo && !item.descricao.includes(item.codigo) ? `${item.codigo} - ${item.descricao}` : item.descricao,
       category: item.categoria || item.disciplina || 'Geral',
       quantity: item.quantidade as number,
