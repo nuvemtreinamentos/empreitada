@@ -14,6 +14,7 @@ using BuildTrack.Infrastructure.Persistence;
 using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
 using BuildTrack.Infrastructure.Services.Messaging;
+using BuildTrack.Infrastructure.Worker;
 using BuildTrack.Infrastructure.Services.Weather;
 using BuildTrack.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +44,8 @@ public static class DependencyInjection
         services.AddHttpClient<ILlmProvider, ClaudeLlmProvider>();
         services.AddHttpClient<IMaterialAgent, ClaudeMaterialAgent>();
         services.AddScoped<MaterialExtractionService>();
+        services.AddScoped<AsyncMaterialExtractionService>();
+        services.AddHostedService<MaterialExtractionWorker>();
         services.AddHttpClient<IDetector, YoloDetectorService>();
         services.AddHttpClient<WeatherService>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("HousingScraper")

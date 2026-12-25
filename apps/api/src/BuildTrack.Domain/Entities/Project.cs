@@ -25,6 +25,7 @@ public class Project : BaseEntity
     public ICollection<BomItem> BomItems { get; set; } = new List<BomItem>();
     public ICollection<CrewAllocation> CrewAllocations { get; set; } = new List<CrewAllocation>();
     public ICollection<MessageDraft> MessageDrafts { get; set; } = new List<MessageDraft>();
+    public ICollection<MaterialExtractionJob> MaterialExtractionJobs { get; set; } = new List<MaterialExtractionJob>();
 }
 
 public class Milestone : BaseEntity

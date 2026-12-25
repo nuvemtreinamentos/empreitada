@@ -22,7 +22,7 @@ public class UserDataTests
         }
         using var fresh = new ApplicationDbContext(options, owner);
         var controller = new UserDataController(new UserDataRepository(fresh));
-        var documents = (await controller.List(default)).Value!;
+        var documents = (await controller.List(null, default)).Value!;
         Assert.Equal(2, documents.Count);
         Assert.Contains(documents, d => d.Value == """[{"extraField":true}]""");
         using var other = new ApplicationDbContext(options, new AuthenticatedTestUser(Guid.NewGuid()));

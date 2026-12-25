@@ -38,10 +38,69 @@ interface Extraction {
 }
 
 export interface ExtractionContext {
+  projectId?: string;
   projectName?: string;
   typology?: string;
   totalAreaM2?: number | null;
   floorsCount?: number | null;
+}
+
+export interface MaterialExtractionUnitStatus {
+  id: string;
+  fileName: string;
+  category: string;
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+  attempts: number;
+  totalAttempts: number;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  errorCode?: string | null;
+}
+
+export interface MaterialExtractionJobStatus {
+  id: string;
+  status: 'queued' | 'processing' | 'completed' | 'partial' | 'failed';
+  createdAt: string;
+  totalUnits: number;
+  completedUnits: number;
+  failedUnits: number;
+  progressPercent: number;
+  estimatedCompletionAt?: string | null;
+  resultPendingReview: boolean;
+  report?: MaterialReport | null;
+  units: MaterialExtractionUnitStatus[];
+}
+
+export async function startMaterialExtraction(
+  files: { file: File; category: string }[],
+  context: ExtractionContext,
+): Promise<MaterialExtractionJobStatus> {
+  const form = new FormData();
+  for (const { file, category } of files) {
+    form.append('files', file, file.name);
+    form.append('categories', category);
+  }
+  for (const [key, value] of Object.entries(context)) {
+    if (value !== null && value !== undefined && value !== '') form.append(key, String(value));
+  }
+
+  const response = await apiFetch('/api/bom/extractions', { method: 'POST', body: form });
+  if (response.status !== 202) throw new Error(await readError(response));
+  return await response.json() as MaterialExtractionJobStatus;
+}
+
+export async function getMaterialExtractionJob(jobId: string): Promise<MaterialExtractionJobStatus | null> {
+  const response = await apiFetch(`/api/bom/extractions/${jobId}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(await readError(response));
+  return await response.json() as MaterialExtractionJobStatus;
+}
+
+export async function listMaterialExtractionJobs(projectId?: string): Promise<MaterialExtractionJobStatus[]> {
+  const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  const response = await apiFetch(`/api/bom/extractions${query}`);
+  if (!response.ok) throw new Error(await readError(response));
+  return await response.json() as MaterialExtractionJobStatus[];
 }
 
 const MAX_CONSECUTIVE_ERRORS = 5;
@@ -58,29 +117,18 @@ export async function extractMaterials(
   context: ExtractionContext,
   pollMs = 2000,
 ): Promise<MaterialReport> {
-  const form = new FormData();
-  for (const { file, category } of files) {
-    form.append('files', file, file.name);
-    form.append('categories', category);
-  }
-  for (const [key, value] of Object.entries(context)) {
-    if (value !== null && value !== undefined && value !== '') form.append(key, String(value));
-  }
-
-  const started = await apiFetch('/api/bom/extractions', { method: 'POST', body: form });
-  if (!started.ok) throw new Error(await readError(started));
-  let extraction: Extraction = await started.json();
+  let extraction = await startMaterialExtraction(files, context);
 
   const deadline = Date.now() + MAX_WAIT_MS;
   let errors = 0;
   let pollDelayMs = pollMs;
-  while (extraction.status === 'running') {
+  while (extraction.status === 'queued' || extraction.status === 'processing') {
     if (Date.now() > deadline) throw new Error('A extração está demorando além do esperado. Tente novamente mais tarde.');
     await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
     try {
-      const response = await apiFetch(`/api/bom/extractions/${extraction.id}`);
-      if (!response.ok) throw new Error(await readError(response));
-      extraction = await response.json();
+      const refreshed = await getMaterialExtractionJob(extraction.id);
+      if (!refreshed) throw new Error('A extração não está disponível.');
+      extraction = refreshed;
       errors = 0;
       pollDelayMs = Math.min(pollDelayMs * 1.5, 8000);
     } catch (error) {
@@ -88,7 +136,7 @@ export async function extractMaterials(
     }
   }
 
-  if (extraction.status !== 'completed' || !extraction.report) {
+  if (!['completed', 'partial'].includes(extraction.status) || !extraction.report) {
     throw new Error('Não foi possível concluir a extração. Nenhum dado foi importado.');
   }
   return extraction.report;

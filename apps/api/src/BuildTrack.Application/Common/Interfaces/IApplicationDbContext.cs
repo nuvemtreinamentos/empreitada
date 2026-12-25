@@ -23,6 +23,8 @@ public interface IApplicationDbContext
     DbSet<CrewMember> CrewMembers { get; }
     DbSet<CrewAllocation> CrewAllocations { get; }
     DbSet<MessageDraft> MessageDrafts { get; }
+    DbSet<MaterialExtractionJob> MaterialExtractionJobs { get; }
+    DbSet<MaterialExtractionUnit> MaterialExtractionUnits { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

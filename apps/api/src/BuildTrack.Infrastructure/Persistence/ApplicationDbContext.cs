@@ -38,6 +38,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<CrewMember> CrewMembers => Set<CrewMember>();
     public DbSet<CrewAllocation> CrewAllocations => Set<CrewAllocation>();
     public DbSet<MessageDraft> MessageDrafts => Set<MessageDraft>();
+    public DbSet<MaterialExtractionJob> MaterialExtractionJobs => Set<MaterialExtractionJob>();
+    public DbSet<MaterialExtractionUnit> MaterialExtractionUnits => Set<MaterialExtractionUnit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -67,6 +69,30 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<CrewMember>().ToTable("crew_members");
         modelBuilder.Entity<CrewAllocation>().ToTable("crew_allocations");
         modelBuilder.Entity<MessageDraft>().ToTable("message_drafts");
+        modelBuilder.Entity<MaterialExtractionJob>().ToTable("material_extraction_jobs");
+        modelBuilder.Entity<MaterialExtractionUnit>().ToTable("material_extraction_units");
+
+        modelBuilder.Entity<MaterialExtractionJob>()
+            .HasOne(job => job.Project)
+            .WithMany(project => project.MaterialExtractionJobs)
+            .HasForeignKey(job => job.ProjectId)
+            .OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<MaterialExtractionJob>()
+            .HasIndex(job => new { job.OwnerUserId, job.IdempotencyHash })
+            .IsUnique();
+        modelBuilder.Entity<MaterialExtractionJob>()
+            .HasIndex(job => new { job.OwnerUserId, job.Status, job.CreatedAt });
+
+        modelBuilder.Entity<MaterialExtractionUnit>()
+            .HasOne(unit => unit.Job)
+            .WithMany(job => job.Units)
+            .HasForeignKey(unit => unit.JobId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<MaterialExtractionUnit>()
+            .HasIndex(unit => new { unit.Status, unit.NextAttemptAt });
+        modelBuilder.Entity<MaterialExtractionUnit>()
+            .HasIndex(unit => new { unit.OwnerUserId, unit.IdempotencyHash })
+            .IsUnique();
 
         // Relationships & Constraints
         modelBuilder.Entity<Milestone>()

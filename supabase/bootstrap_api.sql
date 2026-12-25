@@ -97,6 +97,51 @@ CREATE TABLE IF NOT EXISTS "public"."legacy_quarantines" (
     "value" text NOT NULL,
     CONSTRAINT "PK_legacy_quarantines" PRIMARY KEY ("id")
 );
+CREATE TABLE IF NOT EXISTS "public"."material_extraction_jobs" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "average_unit_milliseconds" numeric,
+    "completed_at" timestamp with time zone,
+    "completed_units" integer NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "error_code" text,
+    "failed_units" integer NOT NULL,
+    "idempotency_hash" text NOT NULL,
+    "owner_user_id" uuid DEFAULT auth.uid(),
+    "project_id" uuid,
+    "prompt_version" text NOT NULL,
+    "result_json" text,
+    "result_pending_review" boolean NOT NULL,
+    "started_at" timestamp with time zone,
+    "status" text NOT NULL,
+    "total_units" integer NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_material_extraction_jobs" PRIMARY KEY ("id")
+);
+CREATE TABLE IF NOT EXISTS "public"."material_extraction_units" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "attempts" integer NOT NULL,
+    "category" text NOT NULL,
+    "completed_at" timestamp with time zone,
+    "content_type" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "error_code" text,
+    "file_data" bytea NOT NULL,
+    "file_hash" text NOT NULL,
+    "file_ids_json" text,
+    "file_name" text NOT NULL,
+    "idempotency_hash" text NOT NULL,
+    "job_id" uuid NOT NULL,
+    "max_attempts" integer NOT NULL,
+    "next_attempt_at" timestamp with time zone,
+    "owner_user_id" uuid DEFAULT auth.uid(),
+    "result_json" text,
+    "session_id" text,
+    "started_at" timestamp with time zone,
+    "status" text NOT NULL,
+    "storage_reference" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_material_extraction_units" PRIMARY KEY ("id")
+);
 CREATE TABLE IF NOT EXISTS "public"."message_drafts" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "approved_at" timestamp with time zone,
@@ -558,6 +603,126 @@ DO $key$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."legacy_quarantines"'::regclass AND contype = 'p') THEN
     ALTER TABLE "public"."legacy_quarantines" ADD CONSTRAINT "PK_legacy_quarantines" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "average_unit_milliseconds" numeric;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "completed_at" timestamp with time zone;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "completed_units" integer;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "error_code" text;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "failed_units" integer;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "idempotency_hash" text;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "owner_user_id" uuid;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "project_id" uuid;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "prompt_version" text;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "result_json" text;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "result_pending_review" boolean;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "started_at" timestamp with time zone;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "status" text;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "total_units" integer;
+ALTER TABLE "public"."material_extraction_jobs" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('average_unit_milliseconds', ARRAY['numeric']::text[]),
+      ('completed_at', ARRAY['timestamptz']::text[]),
+      ('completed_units', ARRAY['int4']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('error_code', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('failed_units', ARRAY['int4']::text[]),
+      ('idempotency_hash', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('owner_user_id', ARRAY['uuid']::text[]),
+      ('project_id', ARRAY['uuid']::text[]),
+      ('prompt_version', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('result_json', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('result_pending_review', ARRAY['bool']::text[]),
+      ('started_at', ARRAY['timestamptz']::text[]),
+      ('status', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('total_units', ARRAY['int4']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'material_extraction_jobs'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'material_extraction_jobs', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_extraction_jobs"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."material_extraction_jobs" ADD CONSTRAINT "PK_material_extraction_jobs" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "attempts" integer;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "category" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "completed_at" timestamp with time zone;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "content_type" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "error_code" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "file_data" bytea;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "file_hash" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "file_ids_json" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "file_name" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "idempotency_hash" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "job_id" uuid;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "max_attempts" integer;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "next_attempt_at" timestamp with time zone;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "owner_user_id" uuid;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "result_json" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "session_id" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "started_at" timestamp with time zone;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "status" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "storage_reference" text;
+ALTER TABLE "public"."material_extraction_units" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('attempts', ARRAY['int4']::text[]),
+      ('category', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('completed_at', ARRAY['timestamptz']::text[]),
+      ('content_type', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('error_code', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('file_data', ARRAY['bytea']::text[]),
+      ('file_hash', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('file_ids_json', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('file_name', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('idempotency_hash', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('job_id', ARRAY['uuid']::text[]),
+      ('max_attempts', ARRAY['int4']::text[]),
+      ('next_attempt_at', ARRAY['timestamptz']::text[]),
+      ('owner_user_id', ARRAY['uuid']::text[]),
+      ('result_json', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('session_id', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('started_at', ARRAY['timestamptz']::text[]),
+      ('status', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('storage_reference', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'material_extraction_units'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'material_extraction_units', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_extraction_units"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."material_extraction_units" ADD CONSTRAINT "PK_material_extraction_units" PRIMARY KEY ("id");
   END IF;
 END $key$;
 ALTER TABLE "public"."message_drafts" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
@@ -1475,6 +1640,114 @@ BEGIN
   END IF;
 END $quarantine$;
 REVOKE ALL ON "public"."legacy_quarantines" FROM public, authenticated;
+DO $fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = '"public"."material_extraction_jobs"'::regclass AND contype = 'f'
+      AND confrelid = '"public"."projects"'::regclass
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_extraction_jobs"'::regclass AND attname = 'project_id')]::smallint[]
+      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."projects"'::regclass AND attname = 'id')]::smallint[]
+  ) THEN
+    ALTER TABLE "public"."material_extraction_jobs" ADD CONSTRAINT "FK_material_extraction_jobs_projects_project_id" FOREIGN KEY ("project_id")
+      REFERENCES "public"."projects" ("id") ON DELETE SET NULL NOT VALID;
+  END IF;
+END $fk$;
+DO $owner$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_extraction_jobs"'::regclass AND conname = 'material_extraction_jobs_owner_user_fk') THEN
+    ALTER TABLE "public"."material_extraction_jobs" ADD CONSTRAINT "material_extraction_jobs_owner_user_fk"
+      FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) NOT VALID;
+  END IF;
+END $owner$;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_material_extraction_jobs_owner_user_id_idempotency_hash" ON "public"."material_extraction_jobs" ("owner_user_id", "idempotency_hash");
+CREATE INDEX IF NOT EXISTS "IX_material_extraction_jobs_owner_user_id_status_created_at" ON "public"."material_extraction_jobs" ("owner_user_id", "status", "created_at");
+CREATE INDEX IF NOT EXISTS "IX_material_extraction_jobs_project_id" ON "public"."material_extraction_jobs" ("project_id");
+CREATE INDEX IF NOT EXISTS "material_extraction_jobs_owner_idx" ON "public"."material_extraction_jobs" (owner_user_id);
+ALTER TABLE "public"."material_extraction_jobs" ALTER COLUMN owner_user_id SET DEFAULT auth.uid();
+ALTER TABLE "public"."material_extraction_jobs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."material_extraction_jobs" FORCE ROW LEVEL SECURITY;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_jobs' AND policyname = 'owner_only_restrictive' AND permissive <> 'RESTRICTIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_jobs' AND policyname = 'owner_only_restrictive') THEN
+    CREATE POLICY "owner_only_restrictive" ON "public"."material_extraction_jobs" AS RESTRICTIVE FOR ALL TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_only_restrictive" ON "public"."material_extraction_jobs" TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_jobs' AND policyname = 'owner_access' AND permissive <> 'PERMISSIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_jobs' AND policyname = 'owner_access') THEN
+    CREATE POLICY "owner_access" ON "public"."material_extraction_jobs" AS PERMISSIVE FOR ALL TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_access" ON "public"."material_extraction_jobs" TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."material_extraction_jobs" TO authenticated;
+DO $fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = '"public"."material_extraction_units"'::regclass AND contype = 'f'
+      AND confrelid = '"public"."material_extraction_jobs"'::regclass
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_extraction_units"'::regclass AND attname = 'job_id')]::smallint[]
+      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_extraction_jobs"'::regclass AND attname = 'id')]::smallint[]
+  ) THEN
+    ALTER TABLE "public"."material_extraction_units" ADD CONSTRAINT "FK_material_extraction_units_material_extraction_jobs_job_id" FOREIGN KEY ("job_id")
+      REFERENCES "public"."material_extraction_jobs" ("id") ON DELETE CASCADE NOT VALID;
+  END IF;
+END $fk$;
+DO $owner$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_extraction_units"'::regclass AND conname = 'material_extraction_units_owner_user_fk') THEN
+    ALTER TABLE "public"."material_extraction_units" ADD CONSTRAINT "material_extraction_units_owner_user_fk"
+      FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) NOT VALID;
+  END IF;
+END $owner$;
+CREATE INDEX IF NOT EXISTS "IX_material_extraction_units_job_id" ON "public"."material_extraction_units" ("job_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_material_extraction_units_owner_user_id_idempotency_hash" ON "public"."material_extraction_units" ("owner_user_id", "idempotency_hash");
+CREATE INDEX IF NOT EXISTS "IX_material_extraction_units_status_next_attempt_at" ON "public"."material_extraction_units" ("status", "next_attempt_at");
+CREATE INDEX IF NOT EXISTS "material_extraction_units_owner_idx" ON "public"."material_extraction_units" (owner_user_id);
+ALTER TABLE "public"."material_extraction_units" ALTER COLUMN owner_user_id SET DEFAULT auth.uid();
+ALTER TABLE "public"."material_extraction_units" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."material_extraction_units" FORCE ROW LEVEL SECURITY;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_units' AND policyname = 'owner_only_restrictive' AND permissive <> 'RESTRICTIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_units' AND policyname = 'owner_only_restrictive') THEN
+    CREATE POLICY "owner_only_restrictive" ON "public"."material_extraction_units" AS RESTRICTIVE FOR ALL TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_only_restrictive" ON "public"."material_extraction_units" TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_units' AND policyname = 'owner_access' AND permissive <> 'PERMISSIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_extraction_units' AND policyname = 'owner_access') THEN
+    CREATE POLICY "owner_access" ON "public"."material_extraction_units" AS PERMISSIVE FOR ALL TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_access" ON "public"."material_extraction_units" TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."material_extraction_units" TO authenticated;
 DO $fk$
 BEGIN
   IF NOT EXISTS (

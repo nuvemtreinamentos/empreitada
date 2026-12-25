@@ -211,3 +211,49 @@ public class MaterialExtractionTests
         Assert.Empty(platform.Calls);
     }
 }
+
+public class AsyncMaterialExtractionServiceTests
+{
+    private static readonly DbContextOptions<ApplicationDbContext> Options =
+        new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+    [Fact]
+    public async Task StartReturnsQueuedJobImmediatelyAndDuplicateReturnsSameJob()
+    {
+        var owner = new AuthenticatedTestUser();
+        await using var context = new ApplicationDbContext(Options, owner);
+        var service = new AsyncMaterialExtractionService(context, owner);
+        var files = new[]
+        {
+            new AsyncExtractionInputFile("planta.pdf", "Executivo", "application/pdf", "%PDF-1.7"u8.ToArray())
+        };
+
+        var first = await service.StartAsync(files, new AsyncExtractionContext(null, "Obra", null, null, null), default);
+        var duplicate = await service.StartAsync(files, new AsyncExtractionContext(null, "Obra", null, null, null), default);
+
+        Assert.Equal("queued", first.Status);
+        Assert.Single(first.Units);
+        Assert.Equal(first.Id, duplicate.Id);
+        Assert.Equal(0, first.ProgressPercent);
+    }
+
+    [Fact]
+    public async Task JobBelongsOnlyToItsAuthenticatedOwner()
+    {
+        var owner = new AuthenticatedTestUser();
+        await using var ownerContext = new ApplicationDbContext(Options, owner);
+        var ownerService = new AsyncMaterialExtractionService(ownerContext, owner);
+        var job = await ownerService.StartAsync(
+            [new AsyncExtractionInputFile("planta.pdf", "Executivo", "application/pdf", "%PDF-1.7"u8.ToArray())],
+            new AsyncExtractionContext(null, "Obra", null, null, null),
+            default);
+
+        var other = new AuthenticatedTestUser();
+        await using var otherContext = new ApplicationDbContext(Options, other);
+        var otherService = new AsyncMaterialExtractionService(otherContext, other);
+
+        Assert.Null(await otherService.GetAsync(job.Id, default));
+    }
+}

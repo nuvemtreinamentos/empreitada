@@ -6,45 +6,52 @@ namespace BuildTrack.Api.Controllers;
 
 [ApiController]
 [Route("api/bom/extractions")]
-public class MaterialExtractionController(MaterialExtractionService extractions) : ControllerBase
+public class MaterialExtractionController(AsyncMaterialExtractionService extractions) : ControllerBase
 {
     // Multipart overhead on top of the file limit.
-    private const long RequestLimit = MaterialExtractionService.MaxTotalBytes + 1024 * 1024;
+    private const long RequestLimit = AsyncMaterialExtractionService.MaxTotalBytes + 1024 * 1024;
 
     [HttpPost]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(RequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = RequestLimit)]
-    public async Task<ActionResult<MaterialExtractionDto>> Start([FromForm] StartExtractionForm form, CancellationToken ct)
+    public async Task<ActionResult<AsyncExtractionJobDto>> Start([FromForm] StartExtractionForm form, CancellationToken ct)
     {
-        var files = new List<AgentInputFile>();
-        foreach (var (file, index) in (form.Files ?? []).Take(MaterialExtractionService.MaxFiles + 1).Select((f, i) => (f, i)))
+        var files = new List<AsyncExtractionInputFile>();
+        foreach (var (file, index) in (form.Files ?? []).Take(AsyncMaterialExtractionService.MaxFiles + 1).Select((f, i) => (f, i)))
         {
             using var stream = new MemoryStream();
             await file.CopyToAsync(stream, ct);
             var category = form.Categories?.ElementAtOrDefault(index);
-            files.Add(new AgentInputFile(
-                file.FileName, string.IsNullOrWhiteSpace(category) ? "Projeto" : category, string.Empty, stream.ToArray()));
+            files.Add(new AsyncExtractionInputFile(
+                file.FileName,
+                string.IsNullOrWhiteSpace(category) ? "Projeto" : category,
+                file.ContentType,
+                stream.ToArray()));
         }
 
         try
         {
             return Accepted(await extractions.StartAsync(
-                files, new(form.ProjectName, form.Typology, form.TotalAreaM2, form.FloorsCount), ct));
+                files,
+                new(form.ProjectId, form.ProjectName, form.Typology, form.TotalAreaM2, form.FloorsCount),
+                ct));
         }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
-        catch (LlmException ex) { return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message }); }
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<AsyncExtractionJobDto>>> List([FromQuery] Guid? projectId, CancellationToken ct)
+    {
+        var jobs = await extractions.ListAsync(projectId, ct);
+        return Ok(jobs);
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<MaterialExtractionDto>> Get(Guid id, CancellationToken ct)
+    public async Task<ActionResult<AsyncExtractionJobDto>> Get(Guid id, CancellationToken ct)
     {
-        try
-        {
-            var extraction = await extractions.GetAsync(id, ct);
-            return extraction == null ? NotFound() : Ok(extraction);
-        }
-        catch (LlmException ex) { return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message }); }
+        var extraction = await extractions.GetAsync(id, ct);
+        return extraction == null ? NotFound() : Ok(extraction);
     }
 }
 
@@ -56,4 +63,5 @@ public class StartExtractionForm
     public string? Typology { get; set; }
     public double? TotalAreaM2 { get; set; }
     public int? FloorsCount { get; set; }
+    public Guid? ProjectId { get; set; }
 }

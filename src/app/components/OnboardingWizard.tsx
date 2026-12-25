@@ -1,5 +1,5 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../i18n/LanguageContext';
 import {
   CheckCircle2,
@@ -34,7 +34,9 @@ import { PdfViewerModal } from './PdfViewerModal';
 import { persistSourceFiles } from '../services/userStorage';
 import {
   MaterialReport,
-  extractMaterials,
+  startMaterialExtraction,
+  listMaterialExtractionJobs,
+  MaterialExtractionJobStatus,
   mergeMaterialReports,
   summarizeExtraction,
   toBomItems,
@@ -203,6 +205,55 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   const [isExtractingBom, setIsExtractingBom] = useState(false);
   const [extractionSourceInfo, setExtractionSourceInfo] = useState<string | null>(null);
   const [processedFileIds, setProcessedFileIds] = useState<Set<string>>(() => new Set());
+  const [extractionJobs, setExtractionJobs] = useState<MaterialExtractionJobStatus[]>([]);
+  const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const jobs = await listMaterialExtractionJobs();
+        if (active) setExtractionJobs(jobs);
+      } catch (error) {
+        console.error('Failed to refresh material extraction jobs:', error);
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => {
+      void refresh();
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    for (const job of extractionJobs) {
+      if (
+        ['completed', 'partial'].includes(job.status) &&
+        job.report &&
+        !appliedJobIds.has(job.id)
+      ) {
+        const newItems = toBomItems(job.report);
+        setAppliedJobIds((previous) => new Set(previous).add(job.id));
+        setFormData((previous) => ({
+          ...previous,
+          initialMaterials: [
+            ...previous.initialMaterials,
+            ...newItems.filter((candidate) =>
+              !previous.initialMaterials.some((existing) =>
+                existing.name === candidate.name &&
+                existing.unit === candidate.unit &&
+                existing.sourceProject === candidate.sourceProject)
+            ),
+          ],
+          extractionReport: mergeMaterialReports(previous.extractionReport, job.report!),
+        }));
+        setExtractionSourceInfo(summarizeExtraction(job.report, newItems.length));
+      }
+    }
+  }, [extractionJobs, appliedJobIds]);
 
   const handleFileUpload = async (
     type: 'executive' | 'structural' | 'electrical' | 'plumbing',
@@ -379,25 +430,19 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         ({ file: item.file, category: typeLabels[typeKey] })
       );
 
-      const report = await extractMaterials(files, {
+      const job = await startMaterialExtraction(files, {
         projectName: formData.name,
         typology: formData.typology,
         totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
         floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount)
       });
-      const newItems = toBomItems(report);
-
-      setFormData((prev) => ({
-        ...prev,
-        initialMaterials: [...prev.initialMaterials, ...newItems],
-        extractionReport: mergeMaterialReports(prev.extractionReport, report)
-      }));
+      setExtractionJobs((previous) => [job, ...previous.filter((item) => item.id !== job.id)]);
       setProcessedFileIds((previous) => {
         const next = new Set(previous);
         pendingFiles.forEach(({ item }) => next.add(item.id));
         return next;
       });
-      setExtractionSourceInfo(summarizeExtraction(report, newItems.length));
+      setExtractionSourceInfo('A extração foi iniciada em segundo plano.');
     } catch (e) {
       console.error('Extraction failed:', e);
       setExtractionSourceInfo('⚠️ Não foi possível processar os materiais no momento. Tente novamente ou cadastre os insumos manualmente.');
@@ -581,26 +626,6 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
   return (
     <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
-      {isExtractingBom && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Extração de materiais em andamento"
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-              <Loader2 className="h-7 w-7 animate-spin" />
-            </div>
-            <h3 className="mt-4 text-base font-bold text-slate-900">
-              Extraindo a lista de materiais
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              A análise continua em segundo plano. Aguarde a confirmação antes de continuar ou fechar esta página.
-            </p>
-          </div>
-        </div>
-      )}
       <button
         type="button"
         onClick={onCancel}
@@ -635,6 +660,55 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           );
         })}
       </div>
+
+      {extractionJobs.length > 0 && (
+        <div className="space-y-2" aria-label="Status das extrações">
+          {extractionJobs.map((job) => {
+            const eta = job.estimatedCompletionAt
+              ? new Date(job.estimatedCompletionAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+              : null;
+            const statusLabel =
+              job.status === 'queued'
+                ? 'Aguardando processamento'
+                : job.status === 'processing'
+                  ? 'Processando'
+                  : job.status === 'completed'
+                    ? 'Concluído'
+                    : job.status === 'partial'
+                      ? 'Concluído parcialmente'
+                      : 'Falhou';
+            return (
+              <div key={job.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-bold text-slate-800">{statusLabel}</span>
+                  {job.totalUnits > 1 ? (
+                    <span className="font-mono text-slate-600">{job.completedUnits}/{job.totalUnits}</span>
+                  ) : job.status === 'queued' || job.status === 'processing' ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-amber-600" />
+                  ) : null}
+                </div>
+                {job.totalUnits > 1 && (
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-full rounded-full bg-amber-500 transition-all"
+                      style={{ width: `${job.progressPercent}%` }}
+                    />
+                  </div>
+                )}
+                {eta && ['queued', 'processing'].includes(job.status) && (
+                  <p className="mt-2 text-slate-500">Previsão de término: {eta}</p>
+                )}
+                {job.status === 'completed' || job.status === 'partial'
+                  ? <p className="mt-2 text-emerald-700">Resultado disponível para revisão.</p>
+                  : null}
+                {job.status === 'failed'
+                  ? <p className="mt-2 text-rose-700">Esta extração não pôde ser concluída.</p>
+                  : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Step Content */}
       <div className="min-h-[380px] bg-slate-50/70 p-5 rounded-2xl border border-slate-200">

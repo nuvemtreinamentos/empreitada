@@ -21,6 +21,17 @@ public class DatabaseBootstrapTests
     }
 
     [Fact]
+    public void BootstrapContainsMaterialExtractionJobsAndUnits()
+    {
+        using var context = Context("Host=localhost;Database=metadata_only");
+        var sql = DatabaseBootstrap.Generate(context);
+        Assert.Contains("CREATE TABLE IF NOT EXISTS \"public\".\"material_extraction_jobs\"", sql);
+        Assert.Contains("CREATE TABLE IF NOT EXISTS \"public\".\"material_extraction_units\"", sql);
+        Assert.Contains("material_extraction_jobs_owner_idx", sql);
+        Assert.Contains("material_extraction_units_owner_idx", sql);
+    }
+
+    [Fact]
     public void ExplicitConnectionOverridesPasswordShortcut()
     {
         var configuration = Config(new()

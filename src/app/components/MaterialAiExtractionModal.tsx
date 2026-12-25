@@ -1,5 +1,5 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   UploadCloud,
   FileText,
@@ -21,7 +21,14 @@ import { PdfViewerModal } from './PdfViewerModal';
 import { BomItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
 import { persistSourceFiles } from '../services/userStorage';
-import { MaterialReport, extractMaterials, summarizeExtraction, toBomItems } from '../services/materialExtraction';
+import {
+  MaterialReport,
+  startMaterialExtraction,
+  listMaterialExtractionJobs,
+  summarizeExtraction,
+  toBomItems,
+  MaterialExtractionJobStatus,
+} from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
 
 interface MaterialAiExtractionModalProps {
@@ -73,6 +80,37 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   const [extractionReport, setExtractionReport] = useState<MaterialReport | null>(null);
   const [extractionFeedback, setExtractionFeedback] = useState<string | null>(null);
   const [applyMode, setApplyMode] = useState<'replace' | 'append'>('replace');
+  const [extractionJobs, setExtractionJobs] = useState<MaterialExtractionJobStatus[]>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const jobs = await listMaterialExtractionJobs(project.id);
+        if (active) setExtractionJobs(jobs);
+      } catch (error) {
+        console.error('Failed to refresh material extraction jobs:', error);
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [isOpen, project.id]);
+
+  useEffect(() => {
+    const completed = extractionJobs.find(
+      (job) => ['completed', 'partial'].includes(job.status) && job.report,
+    );
+    if (!completed?.report) return;
+    const items = toBomItems(completed.report);
+    setExtractionReport(completed.report);
+    setExtractedItems(items);
+    setExtractionFeedback(summarizeExtraction(completed.report, items.length));
+  }, [extractionJobs]);
 
   if (!isOpen) return null;
 
@@ -214,15 +252,14 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
         projectName: project.name, projectId: project.id,
       });
 
-      const report = await extractMaterials(files, {
+      const job = await startMaterialExtraction(files, {
         projectName: project.name,
         typology: project.typology,
-        totalAreaM2: Number(project.areaSqm) || null
+        totalAreaM2: Number(project.areaSqm) || null,
+        projectId: project.id,
       });
-      const newItems = toBomItems(report);
-      setExtractionReport(report);
-      setExtractedItems(newItems);
-      setExtractionFeedback(summarizeExtraction(report, newItems.length));
+      setExtractionJobs((previous) => [job, ...previous.filter((item) => item.id !== job.id)]);
+      setExtractionFeedback('A extração foi iniciada em segundo plano.');
     } catch (e) {
       console.error('Extraction failed:', e);
       setExtractionFeedback('⚠️ Não foi possível processar os materiais no momento. Tente novamente.');
@@ -698,17 +735,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
             </div>
 
             {/* AI Extraction Trigger */}
-            <div className="bg-linear-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-4 rounded-xl shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 border border-slate-700">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2">
-                  <Sparkles className="h-5 w-5 text-amber-400 animate-pulse" />
-                  <span className="font-bold text-sm text-white">Extração Automática com Claude</span>
-                </div>
-                <p className="text-xs text-slate-300">
-                  O agente "Extrator de materiais de obra" analisa PDFs e imagens (PNG, JPEG, WebP) e lista materiais, divergências e pendências, sem preços. A extração leva alguns minutos. Os documentos são enviados à Anthropic.
-                </p>
-              </div>
-
+            <div className="flex w-full justify-center">
               <button
                 type="button"
                 onClick={handleExtractWithAi}
@@ -728,6 +755,43 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                 )}
               </button>
             </div>
+
+            {extractionJobs.length > 0 && (
+              <div className="space-y-2" aria-label="Status das extrações">
+                {extractionJobs.map((job) => (
+                  <div key={job.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800">
+                        {job.status === 'queued'
+                          ? 'Aguardando processamento'
+                          : job.status === 'processing'
+                            ? 'Processando'
+                            : job.status === 'completed'
+                              ? 'Concluído'
+                              : job.status === 'partial'
+                                ? 'Concluído parcialmente'
+                                : 'Falhou'}
+                      </span>
+                      {job.totalUnits > 1 ? (
+                        <span className="font-mono text-slate-600">{job.completedUnits}/{job.totalUnits}</span>
+                      ) : job.status === 'queued' || job.status === 'processing' ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-amber-600" />
+                      ) : null}
+                    </div>
+                    {job.totalUnits > 1 && (
+                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                        <div className="h-full rounded-full bg-amber-500" style={{ width: `${job.progressPercent}%` }} />
+                      </div>
+                    )}
+                    {job.estimatedCompletionAt && ['queued', 'processing'].includes(job.status) && (
+                      <p className="mt-2 text-slate-500">
+                        Previsão de término: {new Date(job.estimatedCompletionAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Feedback notification */}
             {extractionFeedback && (

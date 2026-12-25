@@ -68,3 +68,20 @@ public enum MessageStatus
     Failed,
     Rejected
 }
+
+public enum MaterialExtractionJobStatus
+{
+    Queued,
+    Processing,
+    Completed,
+    Partial,
+    Failed
+}
+
+public enum MaterialExtractionUnitStatus
+{
+    Queued,
+    Processing,
+    Completed,
+    Failed
+}

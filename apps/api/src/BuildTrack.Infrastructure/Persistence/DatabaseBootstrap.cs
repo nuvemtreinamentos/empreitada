@@ -210,6 +210,7 @@ public static class DatabaseBootstrap
         "date" => "'date'",
         "timestamp with time zone" => "'timestamptz'",
         "jsonb" => "'jsonb'",
+        "bytea" => "'bytea'",
         _ => throw new NotSupportedException($"Review bootstrap compatibility for PostgreSQL type {type}.")
     };
     private static string Quote(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";

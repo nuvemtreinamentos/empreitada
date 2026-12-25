@@ -48,9 +48,28 @@ describe('material extraction', () => {
 
   it('sends the original files and polls until the report is ready', async () => {
     const fetch = vi.spyOn(apiClient, 'apiFetch')
-      .mockResolvedValueOnce(Response.json({ id: 'x', status: 'running' }, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({
+        id: 'x',
+        status: 'queued',
+        totalUnits: 1,
+        completedUnits: 0,
+        failedUnits: 0,
+        progressPercent: 0,
+        resultPendingReview: true,
+        units: [],
+      }, { status: 202 }))
       .mockResolvedValueOnce(Response.json({ error: 'instável' }, { status: 502 }))
-      .mockResolvedValueOnce(Response.json({ id: 'x', status: 'completed', report }));
+      .mockResolvedValueOnce(Response.json({
+        id: 'x',
+        status: 'completed',
+        totalUnits: 1,
+        completedUnits: 1,
+        failedUnits: 0,
+        progressPercent: 100,
+        resultPendingReview: true,
+        units: [],
+        report,
+      }));
     const file = new File(['%PDF-1.7'], 'arq.pdf', { type: 'application/pdf' });
 
     await expect(extractMaterials([{ file, category: 'Executivo' }], { projectName: 'Obra' }, 1)).resolves.toEqual(report);
