@@ -2,8 +2,11 @@ using BuildTrack.Domain.Entities;
 using BuildTrack.Domain.Enums;
 using BuildTrack.Infrastructure;
 using BuildTrack.Infrastructure.Persistence;
+using BuildTrack.Infrastructure.Worker;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace BuildTrack.Tests;
@@ -263,6 +266,36 @@ public class DatabaseBootstrapTests
             command.CommandText = "SELECT to_regclass('public.organizations') IS NULL;";
             Assert.Equal(true, await command.ExecuteScalarAsync());
         });
+    }
+
+    [PostgresFact]
+    public async Task MaterialWorkerReportsOutdatedSchemaOnceAndBacksOff()
+    {
+        await InDatabase(async connectionString =>
+        {
+            var log = new ListLogger<MaterialExtractionWorker>();
+            await using var services = new ServiceCollection()
+                .AddScoped(_ => Context(connectionString))
+                .BuildServiceProvider();
+            using var worker = new MaterialExtractionWorker(
+                services.GetRequiredService<IServiceScopeFactory>(), Config(new()), log);
+            await worker.StartAsync(CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            await worker.StopAsync(CancellationToken.None);
+
+            var entry = Assert.Single(log.Entries);
+            Assert.Equal(LogLevel.Error, entry.Level);
+            Assert.Contains("supabase/bootstrap_api.sql", entry.Message);
+        });
+    }
+
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Entries.Enqueue((logLevel, formatter(state, exception)));
     }
 
     private static IConfiguration Config(Dictionary<string, string?> values) => new ConfigurationBuilder().AddInMemoryCollection(values).Build();

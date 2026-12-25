@@ -36,26 +36,6 @@ CREATE TABLE IF NOT EXISTS "public"."baseline_price_lists" (
     "version" text NOT NULL,
     CONSTRAINT "PK_baseline_price_lists" PRIMARY KEY ("id")
 );
-CREATE TABLE IF NOT EXISTS "public"."material_items" (
-    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
-    "baseline_price_item_id" uuid,
-    "category" text NOT NULL,
-    "consumed_quantity" numeric NOT NULL,
-    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
-    "estimated_quantity" numeric NOT NULL,
-    "milestone_id" uuid,
-    "name" text NOT NULL,
-    "owner_user_id" uuid DEFAULT auth.uid(),
-    "project_id" uuid NOT NULL,
-    "purchased_quantity" numeric NOT NULL,
-    "required_date" date,
-    "specification" text,
-    "status" text NOT NULL,
-    "target_price_per_unit" numeric,
-    "unit" text NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT "PK_material_items" PRIMARY KEY ("id")
-);
 CREATE TABLE IF NOT EXISTS "public"."crew_allocations" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "allocated_date" date NOT NULL,
@@ -141,6 +121,26 @@ CREATE TABLE IF NOT EXISTS "public"."material_extraction_units" (
     "storage_reference" text NOT NULL,
     "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT "PK_material_extraction_units" PRIMARY KEY ("id")
+);
+CREATE TABLE IF NOT EXISTS "public"."material_items" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "baseline_price_item_id" uuid,
+    "category" text NOT NULL,
+    "consumed_quantity" numeric NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "estimated_quantity" numeric NOT NULL,
+    "milestone_id" uuid,
+    "name" text NOT NULL,
+    "owner_user_id" uuid DEFAULT auth.uid(),
+    "project_id" uuid NOT NULL,
+    "purchased_quantity" numeric NOT NULL,
+    "required_date" date,
+    "specification" text,
+    "status" text NOT NULL,
+    "target_price_per_unit" numeric,
+    "unit" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_material_items" PRIMARY KEY ("id")
 );
 CREATE TABLE IF NOT EXISTS "public"."message_drafts" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -280,9 +280,9 @@ CREATE TABLE IF NOT EXISTS "public"."site_photos" (
 );
 CREATE TABLE IF NOT EXISTS "public"."supplier_quotes" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
-    "material_item_id" uuid NOT NULL,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
     "delivery_days" integer NOT NULL,
+    "material_item_id" uuid NOT NULL,
     "owner_user_id" uuid DEFAULT auth.uid(),
     "quoted_unit_price" numeric NOT NULL,
     "status" text NOT NULL,
@@ -421,61 +421,6 @@ DO $key$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."baseline_price_lists"'::regclass AND contype = 'p') THEN
     ALTER TABLE "public"."baseline_price_lists" ADD CONSTRAINT "PK_baseline_price_lists" PRIMARY KEY ("id");
-  END IF;
-END $key$;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "baseline_price_item_id" uuid;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "category" text;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "consumed_quantity" numeric;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "estimated_quantity" numeric;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "milestone_id" uuid;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "name" text;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "owner_user_id" uuid;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "project_id" uuid;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "purchased_quantity" numeric;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "required_date" date;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "specification" text;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "status" text;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "target_price_per_unit" numeric;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "unit" text;
-ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
-DO $check$
-DECLARE mismatch record;
-BEGIN
-  FOR mismatch IN
-    SELECT actual.column_name, actual.udt_name
-    FROM (VALUES
-      ('id', ARRAY['uuid']::text[]),
-      ('baseline_price_item_id', ARRAY['uuid']::text[]),
-      ('category', ARRAY['text', 'varchar', 'bpchar']::text[]),
-      ('consumed_quantity', ARRAY['numeric']::text[]),
-      ('created_at', ARRAY['timestamptz']::text[]),
-      ('estimated_quantity', ARRAY['numeric']::text[]),
-      ('milestone_id', ARRAY['uuid']::text[]),
-      ('name', ARRAY['text', 'varchar', 'bpchar']::text[]),
-      ('owner_user_id', ARRAY['uuid']::text[]),
-      ('project_id', ARRAY['uuid']::text[]),
-      ('purchased_quantity', ARRAY['numeric']::text[]),
-      ('required_date', ARRAY['date']::text[]),
-      ('specification', ARRAY['text', 'varchar', 'bpchar']::text[]),
-      ('status', ARRAY['text', 'varchar', 'bpchar']::text[]),
-      ('target_price_per_unit', ARRAY['numeric']::text[]),
-      ('unit', ARRAY['text', 'varchar', 'bpchar']::text[]),
-      ('updated_at', ARRAY['timestamptz']::text[])
-    ) AS expected(column_name, allowed_types)
-    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
-    WHERE actual.table_schema = 'public' AND actual.table_name = 'material_items'
-      AND actual.udt_name <> ALL(expected.allowed_types)
-  LOOP
-    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
-      'material_items', mismatch.column_name, mismatch.udt_name;
-  END LOOP;
-END $check$;
-DO $key$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'p') THEN
-    ALTER TABLE "public"."material_items" ADD CONSTRAINT "PK_material_items" PRIMARY KEY ("id");
   END IF;
 END $key$;
 ALTER TABLE "public"."crew_allocations" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
@@ -723,6 +668,61 @@ DO $key$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_extraction_units"'::regclass AND contype = 'p') THEN
     ALTER TABLE "public"."material_extraction_units" ADD CONSTRAINT "PK_material_extraction_units" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "baseline_price_item_id" uuid;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "category" text;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "consumed_quantity" numeric;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "estimated_quantity" numeric;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "milestone_id" uuid;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "name" text;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "owner_user_id" uuid;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "project_id" uuid;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "purchased_quantity" numeric;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "required_date" date;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "specification" text;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "status" text;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "target_price_per_unit" numeric;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "unit" text;
+ALTER TABLE "public"."material_items" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('baseline_price_item_id', ARRAY['uuid']::text[]),
+      ('category', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('consumed_quantity', ARRAY['numeric']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('estimated_quantity', ARRAY['numeric']::text[]),
+      ('milestone_id', ARRAY['uuid']::text[]),
+      ('name', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('owner_user_id', ARRAY['uuid']::text[]),
+      ('project_id', ARRAY['uuid']::text[]),
+      ('purchased_quantity', ARRAY['numeric']::text[]),
+      ('required_date', ARRAY['date']::text[]),
+      ('specification', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('status', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('target_price_per_unit', ARRAY['numeric']::text[]),
+      ('unit', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'material_items'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'material_items', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."material_items" ADD CONSTRAINT "PK_material_items" PRIMARY KEY ("id");
   END IF;
 END $key$;
 ALTER TABLE "public"."message_drafts" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
@@ -1118,9 +1118,9 @@ BEGIN
   END IF;
 END $key$;
 ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
-ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "material_item_id" uuid;
 ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
 ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "delivery_days" integer;
+ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "material_item_id" uuid;
 ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "owner_user_id" uuid;
 ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "quoted_unit_price" numeric;
 ALTER TABLE "public"."supplier_quotes" ADD COLUMN IF NOT EXISTS "status" text;
@@ -1134,9 +1134,9 @@ BEGIN
     SELECT actual.column_name, actual.udt_name
     FROM (VALUES
       ('id', ARRAY['uuid']::text[]),
-      ('material_item_id', ARRAY['uuid']::text[]),
       ('created_at', ARRAY['timestamptz']::text[]),
       ('delivery_days', ARRAY['int4']::text[]),
+      ('material_item_id', ARRAY['uuid']::text[]),
       ('owner_user_id', ARRAY['uuid']::text[]),
       ('quoted_unit_price', ARRAY['numeric']::text[]),
       ('status', ARRAY['text', 'varchar', 'bpchar']::text[]),
@@ -1383,86 +1383,6 @@ BEGIN
   END IF;
 END $policy$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."baseline_price_lists" TO authenticated;
-DO $fk$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'f'
-      AND confrelid = '"public"."baseline_price_items"'::regclass
-      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_items"'::regclass AND attname = 'baseline_price_item_id')]::smallint[]
-      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."baseline_price_items"'::regclass AND attname = 'id')]::smallint[]
-  ) THEN
-    ALTER TABLE "public"."material_items" ADD CONSTRAINT "FK_material_items_baseline_price_items_baseline_price_item_id" FOREIGN KEY ("baseline_price_item_id")
-      REFERENCES "public"."baseline_price_items" ("id") ON DELETE NO ACTION NOT VALID;
-  END IF;
-END $fk$;
-DO $fk$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'f'
-      AND confrelid = '"public"."milestones"'::regclass
-      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_items"'::regclass AND attname = 'milestone_id')]::smallint[]
-      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."milestones"'::regclass AND attname = 'id')]::smallint[]
-  ) THEN
-    ALTER TABLE "public"."material_items" ADD CONSTRAINT "FK_material_items_milestones_milestone_id" FOREIGN KEY ("milestone_id")
-      REFERENCES "public"."milestones" ("id") ON DELETE NO ACTION NOT VALID;
-  END IF;
-END $fk$;
-DO $fk$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'f'
-      AND confrelid = '"public"."projects"'::regclass
-      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_items"'::regclass AND attname = 'project_id')]::smallint[]
-      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."projects"'::regclass AND attname = 'id')]::smallint[]
-  ) THEN
-    ALTER TABLE "public"."material_items" ADD CONSTRAINT "FK_material_items_projects_project_id" FOREIGN KEY ("project_id")
-      REFERENCES "public"."projects" ("id") ON DELETE CASCADE NOT VALID;
-  END IF;
-END $fk$;
-DO $owner$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_items"'::regclass AND conname = 'material_items_owner_user_fk') THEN
-    ALTER TABLE "public"."material_items" ADD CONSTRAINT "material_items_owner_user_fk"
-      FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) NOT VALID;
-  END IF;
-END $owner$;
-CREATE INDEX IF NOT EXISTS "IX_material_items_baseline_price_item_id" ON "public"."material_items" ("baseline_price_item_id");
-CREATE INDEX IF NOT EXISTS "IX_material_items_milestone_id" ON "public"."material_items" ("milestone_id");
-CREATE INDEX IF NOT EXISTS "IX_material_items_project_id" ON "public"."material_items" ("project_id");
-CREATE INDEX IF NOT EXISTS "material_items_owner_idx" ON "public"."material_items" (owner_user_id);
-ALTER TABLE "public"."material_items" ALTER COLUMN owner_user_id SET DEFAULT auth.uid();
-ALTER TABLE "public"."material_items" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE "public"."material_items" FORCE ROW LEVEL SECURITY;
-DO $policy$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_only_restrictive' AND permissive <> 'RESTRICTIVE') THEN
-    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_only_restrictive') THEN
-    CREATE POLICY "owner_only_restrictive" ON "public"."material_items" AS RESTRICTIVE FOR ALL TO public
-      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
-  ELSE
-    ALTER POLICY "owner_only_restrictive" ON "public"."material_items" TO public
-      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
-  END IF;
-END $policy$;
-DO $policy$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_access' AND permissive <> 'PERMISSIVE') THEN
-    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_access') THEN
-    CREATE POLICY "owner_access" ON "public"."material_items" AS PERMISSIVE FOR ALL TO authenticated
-      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
-  ELSE
-    ALTER POLICY "owner_access" ON "public"."material_items" TO authenticated
-      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
-  END IF;
-END $policy$;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."material_items" TO authenticated;
 DO $fk$
 BEGIN
   IF NOT EXISTS (
@@ -1748,6 +1668,86 @@ BEGIN
   END IF;
 END $policy$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."material_extraction_units" TO authenticated;
+DO $fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'f'
+      AND confrelid = '"public"."baseline_price_items"'::regclass
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_items"'::regclass AND attname = 'baseline_price_item_id')]::smallint[]
+      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."baseline_price_items"'::regclass AND attname = 'id')]::smallint[]
+  ) THEN
+    ALTER TABLE "public"."material_items" ADD CONSTRAINT "FK_material_items_baseline_price_items_baseline_price_item_id" FOREIGN KEY ("baseline_price_item_id")
+      REFERENCES "public"."baseline_price_items" ("id") ON DELETE NO ACTION NOT VALID;
+  END IF;
+END $fk$;
+DO $fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'f'
+      AND confrelid = '"public"."milestones"'::regclass
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_items"'::regclass AND attname = 'milestone_id')]::smallint[]
+      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."milestones"'::regclass AND attname = 'id')]::smallint[]
+  ) THEN
+    ALTER TABLE "public"."material_items" ADD CONSTRAINT "FK_material_items_milestones_milestone_id" FOREIGN KEY ("milestone_id")
+      REFERENCES "public"."milestones" ("id") ON DELETE NO ACTION NOT VALID;
+  END IF;
+END $fk$;
+DO $fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = '"public"."material_items"'::regclass AND contype = 'f'
+      AND confrelid = '"public"."projects"'::regclass
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."material_items"'::regclass AND attname = 'project_id')]::smallint[]
+      AND confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = '"public"."projects"'::regclass AND attname = 'id')]::smallint[]
+  ) THEN
+    ALTER TABLE "public"."material_items" ADD CONSTRAINT "FK_material_items_projects_project_id" FOREIGN KEY ("project_id")
+      REFERENCES "public"."projects" ("id") ON DELETE CASCADE NOT VALID;
+  END IF;
+END $fk$;
+DO $owner$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."material_items"'::regclass AND conname = 'material_items_owner_user_fk') THEN
+    ALTER TABLE "public"."material_items" ADD CONSTRAINT "material_items_owner_user_fk"
+      FOREIGN KEY (owner_user_id) REFERENCES auth.users(id) NOT VALID;
+  END IF;
+END $owner$;
+CREATE INDEX IF NOT EXISTS "IX_material_items_baseline_price_item_id" ON "public"."material_items" ("baseline_price_item_id");
+CREATE INDEX IF NOT EXISTS "IX_material_items_milestone_id" ON "public"."material_items" ("milestone_id");
+CREATE INDEX IF NOT EXISTS "IX_material_items_project_id" ON "public"."material_items" ("project_id");
+CREATE INDEX IF NOT EXISTS "material_items_owner_idx" ON "public"."material_items" (owner_user_id);
+ALTER TABLE "public"."material_items" ALTER COLUMN owner_user_id SET DEFAULT auth.uid();
+ALTER TABLE "public"."material_items" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."material_items" FORCE ROW LEVEL SECURITY;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_only_restrictive' AND permissive <> 'RESTRICTIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_only_restrictive') THEN
+    CREATE POLICY "owner_only_restrictive" ON "public"."material_items" AS RESTRICTIVE FOR ALL TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_only_restrictive" ON "public"."material_items" TO public
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+DO $policy$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_access' AND permissive <> 'PERMISSIVE') THEN
+    RAISE EXCEPTION 'Existing policy has incompatible mode; administrator must review it.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'material_items' AND policyname = 'owner_access') THEN
+    CREATE POLICY "owner_access" ON "public"."material_items" AS PERMISSIVE FOR ALL TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  ELSE
+    ALTER POLICY "owner_access" ON "public"."material_items" TO authenticated
+      USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
+  END IF;
+END $policy$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."material_items" TO authenticated;
 DO $fk$
 BEGIN
   IF NOT EXISTS (

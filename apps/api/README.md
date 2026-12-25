@@ -82,6 +82,11 @@ Abra `supabase/bootstrap_api.sql`, copie **o arquivo inteiro** e execute no SQL
 Editor do projeto como administrador. Não execute apenas a migração de ownership:
 ela pressupõe tabelas base e por isso falha com `relation public.organizations does not exist`.
 
+Execute-o novamente após atualizar o código: a API não altera o schema sozinha, e um
+banco atrasado gera erros como `relation "public.material_extraction_units" does not exist`.
+Se o banco ainda tiver a tabela `bom_items`, execute antes
+`supabase/migrations/20261225000001_rename_bom_schema.sql` para preservar os dados.
+
 O bootstrap é gerado do `ApplicationDbContext`, não de uma cópia manual do schema.
 Cria as 18 tabelas, colunas, chaves/índices do modelo, ownership e RLS. É transacional
 e idempotente, sem `DROP`, `DELETE` ou atribuição automática de donos. Colunas novas

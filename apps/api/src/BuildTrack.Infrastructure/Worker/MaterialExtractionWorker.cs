@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace BuildTrack.Infrastructure.Worker;
 
@@ -25,6 +26,7 @@ public class MaterialExtractionWorker(
     IConfiguration configuration,
     ILogger<MaterialExtractionWorker> logger) : BackgroundService
 {
+    private static readonly TimeSpan SchemaRetryDelay = TimeSpan.FromMinutes(1);
     private readonly MaterialExtractionWorkerOptions _options = new();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -51,6 +53,14 @@ public class MaterialExtractionWorker(
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
+            }
+            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn)
+            {
+                logger.LogError(
+                    "Material extraction is paused: the database schema is outdated ({Error}). Execute the complete supabase/bootstrap_api.sql in the Supabase SQL Editor. Retrying in {Seconds} seconds.",
+                    ex.MessageText, SchemaRetryDelay.TotalSeconds);
+                await Task.Delay(SchemaRetryDelay, stoppingToken);
+                continue;
             }
             catch (Exception ex)
             {
