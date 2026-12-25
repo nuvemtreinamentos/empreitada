@@ -124,6 +124,8 @@ export interface SupplierItem {
   leadTimeDays: number;
   contactChannel: 'WhatsApp' | 'Email';
   contact: string;
+  phone?: string;
+  email?: string;
 }
 
 export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }) => {
@@ -576,7 +578,16 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       ...prev,
       preferredSuppliers: [
         ...prev.preferredSuppliers,
-        { id: newId, name: '', category: '', leadTimeDays: 0, contactChannel: 'WhatsApp', contact: '' }
+        {
+          id: newId,
+          name: '',
+          category: '',
+          leadTimeDays: 0,
+          contactChannel: 'WhatsApp',
+          contact: '',
+          phone: '',
+          email: ''
+        }
       ]
     }));
   };
@@ -2005,7 +2016,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                     key={s.id}
                     className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
                   >
-                    <div className="sm:col-span-4">
+                    <div className="sm:col-span-3">
                       <input
                         type="text"
                         value={s.name}
@@ -2014,7 +2025,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                         placeholder="Nome da empresa / loja"
                       />
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-2">
                       <input
                         type="text"
                         value={s.category}
@@ -2023,7 +2034,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                         placeholder="Categoria (ex: Aço)"
                       />
                     </div>
-                    <div className="sm:col-span-2 flex items-center space-x-1">
+                    <div className="sm:col-span-1 flex items-center space-x-1">
                       <input
                         type="number"
                         value={s.leadTimeDays}
@@ -2033,15 +2044,27 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                       />
                       <span className="text-slate-500 text-[10px]">dias</span>
                     </div>
+                    <div className="sm:col-span-3">
+                      <input
+                        type="tel"
+                        value={s.phone ?? (s.contactChannel === 'WhatsApp' ? s.contact : '')}
+                        onChange={(e) => {
+                          handleUpdateSupplier(s.id, 'phone', e.target.value);
+                          handleUpdateSupplier(s.id, 'contact', e.target.value);
+                          handleUpdateSupplier(s.id, 'contactChannel', 'WhatsApp');
+                        }}
+                        className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
+                        placeholder="Telefone"
+                      />
+                    </div>
                     <div className="sm:col-span-2">
-                      <select
-                        value={s.contactChannel}
-                        onChange={(e) => handleUpdateSupplier(s.id, 'contactChannel', e.target.value as any)}
-                        className="w-full px-1.5 py-1 bg-slate-50 border rounded-lg text-[11px]"
-                      >
-                        <option value="WhatsApp">WhatsApp</option>
-                        <option value="Email">E-mail</option>
-                      </select>
+                      <input
+                        type="email"
+                        value={s.email ?? (s.contactChannel === 'Email' ? s.contact : '')}
+                        onChange={(e) => handleUpdateSupplier(s.id, 'email', e.target.value)}
+                        className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
+                        placeholder="E-mail"
+                      />
                     </div>
                     <div className="sm:col-span-1 text-center">
                       <button

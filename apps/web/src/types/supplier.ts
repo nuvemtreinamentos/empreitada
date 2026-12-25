@@ -6,6 +6,8 @@ export interface Supplier {
   category: string;
   contactChannel: 'WhatsApp' | 'Email';
   contact: string;
+  phone?: string;
+  email?: string;
   contactPerson?: string;
   leadTimeDays: number;
   paymentTerms: string;
