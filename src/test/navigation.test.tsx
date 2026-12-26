@@ -152,6 +152,25 @@ describe("Navegação principal", () => {
     ).toBeVisible();
   });
 
+  it("abre o assistente de novo projeto imediatamente sem consultar dados remotos", () => {
+    const apiFetchSpy = vi.spyOn(apiClient, "apiFetch");
+    render(<App />);
+    const callsBeforeClick = apiFetchSpy.mock.calls.filter(
+      ([input]) => String(input).includes("/api/user-data"),
+    ).length;
+
+    fireEvent.click(
+      within(screen.getByRole("main")).getByRole("button", { name: /novo projeto/i }),
+    );
+
+    expect(screen.getByText("Assistente de cadastro")).toBeVisible();
+    expect(
+      apiFetchSpy.mock.calls.filter(
+        ([input]) => String(input).includes("/api/user-data"),
+      ).length,
+    ).toBe(callsBeforeClick);
+  });
+
   it("usuário autenticado volta às obras pelo logo, nunca à home pública", async () => {
     render(<App />);
     // Vai para fornecedores

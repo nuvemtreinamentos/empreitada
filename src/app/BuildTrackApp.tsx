@@ -174,7 +174,7 @@ const DashboardContent: React.FC = () => {
   };
 
   const handleOpenWizard = () => {
-    void loadPageKeys(['buildtrack_source_files']).then(() => setShowWizard(true));
+    setShowWizard(true);
   };
 
   const handleOpenTab = (tab: typeof activeTab) => {

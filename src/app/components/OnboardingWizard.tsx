@@ -211,6 +211,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
+    if (!isExtractingMaterials) return;
+
     let active = true;
     const refresh = async () => {
       try {
@@ -228,10 +230,13 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       active = false;
       window.clearInterval(interval);
     };
-  }, []);
+  }, [isExtractingMaterials]);
 
   useEffect(() => {
     for (const job of extractionJobs) {
+      if (['completed', 'partial', 'failed'].includes(job.status)) {
+        setIsExtractingMaterials(false);
+      }
       if (
         ['completed', 'partial'].includes(job.status) &&
         job.report &&
@@ -447,6 +452,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       setExtractionSourceInfo('A extração foi iniciada em segundo plano.');
     } catch (e) {
       console.error('Extraction failed:', e);
+      setIsExtractingMaterials(false);
       setExtractionSourceInfo('⚠️ Não foi possível processar os materiais no momento. Tente novamente ou cadastre os insumos manualmente.');
     }
     setIsExtractingMaterials(false);
