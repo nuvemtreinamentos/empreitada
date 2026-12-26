@@ -74,7 +74,8 @@ public class MaterialExtractionWorker(
     private async Task<List<Guid>> ClaimUnitsAsync(CancellationToken ct)
     {
         using var scope = scopeFactory.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var owner = new UnitOwner();
+        await using var context = CreateContext(scope, owner);
         await context.Database.BeginTransactionAsync(ct);
         try
         {
@@ -82,22 +83,28 @@ public class MaterialExtractionWorker(
             var staleUnits = await context.MaterialExtractionUnits
                 .IgnoreQueryFilters()
                 .Where(unit =>
+                    unit.OwnerUserId != null &&
                     unit.Status == MaterialExtractionUnitStatus.Processing &&
                     unit.StartedAt != null &&
                     unit.StartedAt < staleBefore)
                 .ToListAsync(ct);
-            foreach (var stale in staleUnits)
+            foreach (var group in staleUnits.GroupBy(unit => unit.OwnerUserId))
             {
-                stale.Status = MaterialExtractionUnitStatus.Queued;
-                stale.NextAttemptAt = DateTime.UtcNow;
+                owner.UserId = group.Key;
+                foreach (var stale in group)
+                {
+                    stale.Status = MaterialExtractionUnitStatus.Queued;
+                    stale.NextAttemptAt = DateTime.UtcNow;
+                }
+                await context.SaveChangesAsync(ct);
             }
-            if (staleUnits.Count > 0) await context.SaveChangesAsync(ct);
 
             var now = DateTime.UtcNow;
             var units = await context.MaterialExtractionUnits
                 .FromSqlInterpolated($"""
                     SELECT * FROM public.material_extraction_units
                     WHERE "status" = 'queued'
+                      AND "owner_user_id" IS NOT NULL
                       AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= {now})
                     ORDER BY "created_at"
                     LIMIT {_options.MaxConcurrency}
@@ -107,15 +114,17 @@ public class MaterialExtractionWorker(
                 .AsTracking()
                 .ToListAsync(ct);
 
-            foreach (var unit in units)
+            foreach (var group in units.GroupBy(unit => unit.OwnerUserId))
             {
-                unit.Status = MaterialExtractionUnitStatus.Processing;
-                unit.Attempts++;
-                unit.StartedAt = DateTime.UtcNow;
-            }
-            if (units.Count > 0)
-            {
-                var jobIds = units.Select(unit => unit.JobId).Distinct().ToArray();
+                owner.UserId = group.Key;
+                foreach (var unit in group)
+                {
+                    unit.Status = MaterialExtractionUnitStatus.Processing;
+                    unit.Attempts++;
+                    unit.StartedAt = DateTime.UtcNow;
+                }
+
+                var jobIds = group.Select(unit => unit.JobId).Distinct().ToArray();
                 var jobs = await context.MaterialExtractionJobs
                     .IgnoreQueryFilters()
                     .Where(job => jobIds.Contains(job.Id))
@@ -142,7 +151,8 @@ public class MaterialExtractionWorker(
     private async Task ProcessUnitAsync(Guid unitId, CancellationToken stoppingToken)
     {
         using var scope = scopeFactory.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var owner = new UnitOwner();
+        await using var context = CreateContext(scope, owner);
         var agent = scope.ServiceProvider.GetRequiredService<IMaterialAgent>();
 
         var unit = await context.MaterialExtractionUnits
@@ -150,6 +160,7 @@ public class MaterialExtractionWorker(
             .Include(candidate => candidate.Job)
             .FirstOrDefaultAsync(candidate => candidate.Id == unitId, stoppingToken);
         if (unit == null) return;
+        owner.UserId = unit.OwnerUserId;
 
         try
         {
@@ -231,6 +242,15 @@ public class MaterialExtractionWorker(
             }
         }
     }
+
+    // There is no HTTP request here, so writes are authorized as the owner of the unit being handled.
+    private sealed class UnitOwner : ICurrentUser
+    {
+        public Guid? UserId { get; set; }
+    }
+
+    private static ApplicationDbContext CreateContext(IServiceScope scope, ICurrentUser owner) =>
+        new(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>(), owner);
 
     private async Task<AgentRunStatus> PollStatusAsync(
         IMaterialAgent agent,

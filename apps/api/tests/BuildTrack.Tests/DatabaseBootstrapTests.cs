@@ -1,3 +1,4 @@
+using BuildTrack.Application.Procurement;
 using BuildTrack.Domain.Entities;
 using BuildTrack.Domain.Enums;
 using BuildTrack.Infrastructure;
@@ -275,7 +276,7 @@ public class DatabaseBootstrapTests
         {
             var log = new ListLogger<MaterialExtractionWorker>();
             await using var services = new ServiceCollection()
-                .AddScoped(_ => Context(connectionString))
+                .AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString))
                 .BuildServiceProvider();
             using var worker = new MaterialExtractionWorker(
                 services.GetRequiredService<IServiceScopeFactory>(), Config(new()), log);
@@ -287,6 +288,68 @@ public class DatabaseBootstrapTests
             Assert.Equal(LogLevel.Error, entry.Level);
             Assert.Contains("supabase/bootstrap_api.sql", entry.Message);
         });
+    }
+
+    [PostgresFact]
+    public async Task MaterialWorkerProcessesQueuedUnitsOnBehalfOfEachOwner()
+    {
+        await InDatabase(async connectionString =>
+        {
+            await Execute(connectionString, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bootstrap_api.sql")));
+            var fresh = Guid.NewGuid();
+            var stale = Guid.NewGuid();
+            await Execute(connectionString, $"INSERT INTO auth.users(id) VALUES ('{fresh}'), ('{stale}');");
+            foreach (var owner in new[] { fresh, stale })
+            {
+                await using var seed = Context(connectionString, owner);
+                var job = new MaterialExtractionJob { OwnerUserId = owner, IdempotencyHash = "job", PromptVersion = "v", TotalUnits = 1 };
+                seed.Add(new MaterialExtractionUnit
+                {
+                    OwnerUserId = owner,
+                    JobId = job.Id, Job = job, FileName = "a.pdf", Category = "c", ContentType = "application/pdf",
+                    FileData = [1], FileHash = "h", IdempotencyHash = "unit", StorageReference = "", MaxAttempts = 3,
+                    Status = owner == stale ? MaterialExtractionUnitStatus.Processing : MaterialExtractionUnitStatus.Queued,
+                    StartedAt = owner == stale ? DateTime.UtcNow.AddHours(-1) : null
+                });
+                await seed.SaveChangesAsync();
+            }
+
+            var log = new ListLogger<MaterialExtractionWorker>();
+            await using var services = new ServiceCollection()
+                .AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString))
+                .AddSingleton<IMaterialAgent, CompletedAgent>()
+                .BuildServiceProvider();
+            using var worker = new MaterialExtractionWorker(
+                services.GetRequiredService<IServiceScopeFactory>(), Config(new()), log);
+            await worker.StartAsync(CancellationToken.None);
+            var completed = 0;
+            for (var attempt = 0; attempt < 100 && completed < 2; attempt++)
+            {
+                await Task.Delay(100);
+                completed = 0;
+                foreach (var owner in new[] { fresh, stale })
+                {
+                    await using var read = Context(connectionString, owner);
+                    completed += await read.MaterialExtractionJobs
+                        .CountAsync(job => job.Status == MaterialExtractionJobStatus.Completed);
+                }
+            }
+            await worker.StopAsync(CancellationToken.None);
+
+            Assert.Empty(log.Entries);
+            Assert.Equal(2, completed);
+        });
+    }
+
+    private sealed class CompletedAgent : IMaterialAgent
+    {
+        public TimeSpan Timeout => TimeSpan.FromMinutes(1);
+        public Task<AgentSession> StartAsync(IReadOnlyList<AgentInputFile> files, string instruction, CancellationToken ct) =>
+            Task.FromResult(new AgentSession("session", []));
+        public Task<AgentRunStatus> GetStatusAsync(string sessionId, CancellationToken ct) =>
+            Task.FromResult(new AgentRunStatus(AgentRunState.Completed, """{"itens":[{"descricao":"Tubo","papel":"compra"}]}"""));
+        public Task<bool> CleanupAsync(string sessionId, IReadOnlyList<string> fileIds, bool interrupt, CancellationToken ct) =>
+            Task.FromResult(true);
     }
 
     private sealed class ListLogger<T> : ILogger<T>
