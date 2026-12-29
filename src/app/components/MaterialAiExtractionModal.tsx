@@ -30,6 +30,7 @@ import {
   MaterialExtractionJobStatus,
 } from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
+import { ExtractionJobList } from './ExtractionJobList';
 
 interface MaterialAiExtractionModalProps {
   isOpen: boolean;
@@ -756,42 +757,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
               </button>
             </div>
 
-            {extractionJobs.length > 0 && (
-              <div className="space-y-2" aria-label="Status das extrações">
-                {extractionJobs.map((job) => (
-                  <div key={job.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-800">
-                        {job.status === 'queued'
-                          ? 'Aguardando processamento'
-                          : job.status === 'processing'
-                            ? 'Processando'
-                            : job.status === 'completed'
-                              ? 'Concluído'
-                              : job.status === 'partial'
-                                ? 'Concluído parcialmente'
-                                : 'Falhou'}
-                      </span>
-                      {job.totalUnits > 1 ? (
-                        <span className="font-mono text-slate-600">{job.completedUnits}/{job.totalUnits}</span>
-                      ) : job.status === 'queued' || job.status === 'processing' ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-amber-600" />
-                      ) : null}
-                    </div>
-                    {job.totalUnits > 1 && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                        <div className="h-full rounded-full bg-amber-500" style={{ width: `${job.progressPercent}%` }} />
-                      </div>
-                    )}
-                    {job.estimatedCompletionAt && ['queued', 'processing'].includes(job.status) && (
-                      <p className="mt-2 text-slate-500">
-                        Previsão de término: {new Date(job.estimatedCompletionAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            <ExtractionJobList jobs={extractionJobs} />
 
             {/* Feedback notification */}
             {extractionFeedback && (
