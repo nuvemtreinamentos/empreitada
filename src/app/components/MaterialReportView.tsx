@@ -1,5 +1,6 @@
 import React from 'react';
-import { MaterialReport, ReportItem, sourceFiles } from '../services/materialExtraction';
+import { MaterialReport, ReportItem, reportItemType, sourceFiles } from '../services/materialExtraction';
+import { PROJECT_TYPE_KEYS, PROJECT_TYPES } from '../services/projectTypes';
 
 const describe = (item: ReportItem) => (item.codigo ? `${item.codigo} - ${item.descricao}` : item.descricao);
 
@@ -30,6 +31,25 @@ const ItemRow: React.FC<{ item: ReportItem; note?: string }> = ({ item, note }) 
   </li>
 );
 
+const GroupedItems: React.FC<{ items: ReportItem[] }> = ({ items }) => (
+  <>
+    {PROJECT_TYPE_KEYS.map((type) => {
+      const group = items.filter((item) => reportItemType(item) === type);
+      if (group.length === 0) return null;
+      return (
+        <li key={type} className={`border rounded-lg overflow-hidden ${PROJECT_TYPES[type].boxClass}`}>
+          <h5 className={`px-2 py-1 font-bold border-b ${PROJECT_TYPES[type].headerClass}`}>
+            {PROJECT_TYPES[type].boxTitle} ({group.length})
+          </h5>
+          <ul className="px-2 py-1.5 space-y-1.5">
+            {group.map((item, index) => <ItemRow key={index} item={item} />)}
+          </ul>
+        </li>
+      );
+    })}
+  </>
+);
+
 export const MaterialReportView: React.FC<{ report: MaterialReport }> = ({ report }) => {
   const purchases = report.itens.filter((item) => item.papel === 'compra');
   const details = report.itens.filter((item) => item.papel === 'detalhamento');
@@ -37,11 +57,11 @@ export const MaterialReportView: React.FC<{ report: MaterialReport }> = ({ repor
   return (
     <section aria-label="Relatório da extração" className="space-y-2 text-xs">
       <Section title="Itens de compra" count={purchases.length}>
-        {purchases.map((item, index) => <ItemRow key={index} item={item} />)}
+        <GroupedItems items={purchases} />
       </Section>
 
       <Section title="Detalhamento (não somado à lista de compra)" count={details.length}>
-        {details.map((item, index) => <ItemRow key={index} item={item} />)}
+        <GroupedItems items={details} />
       </Section>
     </section>
   );

@@ -5,6 +5,7 @@ import {
   extractMaterials,
   mergeMaterialReports,
   toMaterialItems,
+  withProjectTypes,
 } from '../app/services/materialExtraction';
 
 const report: MaterialReport = {
@@ -41,9 +42,24 @@ describe('material extraction', () => {
     expect(toMaterialItems(report, 1)).toEqual([
       {
         id: 'ai-material-list-1-0', name: 'P1 - Porta', category: 'Geral', quantity: 3, unit: 'un',
-        estimatedUnitCost: 0, wasteFactorPercent: 0, sourceProject: 'arq.pdf',
+        estimatedUnitCost: 0, wasteFactorPercent: 0, sourceProject: 'arq.pdf', projectType: 'executive',
       },
     ]);
+  });
+
+  it('types each item by the upload slot of its file, not by its name or material', () => {
+    const tagged = withProjectTypes({
+      ...report,
+      itens: [
+        { descricao: 'Porcelanato', quantidade: 10, unidade: 'm²', papel: 'compra', fontes: [{ arquivo: 'Estrutural.pdf' }] },
+        { descricao: 'Aço CA-50', categoria: 'Aço', quantidade: 5, unidade: 'kg', papel: 'compra', fontes: [{ arquivo: 'p01.pdf' }] },
+      ],
+    }, [
+      { fileName: 'estrutural.pdf', category: 'Outros Projetos' },
+      { fileName: 'p01.pdf', category: 'Projeto Estrutural / Fundações' },
+    ]);
+
+    expect(toMaterialItems(tagged, 1).map((item) => item.projectType)).toEqual(['other', 'structural']);
   });
 
   it('sends the original files and polls until the report is ready', async () => {

@@ -40,7 +40,11 @@ import {
   mergeMaterialReports,
   summarizeExtraction,
   toMaterialItems,
+  withProjectTypes,
 } from '../services/materialExtraction';
+import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
+import { EditableMaterialTable, MaterialGroups } from './MaterialGroups';
+import { OtherProjectsCard } from './OtherProjectsCard';
 import { MaterialReportView } from './MaterialReportView';
 import { ExtractionJobList } from './ExtractionJobList';
 import { rebalanceWeights } from '../utils/projectProgress';
@@ -109,6 +113,7 @@ export interface MaterialItem {
   estimatedUnitCost: number;
   wasteFactorPercent: number;
   sourceProject?: string;
+  projectType?: ProjectType;
 }
 
 export interface CrewItem {
@@ -179,11 +184,13 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     structural: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
     electrical: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
     plumbing: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
+    other: { rawFiles: { id: string; name: string; size: string; file: File }[]; mergedResult: MergedPdfResult | null; isMerging: boolean };
   }>({
     executive: { rawFiles: [], mergedResult: null, isMerging: false },
     structural: { rawFiles: [], mergedResult: null, isMerging: false },
     electrical: { rawFiles: [], mergedResult: null, isMerging: false },
-    plumbing: { rawFiles: [], mergedResult: null, isMerging: false }
+    plumbing: { rawFiles: [], mergedResult: null, isMerging: false },
+    other: { rawFiles: [], mergedResult: null, isMerging: false }
   });
 
   // Modal viewer state for unified PDF inspection
@@ -245,7 +252,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         job.report &&
         !appliedJobIds.has(resultKey)
       ) {
-        const newItems = toMaterialItems(job.report);
+        const report = withProjectTypes(job.report, job.units);
+        const newItems = toMaterialItems(report);
         setAppliedJobIds((previous) => new Set(previous).add(resultKey));
         setFormData((previous) => ({
           ...previous,
@@ -258,15 +266,15 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 existing.sourceProject === candidate.sourceProject)
             ),
           ],
-          extractionReport: mergeMaterialReports(previous.extractionReport, job.report!),
+          extractionReport: mergeMaterialReports(previous.extractionReport, report),
         }));
-        setExtractionSourceInfo(summarizeExtraction(job.report, newItems.length));
+        setExtractionSourceInfo(summarizeExtraction(report, newItems.length));
       }
     }
   }, [extractionJobs, appliedJobIds]);
 
   const handleFileUpload = async (
-    type: 'executive' | 'structural' | 'electrical' | 'plumbing',
+    type: ProjectType,
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const fileList = e.target.files;
@@ -298,16 +306,10 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
     try {
       await persistSourceFiles(added.map((item) => item.file), { projectName: formData.name, documentType: type });
-      const typeTitles: Record<string, string> = {
-        executive: 'projeto-executivo-consolidado.pdf',
-        structural: 'projeto-estrutural-consolidado.pdf',
-        electrical: 'projeto-eletrico-consolidado.pdf',
-        plumbing: 'projeto-hidrossanitario-consolidado.pdf'
-      };
 
       const merged = await mergePdfFiles(
         updatedRaw.map((item) => item.file),
-        typeTitles[type] || 'projeto-consolidado.pdf'
+        PROJECT_TYPES[type].consolidatedFileName
       );
 
       setProjectDocs((prev) => ({
@@ -333,7 +335,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   };
 
   const handleRemoveCategoryFile = async (
-    type: 'executive' | 'structural' | 'electrical' | 'plumbing',
+    type: ProjectType,
     fileId?: string
   ) => {
     if (!fileId) {
@@ -359,16 +361,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }));
 
     try {
-      const typeTitles: Record<string, string> = {
-        executive: 'projeto-executivo-consolidado.pdf',
-        structural: 'projeto-estrutural-consolidado.pdf',
-        electrical: 'projeto-eletrico-consolidado.pdf',
-        plumbing: 'projeto-hidrossanitario-consolidado.pdf'
-      };
-
       const merged = await mergePdfFiles(
         updatedRaw.map((item) => item.file),
-        typeTitles[type] || 'projeto-consolidado.pdf'
+        PROJECT_TYPES[type].consolidatedFileName
       );
 
       setProjectDocs((prev) => ({
@@ -383,22 +378,15 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }
   };
 
-  const handleOpenPdfViewer = (type: 'executive' | 'structural' | 'electrical' | 'plumbing') => {
+  const handleOpenPdfViewer = (type: ProjectType) => {
     const doc = projectDocs[type];
     if (!doc.mergedResult) return;
-
-    const typeLabels: Record<string, string> = {
-      executive: 'Projeto Executivo / Arquitetônico Consolidado',
-      structural: 'Projeto Estrutural & Fundações Consolidado',
-      electrical: 'Projeto Elétrico Consolidado',
-      plumbing: 'Projeto Hidrossanitário Consolidado'
-    };
 
     const sizeFormatted = (doc.mergedResult.totalSizeBytes / 1024 / 1024).toFixed(1) + ' MB';
 
     setViewerModal({
       isOpen: true,
-      title: typeLabels[type],
+      title: PROJECT_TYPES[type].consolidatedTitle,
       pdfUrl: doc.mergedResult.mergedUrl,
       fileName: doc.mergedResult.fileName,
       totalPages: doc.mergedResult.totalPages,
@@ -408,7 +396,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   };
 
   const handleExtractWithAi = async () => {
-    const attachedTypes = (['executive', 'structural', 'electrical', 'plumbing'] as const).filter(
+    const attachedTypes = PROJECT_TYPE_KEYS.filter(
       (k) => projectDocs[k].rawFiles.length > 0
     );
 
@@ -430,14 +418,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     setExtractionSourceInfo(null);
 
     try {
-      const typeLabels: Record<string, string> = {
-        executive: 'Projeto Executivo / Arquitetônico',
-        structural: 'Projeto Estrutural / Fundações',
-        electrical: 'Projeto Elétrico',
-        plumbing: 'Projeto Hidrossanitário'
-      };
       const files = pendingFiles.map(({ typeKey, item }) =>
-        ({ file: item.file, category: typeLabels[typeKey] })
+        ({ file: item.file, category: PROJECT_TYPES[typeKey].uploadCategory })
       );
 
       const job = await startMaterialExtraction(files, {
@@ -504,7 +486,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }));
   };
 
-  const handleAddMaterial = () => {
+  const handleAddMaterial = (projectType: ProjectType = 'other') => {
     const newId = `b-${Date.now()}`;
     setFormData((prev) => ({
       ...prev,
@@ -518,7 +500,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           unit: '',
           estimatedUnitCost: 0,
           wasteFactorPercent: 0,
-          sourceProject: 'Manual'
+          sourceProject: 'Manual',
+          projectType
         }
       ]
     }));
@@ -621,9 +604,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     { num: 7, title: t.onboarding.step7, icon: Users },
     { num: 8, title: t.onboarding.step8, icon: Rocket }
   ];
-  const hasPendingExtractionFiles = (
-    ['executive', 'structural', 'electrical', 'plumbing'] as const
-  ).some((typeKey) =>
+  const hasPendingExtractionFiles = PROJECT_TYPE_KEYS.some((typeKey) =>
     projectDocs[typeKey].rawFiles.some((item) => !processedFileIds.has(item.id))
   );
 
@@ -1194,7 +1175,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
 
               <button
                 type="button"
-                onClick={handleAddMaterial}
+                onClick={() => handleAddMaterial()}
                 className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg shadow-2xs transition self-start sm:self-auto"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1202,7 +1183,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               </button>
             </div>
 
-            {/* 4 Dedicated Upload Cards for Core Engineering Projects with Multi-PDF Merge */}
+            {/* Dedicated Upload Cards per project type with Multi-PDF Merge */}
             <div className="space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                 <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
@@ -1214,7 +1195,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
                 {/* 1. Projeto Executivo / Arquitetônico */}
                 <div className={`p-3 rounded-xl border flex flex-col justify-between transition ${projectDocs.executive.rawFiles.length > 0 ? 'bg-blue-50/70 border-blue-300' : 'bg-white border-slate-200 hover:border-blue-400'}`}>
                   <div>
@@ -1670,6 +1651,15 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                     </div>
                   </div>
                 </div>
+
+                <OtherProjectsCard
+                  files={projectDocs.other.rawFiles}
+                  isMerging={projectDocs.other.isMerging}
+                  canView={!!projectDocs.other.mergedResult}
+                  onUpload={(e) => handleFileUpload('other', e)}
+                  onRemove={(fileId) => handleRemoveCategoryFile('other', fileId)}
+                  onView={() => handleOpenPdfViewer('other')}
+                />
               </div>
             </div>
 
@@ -1733,12 +1723,12 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <div className="max-w-md mx-auto space-y-1">
                   <h4 className="text-sm font-bold text-slate-800">A Lista de Materiais está em branco</h4>
                   <p className="text-xs text-slate-500">
-                    Faça o upload dos projetos executivo, estrutural, elétrico e hidráulico acima e clique em <strong>"Extrair Lista de Materiais"</strong> para preenchimento com IA, ou adicione itens manualmente.
+                    Faça o upload dos projetos executivo, estrutural, elétrico, hidráulico ou outros acima e clique em <strong>"Extrair Lista de Materiais"</strong> para preenchimento com IA, ou adicione itens manualmente.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={handleAddMaterial}
+                  onClick={() => handleAddMaterial()}
                   className="inline-flex items-center space-x-1.5 px-4 py-2 border border-slate-300 bg-white hover:bg-slate-100 hover:border-slate-900 text-slate-900 text-xs font-medium rounded-full transition shadow-xs"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -1746,126 +1736,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 </button>
               </div>
             ) : (
-              <div className="space-y-2">
-                {/* Table Header Labels */}
-                <div className="grid grid-cols-12 gap-2 px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <div className="col-span-4">Insumo / Especificação</div>
-                  <div className="col-span-2">Origem / Projeto</div>
-                  <div className="col-span-1 text-right">Qtd</div>
-                  <div className="col-span-1">Un</div>
-                  <div className="col-span-1 text-right">Unit. (R$)</div>
-                  <div className="col-span-1 text-right">Perda %</div>
-                  <div className="col-span-1 text-right">Total c/ Perda</div>
-                  <div className="col-span-1 text-center">Ações</div>
-                </div>
-
-                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                  {formData.initialMaterials.map((mat) => {
-                    const baseQty = Number(mat.quantity) || 0;
-                    const waste = 1 + ((Number(mat.wasteFactorPercent) || 0) / 100);
-                    const subtotal = baseQty * waste * (Number(mat.estimatedUnitCost) || 0);
-
-                    return (
-                      <div
-                        key={mat.id}
-                        className="grid grid-cols-12 gap-2 items-center p-2.5 bg-white rounded-xl border border-slate-200 shadow-2xs hover:border-amber-300 transition text-xs"
-                      >
-                        {/* Nome */}
-                        <div className="col-span-4">
-                          <input
-                            type="text"
-                            value={mat.name}
-                            onChange={(e) => handleUpdateMaterial(mat.id, 'name', e.target.value)}
-                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white text-xs font-medium"
-                            placeholder="Nome do material / especificação"
-                          />
-                        </div>
-
-                        {/* Origem */}
-                        <div className="col-span-2">
-                          <span className="inline-block px-2 py-1 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 truncate max-w-full">
-                            {mat.sourceProject || mat.category || 'Manual'}
-                          </span>
-                        </div>
-
-                        {/* Qtd */}
-                        <div className="col-span-1">
-                          <input
-                            type="number"
-                            value={mat.quantity}
-                            onChange={(e) => handleUpdateMaterial(mat.id, 'quantity', e.target.value)}
-                            className="w-full px-2 py-1.5 text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono text-xs"
-                            min={0.1}
-                            step={1}
-                          />
-                        </div>
-
-                        {/* Unidade */}
-                        <div className="col-span-1">
-                          <select
-                            value={mat.unit}
-                            onChange={(e) => handleUpdateMaterial(mat.id, 'unit', e.target.value)}
-                            className="w-full px-1.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white text-xs"
-                          >
-                            <option value="m³">m³</option>
-                            <option value="kg">kg</option>
-                            <option value="un">un</option>
-                            <option value="m²">m²</option>
-                            <option value="saco">saco</option>
-                            <option value="barra">barra</option>
-                            <option value="m">m</option>
-                            <option value="ton">ton</option>
-                            <option value="cx">cx</option>
-                          </select>
-                        </div>
-
-                        {/* Preço Unitário */}
-                        <div className="col-span-1">
-                          <input
-                            type="number"
-                            value={mat.estimatedUnitCost}
-                            onChange={(e) => handleUpdateMaterial(mat.id, 'estimatedUnitCost', e.target.value)}
-                            className="w-full px-1.5 py-1.5 text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono text-xs"
-                            min={0}
-                            step={0.5}
-                          />
-                        </div>
-
-                        {/* Perda % */}
-                        <div className="col-span-1">
-                          <input
-                            type="number"
-                            value={mat.wasteFactorPercent || 0}
-                            onChange={(e) => handleUpdateMaterial(mat.id, 'wasteFactorPercent', e.target.value)}
-                            className="w-full px-1.5 py-1.5 text-right bg-slate-50 border border-slate-200 rounded-lg focus:bg-white font-mono text-xs text-amber-700 font-bold"
-                            min={0}
-                            max={50}
-                            step={1}
-                            title="Margem técnica de perda (%)"
-                          />
-                        </div>
-
-                        {/* Subtotal c/ perda */}
-                        <div className="col-span-1 text-right font-mono font-bold text-slate-800 text-[11px] truncate">
-                          {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(subtotal)}
-                        </div>
-
-                        {/* Excluir */}
-                        <div className="col-span-1 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMaterial(mat.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                            title="Remover material"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <MaterialGroups items={formData.initialMaterials} onAdd={handleAddMaterial}>
+                {(group) => (
+                  <EditableMaterialTable items={group} onChange={handleUpdateMaterial} onRemove={handleRemoveMaterial} />
+                )}
+              </MaterialGroups>
             )}
           </div>
         )}

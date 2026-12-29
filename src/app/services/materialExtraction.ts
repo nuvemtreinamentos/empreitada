@@ -1,6 +1,6 @@
 import { apiFetch } from './apiClient';
 import type { MaterialItem } from '../components/OnboardingWizard';
-
+import { inferProjectType, ProjectType, projectTypeOfCategory } from './projectTypes';
 export interface ReportItem {
   descricao: string;
   descricao_normalizada?: string | null;
@@ -17,6 +17,8 @@ export interface ReportItem {
   confianca?: 'alta' | 'media' | 'baixa' | null;
   fontes?: { arquivo?: string | null; pagina?: string | null; quadro?: string | null }[] | null;
   observacao?: string | null;
+  /** Added by the app from the upload slot of the source file; not part of the agent's output. */
+  tipo_projeto?: ProjectType;
 }
 
 export interface MaterialReport {
@@ -145,6 +147,26 @@ export async function extractMaterials(
 export const sourceFiles = (item: ReportItem): string =>
   [...new Set((item.fontes ?? []).map((source) => source.arquivo).filter(Boolean))].join(', ');
 
+export const reportItemType = (item: ReportItem): ProjectType =>
+  item.tipo_projeto ?? inferProjectType(sourceFiles(item), item.disciplina, item.categoria);
+
+/** Tags each item with the upload slot of the file it came from. */
+export function withProjectTypes(
+  report: MaterialReport,
+  units: Pick<MaterialExtractionUnitStatus, 'fileName' | 'category'>[],
+): MaterialReport {
+  const types = new Map(units.map((unit) => [unit.fileName.toLowerCase(), projectTypeOfCategory(unit.category)]));
+  return {
+    ...report,
+    itens: report.itens.map((item) => {
+      const type = item.fontes
+        ?.map((source) => types.get(source.arquivo?.toLowerCase() ?? ''))
+        .find(Boolean);
+      return { ...item, tipo_projeto: type ?? reportItemType(item) };
+    }),
+  };
+}
+
 /**
  * Only purchase items with a stated quantity enter the material list: detailing items would be counted twice,
  * and the agent reports no prices, so cost and waste start at zero for the user to fill in.
@@ -161,6 +183,7 @@ export function toMaterialItems(report: MaterialReport, stamp = Date.now()): Mat
       estimatedUnitCost: 0,
       wasteFactorPercent: 0,
       sourceProject: sourceFiles(item),
+      projectType: reportItemType(item),
     }));
 };
 

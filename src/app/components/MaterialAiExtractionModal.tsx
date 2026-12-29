@@ -27,10 +27,14 @@ import {
   listMaterialExtractionJobs,
   summarizeExtraction,
   toMaterialItems,
+  withProjectTypes,
   MaterialExtractionJobStatus,
 } from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
 import { ExtractionJobList } from './ExtractionJobList';
+import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
+import { EditableMaterialTable, MaterialGroups } from './MaterialGroups';
+import { OtherProjectsCard } from './OtherProjectsCard';
 
 interface MaterialAiExtractionModalProps {
   isOpen: boolean;
@@ -51,11 +55,12 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   project,
   onApplyMaterials
 }) => {
-  const [projectDocs, setProjectDocs] = useState<Record<'executive' | 'structural' | 'electrical' | 'plumbing', ProjectDocState>>({
+  const [projectDocs, setProjectDocs] = useState<Record<ProjectType, ProjectDocState>>({
     executive: { rawFiles: [], mergedResult: null, isMerging: false },
     structural: { rawFiles: [], mergedResult: null, isMerging: false },
     electrical: { rawFiles: [], mergedResult: null, isMerging: false },
-    plumbing: { rawFiles: [], mergedResult: null, isMerging: false }
+    plumbing: { rawFiles: [], mergedResult: null, isMerging: false },
+    other: { rawFiles: [], mergedResult: null, isMerging: false }
   });
 
   const [viewerModal, setViewerModal] = useState<{
@@ -107,16 +112,17 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       (job) => ['completed', 'partial'].includes(job.status) && job.report,
     );
     if (!completed?.report) return;
-    const items = toMaterialItems(completed.report);
-    setExtractionReport(completed.report);
+    const report = withProjectTypes(completed.report, completed.units);
+    const items = toMaterialItems(report);
+    setExtractionReport(report);
     setExtractedItems(items);
-    setExtractionFeedback(summarizeExtraction(completed.report, items.length));
+    setExtractionFeedback(summarizeExtraction(report, items.length));
   }, [extractionJobs]);
 
   if (!isOpen) return null;
 
   const handleFileUpload = async (
-    type: 'executive' | 'structural' | 'electrical' | 'plumbing',
+    type: ProjectType,
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const files = e.target.files;
@@ -136,16 +142,9 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     }));
 
     try {
-      const typeTitles: Record<string, string> = {
-        executive: 'projeto-executivo-consolidado.pdf',
-        structural: 'projeto-estrutural-consolidado.pdf',
-        electrical: 'projeto-eletrico-consolidado.pdf',
-        plumbing: 'projeto-hidrossanitario-consolidado.pdf'
-      };
-
       const merged = await mergePdfFiles(
         updatedRaw.map((item) => item.file),
-        typeTitles[type] || 'projeto-consolidado.pdf'
+        PROJECT_TYPES[type].consolidatedFileName
       );
 
       setProjectDocs((prev) => ({
@@ -162,7 +161,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   };
 
   const handleRemoveCategoryFile = (
-    type: 'executive' | 'structural' | 'electrical' | 'plumbing',
+    type: ProjectType,
     fileId?: string
   ) => {
     if (!fileId) {
@@ -202,22 +201,15 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       });
   };
 
-  const handleOpenPdfViewer = (type: 'executive' | 'structural' | 'electrical' | 'plumbing') => {
+  const handleOpenPdfViewer = (type: ProjectType) => {
     const doc = projectDocs[type];
     if (!doc.mergedResult) return;
-
-    const typeLabels: Record<string, string> = {
-      executive: 'Projeto Executivo / Arquitetônico Consolidado',
-      structural: 'Projeto Estrutural & Fundações Consolidado',
-      electrical: 'Projeto Elétrico Consolidado',
-      plumbing: 'Projeto Hidrossanitário Consolidado'
-    };
 
     const sizeFormatted = (doc.mergedResult.totalSizeBytes / 1024 / 1024).toFixed(1) + ' MB';
 
     setViewerModal({
       isOpen: true,
-      title: typeLabels[type],
+      title: PROJECT_TYPES[type].consolidatedTitle,
       pdfUrl: doc.mergedResult.mergedUrl,
       fileName: doc.mergedResult.fileName,
       totalPages: doc.mergedResult.totalPages,
@@ -227,7 +219,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   };
 
   const handleExtractWithAi = async () => {
-    const attachedTypes = (['executive', 'structural', 'electrical', 'plumbing'] as const).filter(
+    const attachedTypes = PROJECT_TYPE_KEYS.filter(
       (k) => projectDocs[k].rawFiles.length > 0
     );
 
@@ -240,14 +232,8 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     setExtractionFeedback(null);
 
     try {
-      const typeLabels: Record<string, string> = {
-        executive: 'Projeto Executivo / Arquitetônico',
-        structural: 'Projeto Estrutural / Fundações',
-        electrical: 'Projeto Elétrico',
-        plumbing: 'Projeto Hidrossanitário'
-      };
       const files = attachedTypes.flatMap((typeKey) =>
-        projectDocs[typeKey].rawFiles.map((item) => ({ file: item.file, category: typeLabels[typeKey] }))
+        projectDocs[typeKey].rawFiles.map((item) => ({ file: item.file, category: PROJECT_TYPES[typeKey].uploadCategory }))
       );
       await persistSourceFiles(files.map((item) => item.file), {
         projectName: project.name, projectId: project.id,
@@ -280,7 +266,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     setExtractedItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleAddManualItem = () => {
+  const handleAddManualItem = (projectType: ProjectType = 'other') => {
     const newItem: MaterialItem = {
       id: `manual-material-list-${Date.now()}`,
       name: 'Novo Insumo / Material',
@@ -289,7 +275,8 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       unit: 'un',
       estimatedUnitCost: 50,
       wasteFactorPercent: 5,
-      sourceProject: 'Manual'
+      sourceProject: 'Manual',
+      projectType
     };
     setExtractedItems((prev) => [newItem, ...prev]);
   };
@@ -303,7 +290,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
     onClose();
   };
 
-  const totalSheetsCount = (['executive', 'structural', 'electrical', 'plumbing'] as const).reduce(
+  const totalSheetsCount = PROJECT_TYPE_KEYS.reduce(
     (acc, k) => acc + projectDocs[k].rawFiles.length,
     0
   );
@@ -348,7 +335,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
 
           {/* Modal Body */}
           <div className="p-6 space-y-6 overflow-y-auto flex-1 text-xs">
-            {/* 4 Dedicated Upload Cards */}
+            {/* Dedicated Upload Cards */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
@@ -360,7 +347,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {/* 1. Executivo */}
                 <div className={`p-3 rounded-xl border flex flex-col justify-between transition ${projectDocs.executive.rawFiles.length > 0 ? 'bg-blue-50/70 border-blue-300' : 'bg-slate-50 border-slate-200 hover:border-blue-400'}`}>
                   <div>
@@ -732,6 +719,15 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                     </div>
                   </div>
                 </div>
+
+                <OtherProjectsCard
+                  files={projectDocs.other.rawFiles}
+                  isMerging={projectDocs.other.isMerging}
+                  canView={!!projectDocs.other.mergedResult}
+                  onUpload={(e) => handleFileUpload('other', e)}
+                  onRemove={(fileId) => handleRemoveCategoryFile('other', fileId)}
+                  onView={() => handleOpenPdfViewer('other')}
+                />
               </div>
             </div>
 
@@ -784,7 +780,7 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
-                    onClick={handleAddManualItem}
+                    onClick={() => handleAddManualItem()}
                     className="flex items-center space-x-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-xs transition"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -794,110 +790,11 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
               </div>
 
               {extractedItems.length > 0 ? (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100 text-slate-600 font-semibold border-b">
-                        <th className="p-2.5">Insumo / Especificação</th>
-                        <th className="p-2.5">Origem</th>
-                        <th className="p-2.5 w-20">Qtd</th>
-                        <th className="p-2.5 w-20">Un</th>
-                        <th className="p-2.5 w-24">Unit. (R$)</th>
-                        <th className="p-2.5 w-20">Perda %</th>
-                        <th className="p-2.5 w-28">Total c/ Perda</th>
-                        <th className="p-2.5 text-center w-12">Ação</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {extractedItems.map((item) => {
-                        const qty = Number(item.quantity) || 0;
-                        const waste = 1 + ((Number(item.wasteFactorPercent) || 0) / 100);
-                        const cost = Number(item.estimatedUnitCost) || 0;
-                        const totalItem = qty * waste * cost;
-
-                        return (
-                          <tr key={item.id} className="hover:bg-slate-50">
-                            <td className="p-2">
-                              <input
-                                type="text"
-                                value={item.name}
-                                onChange={(e) => handleUpdateExtractedItem(item.id, 'name', e.target.value)}
-                                className="w-full px-2 py-1 text-xs border border-slate-200 rounded focus:border-amber-500 font-medium text-slate-900"
-                              />
-                            </td>
-                            <td className="p-2">
-                              <input
-                                type="text"
-                                value={item.sourceProject || ''}
-                                onChange={(e) => handleUpdateExtractedItem(item.id, 'sourceProject', e.target.value)}
-                                className="w-24 px-1.5 py-1 text-[11px] border border-slate-200 rounded text-slate-600"
-                              />
-                            </td>
-                            <td className="p-2">
-                              <input
-                                type="number"
-                                value={item.quantity}
-                                onChange={(e) => handleUpdateExtractedItem(item.id, 'quantity', e.target.value)}
-                                className="w-16 px-1.5 py-1 text-xs border border-slate-200 rounded text-center font-bold"
-                                min={0}
-                                step="any"
-                              />
-                            </td>
-                            <td className="p-2">
-                              <select
-                                value={item.unit}
-                                onChange={(e) => handleUpdateExtractedItem(item.id, 'unit', e.target.value)}
-                                className="px-1.5 py-1 text-xs border border-slate-200 rounded bg-white"
-                              >
-                                <option value="un">un</option>
-                                <option value="m²">m²</option>
-                                <option value="m³">m³</option>
-                                <option value="kg">kg</option>
-                                <option value="saco">saco</option>
-                                <option value="barra">barra</option>
-                                <option value="m">m</option>
-                                <option value="cx">cx</option>
-                              </select>
-                            </td>
-                            <td className="p-2">
-                              <input
-                                type="number"
-                                value={item.estimatedUnitCost}
-                                onChange={(e) => handleUpdateExtractedItem(item.id, 'estimatedUnitCost', e.target.value)}
-                                className="w-20 px-1.5 py-1 text-xs border border-slate-200 rounded text-right font-mono"
-                                min={0}
-                                step="any"
-                              />
-                            </td>
-                            <td className="p-2">
-                              <input
-                                type="number"
-                                value={item.wasteFactorPercent}
-                                onChange={(e) => handleUpdateExtractedItem(item.id, 'wasteFactorPercent', e.target.value)}
-                                className="w-14 px-1.5 py-1 text-xs border border-slate-200 rounded text-center font-mono text-amber-700"
-                                min={0}
-                                max={50}
-                              />
-                            </td>
-                            <td className="p-2 font-mono font-bold text-slate-900 text-right">
-                              {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(totalItem)}
-                            </td>
-                            <td className="p-2 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveExtractedItem(item.id)}
-                                className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
-                                title="Remover item"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <MaterialGroups items={extractedItems} onAdd={handleAddManualItem}>
+                  {(group) => (
+                    <EditableMaterialTable items={group} onChange={handleUpdateExtractedItem} onRemove={handleRemoveExtractedItem} />
+                  )}
+                </MaterialGroups>
               ) : (
                 <div className="bg-slate-50 border border-dashed border-slate-200 rounded-xl p-8 text-center space-y-2">
                   <Building2 className="h-6 w-6 text-slate-400 mx-auto" />
