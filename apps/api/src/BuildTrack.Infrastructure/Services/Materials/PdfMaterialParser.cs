@@ -46,6 +46,7 @@ public static partial class PdfMaterialParser
         {
             ReadSteelSummaries(lines, fileName, items, problems);
             ReadPiles(text, fileName, items);
+            ReadFinishLegend(lines, fileName, items, problems);
         }
 
         if (items.Count == 0 && problems.Count == 0 && QuantityHint().IsMatch(text))
@@ -223,6 +224,69 @@ public static partial class PdfMaterialParser
                 group.Count() > 1 ? "Soma das linhas: " + string.Join(" + ", group.Select(row => Text(row.Quantity))) : null, null));
     }
 
+    /// <summary>Finish legends (code, description, area) of interior sheets, usually repeated on every page.</summary>
+    private static void ReadFinishLegend(List<Line> lines, string file, List<ReportItem> items, List<string> problems)
+    {
+        var found = new List<(string Code, string Description, decimal Area, int Page)>();
+        foreach (var page in lines.GroupBy(line => line.Page))
+        {
+            var tokens = page.SelectMany(line => line.Tokens).ToList();
+            foreach (var area in tokens.Where(token => token.Text == "ÁREA"))
+            {
+                var code = tokens.FirstOrDefault(token => token.Text == "CÓD." && token.X < area.X && Math.Abs(token.Y - area.Y) <= 3);
+                if (code == null || !tokens.Any(token => token.Text == "DESCRIÇÃO" && token.X > code.X && token.X < area.X && Math.Abs(token.Y - area.Y) <= 3))
+                    continue;
+
+                // Only the table's own columns: the drawing shares the same lines.
+                var table = new List<List<Token>>();
+                var lastY = code.Y;
+                foreach (var token in tokens
+                    .Where(token => token.X > code.X - 5 && token.X < area.X + 45 && token.Y < code.Y - 5)
+                    .OrderByDescending(token => token.Y))
+                {
+                    if (lastY - token.Y > 30 || token.Text.StartsWith("NOTAS", StringComparison.Ordinal)) break;
+                    if (table.Count == 0 || table[^1][0].Y - token.Y > 2) table.Add([]);
+                    table[^1].Add(token);
+                    lastY = token.Y;
+                }
+
+                bool IsCode(Token token) => token.X < code.X + 25 && FinishCode().IsMatch(token.Text);
+                var rows = table.Where(cells => cells.Any(IsCode)).ToList();
+                var previous = '\0';
+                foreach (var row in rows)
+                {
+                    var key = row.First(IsCode);
+                    if (previous != '\0' && key.Text[0] != previous + 1) problems.Add("quadro de revestimentos com códigos fora de sequência");
+                    previous = key.Text[0];
+
+                    // Long descriptions wrap above and below the line that holds the code and area.
+                    var description = string.Join(' ', table
+                        .Where(cells => cells == row || (!rows.Contains(cells) && rows.MinBy(other => Math.Abs(other[0].Y - cells[0].Y)) == row
+                            && Math.Abs(row[0].Y - cells[0].Y) <= 8))
+                        .SelectMany(cells => cells.OrderBy(token => token.X))
+                        .Where(token => token.X > code.X + 25 && token.X < area.X - 10)
+                        .Select(token => token.Text));
+                    var value = row.Where(token => token.X >= area.X - 10).Select(token => Number(token.Text)).LastOrDefault(number => number != null);
+                    if (description.Length == 0 || value is not > 0) problems.Add("linha de revestimento incompleta");
+                    else found.Add((key.Text, description, value.Value, page.Key));
+                }
+                if (rows.Count == 0) problems.Add("quadro de revestimentos em formato não reconhecido");
+            }
+        }
+
+        foreach (var group in found.GroupBy(row => row.Code).OrderBy(group => group.Key))
+        {
+            var first = group.First();
+            if (group.Any(row => row.Area != first.Area || row.Description != first.Description))
+            {
+                problems.Add("quadro de revestimentos diferente entre as pranchas");
+                continue;
+            }
+            items.Add(Item(file, first.Page, "Legenda de revestimentos", first.Description, "Revestimento", "Revestimentos",
+                first.Area, "m2", $"Código {first.Code}. Área do quadro, sem perda de material.", null));
+        }
+    }
+
     private static ReportItem Item(
         string file, int page, string table, string description, string category, string discipline,
         decimal quantity, string unit, string? note, Dictionary<string, decimal>? specification, string origin = "tabela") => new()
@@ -251,6 +315,9 @@ public static partial class PdfMaterialParser
 
     [GeneratedRegex(@"RESUMO|QUADRO|LISTA DE|QUANTIDADE|\bQUANT\b|TABELA", RegexOptions.IgnoreCase)]
     private static partial Regex QuantityHint();
+
+    [GeneratedRegex(@"^[A-Z]$")]
+    private static partial Regex FinishCode();
 
     [GeneratedRegex(@"RESUMO DE AÇO")]
     private static partial Regex SteelTitle();

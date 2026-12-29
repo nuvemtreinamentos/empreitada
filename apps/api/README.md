@@ -69,6 +69,7 @@ Cada PDF é lido primeiro no próprio servidor, pela camada de texto (PdfPig), s
 | Resumo de aço das pranchas | peso total por categoria e peso por bitola |
 | Resumo de materiais (concreto, forma, EPS) | soma dos pisos e das nervuras |
 | Anotações de estacas | somente o formato conhecido |
+| Legenda de revestimentos (interiores) | códigos em sequência e quadro igual em todas as pranchas |
 
 A Claude é chamada (uma requisição à Messages API por arquivo, sem agente nem sessão) quando
 uma conferência falha, há quadros em formato desconhecido, o PDF não tem texto ou o arquivo é
