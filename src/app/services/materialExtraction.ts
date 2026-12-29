@@ -169,15 +169,17 @@ export function mergeMaterialReports(
   current: MaterialReport,
 ): MaterialReport {
   if (!previous) return current;
+  // A job reports everything again after a retry, so entries already merged are skipped.
+  const append = <T,>(before: T[], after: T[]): T[] => {
+    const known = new Set(before.map((entry) => JSON.stringify(entry)));
+    return [...before, ...after.filter((entry) => !known.has(JSON.stringify(entry)))];
+  };
   return {
-    documentos: [...previous.documentos, ...current.documentos],
-    itens: [...previous.itens, ...current.itens],
-    especificacoes: [...previous.especificacoes, ...current.especificacoes],
-    divergencias: [...previous.divergencias, ...current.divergencias],
-    itens_nao_quantificados: [
-      ...previous.itens_nao_quantificados,
-      ...current.itens_nao_quantificados,
-    ],
+    documentos: append(previous.documentos, current.documentos),
+    itens: append(previous.itens, current.itens),
+    especificacoes: append(previous.especificacoes, current.especificacoes),
+    divergencias: append(previous.divergencias, current.divergencias),
+    itens_nao_quantificados: append(previous.itens_nao_quantificados, current.itens_nao_quantificados),
   };
 }
 
