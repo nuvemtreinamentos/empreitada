@@ -208,8 +208,14 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 throw new SecurityException("Cannot modify another user's or unowned data.");
             if (entry.State is EntityState.Modified or EntityState.Deleted)
             {
-                var persisted = await entry.GetDatabaseValuesAsync(cancellationToken);
-                if (persisted is null || persisted.GetValue<Guid?>(nameof(BaseEntity.OwnerUserId)) != user)
+                // Extraction units carry the whole file, so only their owner is read back.
+                var persistedOwner = entry.Entity is MaterialExtractionUnit unit
+                    ? await MaterialExtractionUnits.IgnoreQueryFilters()
+                        .Where(candidate => candidate.Id == unit.Id)
+                        .Select(candidate => candidate.OwnerUserId)
+                        .FirstOrDefaultAsync(cancellationToken)
+                    : (await entry.GetDatabaseValuesAsync(cancellationToken))?.GetValue<Guid?>(nameof(BaseEntity.OwnerUserId));
+                if (persistedOwner != user)
                     throw new SecurityException("Persisted data does not belong to the authenticated user.");
             }
 

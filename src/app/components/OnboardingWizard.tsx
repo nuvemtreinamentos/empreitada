@@ -210,8 +210,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   const [extractionJobs, setExtractionJobs] = useState<MaterialExtractionJobStatus[]>([]);
   const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(() => new Set());
 
+  // Extraction continues on the server after the upload request returns.
+  const hasActiveJobs = extractionJobs.some((job) => ['queued', 'processing'].includes(job.status));
+
   useEffect(() => {
-    if (!isExtractingMaterials) return;
+    if (!isExtractingMaterials && !hasActiveJobs) return;
 
     let active = true;
     const refresh = async () => {
@@ -230,20 +233,19 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       active = false;
       window.clearInterval(interval);
     };
-  }, [isExtractingMaterials]);
+  }, [isExtractingMaterials, hasActiveJobs]);
 
   useEffect(() => {
     for (const job of extractionJobs) {
-      if (['completed', 'partial', 'failed'].includes(job.status)) {
-        setIsExtractingMaterials(false);
-      }
+      // A retried file makes the same job finish again with more results.
+      const resultKey = `${job.id}:${job.completedUnits}`;
       if (
         ['completed', 'partial'].includes(job.status) &&
         job.report &&
-        !appliedJobIds.has(job.id)
+        !appliedJobIds.has(resultKey)
       ) {
         const newItems = toMaterialItems(job.report);
-        setAppliedJobIds((previous) => new Set(previous).add(job.id));
+        setAppliedJobIds((previous) => new Set(previous).add(resultKey));
         setFormData((previous) => ({
           ...previous,
           initialMaterials: [

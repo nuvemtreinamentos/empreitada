@@ -240,6 +240,33 @@ public class AsyncMaterialExtractionServiceTests
     }
 
     [Fact]
+    public async Task SendingAFailedFileAgainQueuesItInTheSameJob()
+    {
+        var owner = new AuthenticatedTestUser();
+        await using var context = new ApplicationDbContext(Options, owner);
+        var service = new AsyncMaterialExtractionService(context, owner);
+        var files = new[]
+        {
+            new AsyncExtractionInputFile("corte.pdf", "Executivo", "application/pdf", "%PDF-1.7 corte"u8.ToArray())
+        };
+        var request = new AsyncExtractionContext(null, "Obra", null, null, null);
+        var first = await service.StartAsync(files, request, default);
+        var unit = await context.MaterialExtractionUnits.SingleAsync(candidate => candidate.JobId == first.Id);
+        unit.Status = BuildTrack.Domain.Enums.MaterialExtractionUnitStatus.Failed;
+        unit.Attempts = 3;
+        unit.SessionId = "sesn_old";
+        await context.SaveChangesAsync();
+
+        var again = await service.StartAsync(files, request, default);
+
+        Assert.Equal(first.Id, again.Id);
+        Assert.Equal("queued", again.Status);
+        Assert.Equal("queued", Assert.Single(again.Units).Status);
+        Assert.Equal(0, unit.Attempts);
+        Assert.Null(unit.SessionId);
+    }
+
+    [Fact]
     public async Task JobBelongsOnlyToItsAuthenticatedOwner()
     {
         var owner = new AuthenticatedTestUser();
