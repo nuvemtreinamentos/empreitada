@@ -42,6 +42,7 @@ import {
   toMaterialItems,
 } from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
+import { ExtractionJobList } from './ExtractionJobList';
 import { rebalanceWeights } from '../utils/projectProgress';
 import {
   BRAZILIAN_UFS,
@@ -680,54 +681,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
         })}
       </div>
 
-      {extractionJobs.length > 0 && (
-        <div className="space-y-2" aria-label="Status das extrações">
-          {extractionJobs.map((job) => {
-            const eta = job.estimatedCompletionAt
-              ? new Date(job.estimatedCompletionAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-              : null;
-            const statusLabel =
-              job.status === 'queued'
-                ? 'Aguardando processamento'
-                : job.status === 'processing'
-                  ? 'Processando'
-                  : job.status === 'completed'
-                    ? 'Concluído'
-                    : job.status === 'partial'
-                      ? 'Concluído parcialmente'
-                      : 'Falhou';
-            return (
-              <div key={job.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-bold text-slate-800">{statusLabel}</span>
-                  {job.totalUnits > 1 ? (
-                    <span className="font-mono text-slate-600">{job.completedUnits}/{job.totalUnits}</span>
-                  ) : job.status === 'queued' || job.status === 'processing' ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-amber-600" />
-                  ) : null}
-                </div>
-                {job.totalUnits > 1 && (
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className="h-full rounded-full bg-amber-500 transition-all"
-                      style={{ width: `${job.progressPercent}%` }}
-                    />
-                  </div>
-                )}
-                {eta && ['queued', 'processing'].includes(job.status) && (
-                  <p className="mt-2 text-slate-500">Previsão de término: {eta}</p>
-                )}
-                {job.status === 'completed' || job.status === 'partial'
-                  ? <p className="mt-2 text-emerald-700">Resultado disponível para revisão.</p>
-                  : null}
-                {job.status === 'failed'
-                  ? <p className="mt-2 text-rose-700">Esta extração não pôde ser concluída.</p>
-                  : null}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <ExtractionJobList jobs={extractionJobs} />
 
       {/* Step Content */}
       <div className="min-h-[380px] bg-slate-50/70 p-5 rounded-2xl border border-slate-200">
