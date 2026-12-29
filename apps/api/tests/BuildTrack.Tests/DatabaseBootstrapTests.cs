@@ -341,6 +341,58 @@ public class DatabaseBootstrapTests
         });
     }
 
+    [PostgresFact]
+    public async Task MaterialWorkerKeepsJobOpenUntilEveryFileEndsAndReusesStoredAnswers()
+    {
+        await InDatabase(async connectionString =>
+        {
+            await Execute(connectionString, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bootstrap_api.sql")));
+            var owner = Guid.NewGuid();
+            await Execute(connectionString, $"INSERT INTO auth.users(id) VALUES ('{owner}');");
+            var job = new MaterialExtractionJob { OwnerUserId = owner, IdempotencyHash = "job", PromptVersion = "v", TotalUnits = 3 };
+            await using (var seed = Context(connectionString, owner))
+            {
+                MaterialExtractionUnit Unit(string hash, MaterialExtractionUnitStatus status) => new()
+                {
+                    OwnerUserId = owner, JobId = job.Id, Job = job, FileName = hash, Category = "c",
+                    ContentType = "application/pdf", FileData = [1], FileHash = hash, IdempotencyHash = hash,
+                    StorageReference = "", MaxAttempts = 3, Status = status
+                };
+                var answered = Unit("answered", MaterialExtractionUnitStatus.Queued);
+                answered.ResultJson = """{"itens":[{"descricao":"Viga","papel":"compra"}]}""";
+                seed.AddRange(answered, Unit("failed", MaterialExtractionUnitStatus.Failed),
+                    Unit("running", MaterialExtractionUnitStatus.Processing));
+                await seed.SaveChangesAsync();
+            }
+
+            await using var services = new ServiceCollection()
+                .AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString))
+                .AddSingleton<IMaterialAgent, UnreachableAgent>()
+                .BuildServiceProvider();
+            using var worker = new MaterialExtractionWorker(
+                services.GetRequiredService<IServiceScopeFactory>(), Config(new()), new ListLogger<MaterialExtractionWorker>());
+            await worker.StartAsync(CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            await worker.StopAsync(CancellationToken.None);
+
+            await using var read = Context(connectionString, owner);
+            var saved = await read.MaterialExtractionJobs.SingleAsync();
+            Assert.Equal(1, saved.CompletedUnits);
+            Assert.Equal(MaterialExtractionJobStatus.Processing, saved.Status);
+        });
+    }
+
+    private sealed class UnreachableAgent : IMaterialAgent
+    {
+        public TimeSpan Timeout => TimeSpan.FromMinutes(1);
+        public Task<AgentSession> StartAsync(IReadOnlyList<AgentInputFile> files, string instruction, CancellationToken ct) =>
+            throw new InvalidOperationException("must not call Claude");
+        public Task<AgentRunStatus> GetStatusAsync(string sessionId, CancellationToken ct) =>
+            throw new InvalidOperationException("must not call Claude");
+        public Task<bool> CleanupAsync(string sessionId, IReadOnlyList<string> fileIds, bool interrupt, CancellationToken ct) =>
+            Task.FromResult(true);
+    }
+
     private sealed class CompletedAgent : IMaterialAgent
     {
         public TimeSpan Timeout => TimeSpan.FromMinutes(1);

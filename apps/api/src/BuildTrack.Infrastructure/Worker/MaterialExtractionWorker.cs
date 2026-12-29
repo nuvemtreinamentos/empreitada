@@ -164,6 +164,18 @@ public class MaterialExtractionWorker(
 
         try
         {
+            // An answer already received is never paid for twice.
+            if (!string.IsNullOrWhiteSpace(unit.ResultJson))
+            {
+                unit.Status = MaterialExtractionUnitStatus.Completed;
+                unit.CompletedAt = DateTime.UtcNow;
+                unit.ErrorCode = null;
+                await context.SaveChangesAsync(stoppingToken);
+                await CleanupUnitAsync(agent, unit, stoppingToken);
+                await RefreshJobAsync(context, unit.JobId, stoppingToken);
+                return;
+            }
+
             AgentRunStatus status;
             if (string.IsNullOrWhiteSpace(unit.SessionId))
             {
@@ -220,7 +232,15 @@ public class MaterialExtractionWorker(
         }
         catch (Exception ex)
         {
-            if (IsTransient(ex) && unit.Attempts < unit.MaxAttempts)
+            if (unit.Status == MaterialExtractionUnitStatus.Completed)
+            {
+                // Only persisting failed. If this also fails, the unit is reclaimed as stale and polled again.
+                logger.LogWarning(ex, "Saving material extraction unit {UnitId} failed; saving again.", unit.Id);
+                await context.SaveChangesAsync(stoppingToken);
+                await CleanupUnitAsync(agent, unit, stoppingToken);
+                await RefreshJobAsync(context, unit.JobId, stoppingToken);
+            }
+            else if (IsTransient(ex) && unit.Attempts < unit.MaxAttempts)
             {
                 var delaySeconds = Math.Pow(2, Math.Max(0, unit.Attempts - 1)) * 5;
                 unit.Status = MaterialExtractionUnitStatus.Queued;
@@ -284,12 +304,19 @@ public class MaterialExtractionWorker(
     {
         var job = await context.MaterialExtractionJobs
             .IgnoreQueryFilters()
-            .Include(candidate => candidate.Units)
             .FirstOrDefaultAsync(candidate => candidate.Id == jobId, ct);
         if (job == null) return;
 
-        job.CompletedUnits = job.Units.Count(unit => unit.Status == MaterialExtractionUnitStatus.Completed);
-        job.FailedUnits = job.Units.Count(unit => unit.Status == MaterialExtractionUnitStatus.Failed);
+        // Projected so that the files themselves are not downloaded.
+        var units = await context.MaterialExtractionUnits
+            .IgnoreQueryFilters()
+            .Where(unit => unit.JobId == jobId)
+            .OrderBy(unit => unit.CreatedAt)
+            .Select(unit => new { unit.Status, unit.StartedAt, unit.CompletedAt, unit.ResultJson })
+            .ToListAsync(ct);
+
+        job.CompletedUnits = units.Count(unit => unit.Status == MaterialExtractionUnitStatus.Completed);
+        job.FailedUnits = units.Count(unit => unit.Status == MaterialExtractionUnitStatus.Failed);
 
         if (job.CompletedUnits == job.TotalUnits)
         {
@@ -301,23 +328,24 @@ public class MaterialExtractionWorker(
             job.Status = MaterialExtractionJobStatus.Failed;
             job.CompletedAt ??= DateTime.UtcNow;
         }
-        else if (job.CompletedUnits > 0 && job.FailedUnits > 0)
+        else if (job.CompletedUnits + job.FailedUnits == job.TotalUnits)
         {
             job.Status = MaterialExtractionJobStatus.Partial;
+            job.CompletedAt ??= DateTime.UtcNow;
         }
         else
         {
             job.Status = MaterialExtractionJobStatus.Processing;
         }
 
-        var durations = job.Units
+        var durations = units
             .Where(unit => unit.StartedAt.HasValue && unit.CompletedAt.HasValue)
             .Select(unit => (unit.CompletedAt!.Value - unit.StartedAt!.Value).TotalMilliseconds)
             .ToArray();
         if (durations.Length > 0)
             job.AverageUnitMilliseconds = (decimal)durations.Average();
 
-        var completedReports = job.Units
+        var completedReports = units
             .Where(unit => unit.Status == MaterialExtractionUnitStatus.Completed)
             .Select(unit => unit.ResultJson)
             .Where(result => !string.IsNullOrWhiteSpace(result))
@@ -343,6 +371,9 @@ public class MaterialExtractionWorker(
     {
         for (var current = exception; current != null; current = current.InnerException)
         {
+            if (current is NpgsqlException { IsTransient: true } or IOException
+                or System.Net.Sockets.SocketException or TimeoutException)
+                return true;
             var text = current.Message.ToLowerInvariant();
             if (text.Contains("429") ||
                 text.Contains("timeout") ||

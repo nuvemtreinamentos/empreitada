@@ -67,26 +67,32 @@ public class AsyncMaterialExtractionService(
         var prepared = Prepare(files);
         var projectKey = extractionContext.ProjectId?.ToString("D") ?? "wizard";
         var existingUnits = await context.MaterialExtractionUnits
-            .Include(unit => unit.Job)
-            .Where(unit => unit.OwnerUserId == ownerId)
-            .ToListAsync(ct);
-        var existingUnitHashes = existingUnits
-            .Where(unit =>
+            .Where(unit => unit.OwnerUserId == ownerId &&
                 unit.Job.PromptVersion == PromptVersion &&
                 unit.Job.ProjectId == extractionContext.ProjectId)
+            .Select(unit => new { unit.Id, unit.IdempotencyHash, unit.Status })
+            .ToListAsync(ct);
+        var existingUnitHashes = existingUnits
             .Select(unit => unit.IdempotencyHash)
             .ToHashSet(StringComparer.Ordinal);
 
+        var sentHashes = new HashSet<string>(StringComparer.Ordinal);
         prepared = prepared
             .Where(file =>
             {
                 var unitHash = Sha256(System.Text.Encoding.UTF8.GetBytes(
                     $"{projectKey}\n{PromptVersion}\n{Sha256(file.Content)}"));
+                sentHashes.Add(unitHash);
                 return existingUnitHashes.Add(unitHash);
             })
             .ToList();
+        var retried = await RequeueAsync(existingUnits
+            .Where(unit => unit.Status == MaterialExtractionUnitStatus.Failed && sentHashes.Contains(unit.IdempotencyHash))
+            .Select(unit => unit.Id)
+            .ToArray(), ct);
         if (prepared.Count == 0)
         {
+            if (retried != null) return await ToDto(retried, ct);
             var latest = await context.MaterialExtractionJobs
                 .Where(job => job.OwnerUserId == ownerId &&
                     job.ProjectId == extractionContext.ProjectId &&
@@ -151,12 +157,40 @@ public class AsyncMaterialExtractionService(
         return await ToDto(job, ct);
     }
 
+    // Sending a failed file again retries it; its hash is unique, so no new unit can be created.
+    private async Task<MaterialExtractionJob?> RequeueAsync(Guid[] unitIds, CancellationToken ct)
+    {
+        if (unitIds.Length == 0) return null;
+        var units = await context.MaterialExtractionUnits
+            .Include(unit => unit.Job)
+            .Where(unit => unitIds.Contains(unit.Id))
+            .ToListAsync(ct);
+        foreach (var unit in units)
+        {
+            unit.Status = MaterialExtractionUnitStatus.Queued;
+            unit.Attempts = 0;
+            unit.SessionId = null;
+            unit.FileIdsJson = null;
+            unit.ErrorCode = null;
+            unit.StartedAt = null;
+            unit.CompletedAt = null;
+            unit.NextAttemptAt = DateTime.UtcNow;
+        }
+        foreach (var group in units.GroupBy(unit => unit.Job))
+        {
+            group.Key.Status = MaterialExtractionJobStatus.Queued;
+            group.Key.FailedUnits = Math.Max(0, group.Key.FailedUnits - group.Count());
+            group.Key.CompletedAt = null;
+        }
+        await context.SaveChangesAsync(ct);
+        return units.Select(unit => unit.Job).OrderByDescending(job => job.CreatedAt).FirstOrDefault();
+    }
+
     public async Task<AsyncExtractionJobDto?> GetAsync(Guid jobId, CancellationToken ct)
     {
         var ownerId = currentUser.UserId ?? throw new SecurityException("Authenticated owner required.");
         var job = await context.MaterialExtractionJobs
             .Where(candidate => candidate.Id == jobId && candidate.OwnerUserId == ownerId)
-            .Include(candidate => candidate.Units)
             .FirstOrDefaultAsync(ct);
         return job == null ? null : await ToDto(job, ct);
     }
@@ -176,7 +210,6 @@ public class AsyncMaterialExtractionService(
         var jobs = await context.MaterialExtractionJobs
             .Where(job => job.OwnerUserId == ownerId &&
                 (projectId == null ? job.ProjectId == null : job.ProjectId == projectId))
-            .Include(job => job.Units)
             .OrderByDescending(job => job.CreatedAt)
             .Take(50)
             .ToListAsync(ct);
@@ -192,6 +225,11 @@ public class AsyncMaterialExtractionService(
         var units = await context.MaterialExtractionUnits
             .Where(unit => unit.JobId == job.Id)
             .OrderBy(unit => unit.CreatedAt)
+            .Select(unit => new
+            {
+                unit.Id, unit.FileName, unit.Category, unit.Status, unit.Attempts,
+                unit.MaxAttempts, unit.StartedAt, unit.CompletedAt, unit.ErrorCode
+            })
             .ToListAsync(ct);
         var completed = units.Count(unit => unit.Status == MaterialExtractionUnitStatus.Completed);
         var failed = units.Count(unit => unit.Status == MaterialExtractionUnitStatus.Failed);
