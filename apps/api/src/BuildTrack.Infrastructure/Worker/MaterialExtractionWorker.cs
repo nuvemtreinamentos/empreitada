@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Anthropic.Exceptions;
 using BuildTrack.Application.Common.Interfaces;
 using BuildTrack.Application.Procurement;
 using BuildTrack.Domain.Entities;
@@ -153,7 +154,7 @@ public class MaterialExtractionWorker(
         using var scope = scopeFactory.CreateScope();
         var owner = new UnitOwner();
         await using var context = CreateContext(scope, owner);
-        var agent = scope.ServiceProvider.GetRequiredService<IMaterialAgent>();
+        var reader = scope.ServiceProvider.GetRequiredService<IMaterialReader>();
 
         var unit = await context.MaterialExtractionUnits
             .IgnoreQueryFilters()
@@ -171,59 +172,26 @@ public class MaterialExtractionWorker(
                 unit.CompletedAt = DateTime.UtcNow;
                 unit.ErrorCode = null;
                 await context.SaveChangesAsync(stoppingToken);
-                await CleanupUnitAsync(agent, unit, stoppingToken);
                 await RefreshJobAsync(context, unit.JobId, stoppingToken);
                 return;
             }
 
-            AgentRunStatus status;
-            if (string.IsNullOrWhiteSpace(unit.SessionId))
+            try
             {
-                var session = await agent.StartAsync(
-                    [new AgentInputFile(
-                        unit.FileName,
-                        unit.Category,
-                        unit.ContentType,
-                        unit.FileData)],
-                    BuildInstruction(unit),
-                    stoppingToken);
-                unit.SessionId = session.SessionId;
-                unit.FileIdsJson = JsonSerializer.Serialize(session.FileIds);
-                await context.SaveChangesAsync(stoppingToken);
-
-                status = await PollStatusAsync(agent, session.SessionId, unit, stoppingToken);
+                var report = await reader.ReadAsync(
+                    new AgentInputFile(unit.FileName, unit.Category, unit.ContentType, unit.FileData), stoppingToken);
+                unit.ResultJson = JsonSerializer.Serialize(report);
+                unit.Status = MaterialExtractionUnitStatus.Completed;
+                unit.ErrorCode = null;
             }
-            else
-            {
-                status = await PollStatusAsync(agent, unit.SessionId, unit, stoppingToken);
-            }
-
-            if (status.State == AgentRunState.Completed)
-            {
-                try
-                {
-                    var report = MaterialReportParser.Parse(status.Output ?? string.Empty);
-                    unit.ResultJson = JsonSerializer.Serialize(report);
-                    unit.Status = MaterialExtractionUnitStatus.Completed;
-                    unit.CompletedAt = DateTime.UtcNow;
-                    unit.ErrorCode = null;
-                }
-                catch (FormatException)
-                {
-                    unit.Status = MaterialExtractionUnitStatus.Failed;
-                    unit.CompletedAt = DateTime.UtcNow;
-                    unit.ErrorCode = "invalid_response";
-                }
-            }
-            else if (status.State == AgentRunState.Failed)
+            catch (FormatException)
             {
                 unit.Status = MaterialExtractionUnitStatus.Failed;
-                unit.CompletedAt = DateTime.UtcNow;
-                unit.ErrorCode = "processing_failed";
+                unit.ErrorCode = "invalid_response";
             }
+            unit.CompletedAt = DateTime.UtcNow;
 
             await context.SaveChangesAsync(stoppingToken);
-            await CleanupUnitAsync(agent, unit, stoppingToken);
             await RefreshJobAsync(context, unit.JobId, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -234,10 +202,9 @@ public class MaterialExtractionWorker(
         {
             if (unit.Status == MaterialExtractionUnitStatus.Completed)
             {
-                // Only persisting failed. If this also fails, the unit is reclaimed as stale and polled again.
+                // Only persisting failed. If this also fails, the unit is reclaimed as stale and read again.
                 logger.LogWarning(ex, "Saving material extraction unit {UnitId} failed; saving again.", unit.Id);
                 await context.SaveChangesAsync(stoppingToken);
-                await CleanupUnitAsync(agent, unit, stoppingToken);
                 await RefreshJobAsync(context, unit.JobId, stoppingToken);
             }
             else if (IsTransient(ex) && unit.Attempts < unit.MaxAttempts)
@@ -256,9 +223,8 @@ public class MaterialExtractionWorker(
                 unit.CompletedAt = DateTime.UtcNow;
                 unit.ErrorCode = IsTransient(ex) ? "service_unavailable" : "processing_failed";
                 await context.SaveChangesAsync(stoppingToken);
-                await CleanupUnitAsync(agent, unit, stoppingToken);
                 await RefreshJobAsync(context, unit.JobId, stoppingToken);
-                logger.LogWarning("Material extraction unit {UnitId} failed.", unit.Id);
+                logger.LogWarning(ex, "Material extraction unit {UnitId} failed.", unit.Id);
             }
         }
     }
@@ -271,34 +237,6 @@ public class MaterialExtractionWorker(
 
     private static ApplicationDbContext CreateContext(IServiceScope scope, ICurrentUser owner) =>
         new(scope.ServiceProvider.GetRequiredService<DbContextOptions<ApplicationDbContext>>(), owner);
-
-    private async Task<AgentRunStatus> PollStatusAsync(
-        IMaterialAgent agent,
-        string sessionId,
-        MaterialExtractionUnit unit,
-        CancellationToken ct)
-    {
-        var timeout = agent.Timeout;
-        var startedAt = unit.StartedAt ?? DateTime.UtcNow;
-        while (!ct.IsCancellationRequested)
-        {
-            var status = await agent.GetStatusAsync(sessionId, ct);
-            if (status.State != AgentRunState.Running) return status;
-            if (DateTime.UtcNow - startedAt > timeout)
-                return new AgentRunStatus(AgentRunState.Failed, Error: "timeout");
-            await Task.Delay(TimeSpan.FromSeconds(_options.PollIntervalSeconds), ct);
-        }
-        throw new OperationCanceledException(ct);
-    }
-
-    private async Task CleanupUnitAsync(IMaterialAgent agent, MaterialExtractionUnit unit, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(unit.SessionId)) return;
-        var fileIds = string.IsNullOrWhiteSpace(unit.FileIdsJson)
-            ? []
-            : JsonSerializer.Deserialize<List<string>>(unit.FileIdsJson) ?? [];
-        await agent.CleanupAsync(unit.SessionId, fileIds, interrupt: false, ct);
-    }
 
     private async Task RefreshJobAsync(ApplicationDbContext context, Guid jobId, CancellationToken ct)
     {
@@ -374,6 +312,9 @@ public class MaterialExtractionWorker(
             if (current is NpgsqlException { IsTransient: true } or IOException
                 or System.Net.Sockets.SocketException or TimeoutException)
                 return true;
+            if (current is AnthropicIOException
+                || current is AnthropicApiException api && ((int)api.StatusCode == 429 || (int)api.StatusCode >= 500))
+                return true;
             var text = current.Message.ToLowerInvariant();
             if (text.Contains("429") ||
                 text.Contains("timeout") ||
@@ -385,14 +326,5 @@ public class MaterialExtractionWorker(
                 return true;
         }
         return exception is TaskCanceledException or HttpRequestException;
-    }
-
-    private static string BuildInstruction(MaterialExtractionUnit unit)
-    {
-        return """
-Extraia somente os materiais quantificáveis deste arquivo.
-Responda somente com JSON válido contendo apenas "itens".
-Não produza documentos, especificações, divergências, pendências ou itens não quantificados.
-""";
     }
 }

@@ -317,7 +317,7 @@ public class DatabaseBootstrapTests
             var log = new ListLogger<MaterialExtractionWorker>();
             await using var services = new ServiceCollection()
                 .AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString))
-                .AddSingleton<IMaterialAgent, CompletedAgent>()
+                .AddSingleton<IMaterialReader, CompletedReader>()
                 .BuildServiceProvider();
             using var worker = new MaterialExtractionWorker(
                 services.GetRequiredService<IServiceScopeFactory>(), Config(new()), log);
@@ -367,7 +367,7 @@ public class DatabaseBootstrapTests
 
             await using var services = new ServiceCollection()
                 .AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString))
-                .AddSingleton<IMaterialAgent, UnreachableAgent>()
+                .AddSingleton<IMaterialReader, UnreachableReader>()
                 .BuildServiceProvider();
             using var worker = new MaterialExtractionWorker(
                 services.GetRequiredService<IServiceScopeFactory>(), Config(new()), new ListLogger<MaterialExtractionWorker>());
@@ -382,26 +382,16 @@ public class DatabaseBootstrapTests
         });
     }
 
-    private sealed class UnreachableAgent : IMaterialAgent
+    private sealed class UnreachableReader : IMaterialReader
     {
-        public TimeSpan Timeout => TimeSpan.FromMinutes(1);
-        public Task<AgentSession> StartAsync(IReadOnlyList<AgentInputFile> files, string instruction, CancellationToken ct) =>
-            throw new InvalidOperationException("must not call Claude");
-        public Task<AgentRunStatus> GetStatusAsync(string sessionId, CancellationToken ct) =>
-            throw new InvalidOperationException("must not call Claude");
-        public Task<bool> CleanupAsync(string sessionId, IReadOnlyList<string> fileIds, bool interrupt, CancellationToken ct) =>
-            Task.FromResult(true);
+        public Task<MaterialReport> ReadAsync(AgentInputFile file, CancellationToken ct) =>
+            throw new InvalidOperationException("must not read the file again");
     }
 
-    private sealed class CompletedAgent : IMaterialAgent
+    private sealed class CompletedReader : IMaterialReader
     {
-        public TimeSpan Timeout => TimeSpan.FromMinutes(1);
-        public Task<AgentSession> StartAsync(IReadOnlyList<AgentInputFile> files, string instruction, CancellationToken ct) =>
-            Task.FromResult(new AgentSession("session", []));
-        public Task<AgentRunStatus> GetStatusAsync(string sessionId, CancellationToken ct) =>
-            Task.FromResult(new AgentRunStatus(AgentRunState.Completed, """{"itens":[{"descricao":"Tubo","papel":"compra"}]}"""));
-        public Task<bool> CleanupAsync(string sessionId, IReadOnlyList<string> fileIds, bool interrupt, CancellationToken ct) =>
-            Task.FromResult(true);
+        public Task<MaterialReport> ReadAsync(AgentInputFile file, CancellationToken ct) =>
+            Task.FromResult(MaterialReportParser.Parse("""{"itens":[{"descricao":"Tubo","papel":"compra"}]}"""));
     }
 
     private sealed class ListLogger<T> : ILogger<T>

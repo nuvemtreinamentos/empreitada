@@ -59,22 +59,31 @@ desenvolvimento, não para um servidor. Use
 (credenciais de curta duração) quando o ambiente oferecer um provedor de
 identidade; caso contrário, uma API key própria do serviço em um cofre de segredos.
 
-### Extração de materiais (Claude Managed Agent)
+### Extração de materiais (leitura local, Claude só como reserva)
 
-A extração usa o agente exportado em `extrator-de-materiais-de-obra/`, já criado na
-plataforma, pelas APIs de Files e Sessions (beta). IDs, versão e tempo limite ficam em
-`Claude:MaterialExtractor`; a API não cria nem altera recursos na plataforma.
-Cada sessão usa somente `claude-haiku-5-5`, com esforço médio e o modo de velocidade padrão.
+Cada PDF é lido primeiro no próprio servidor, pela camada de texto (PdfPig), sem custo de tokens:
+
+| Conteúdo | Conferência antes de aceitar |
+| --- | --- |
+| Lista de Materiais (elétrica/hidráulica) | numeração dos itens em sequência |
+| Resumo de aço das pranchas | peso total por categoria e peso por bitola |
+| Resumo de materiais (concreto, forma, EPS) | soma dos pisos e das nervuras |
+| Anotações de estacas | somente o formato conhecido |
+
+A Claude é chamada (uma requisição à Messages API por arquivo, sem agente nem sessão) quando
+uma conferência falha, há quadros em formato desconhecido, o PDF não tem texto ou o arquivo é
+imagem. PDFs com texto enviam só o texto. O modelo vem de `Claude:MaterialExtractor:Model`
+e o log registra `inputTokens` e `outputTokens` de cada arquivo.
 
 - `POST /api/material-list/extractions`: multipart com `files`, `categories`, `projectName`,
   `typology`, `totalAreaM2` e `floorsCount`; responde 202 com o `id` do trabalho.
 - `GET /api/material-list/extractions/{id}`: andamento e, ao final, o relatório validado.
 - Limites: 20 arquivos, 100 MB no total; PDF, PNG, JPEG ou WEBP (não aceita DWG/DXF).
 
-Limitações: a credencial precisa pertencer ao workspace do agente; o ambiente tem
-rede restrita e OCR (tesseract) apenas em inglês; Managed Agents não é elegível a
-Zero Data Retention. O fluxo foi testado com transporte simulado, não com a Claude
-real, e não está confirmado que o login do `ant` atende às APIs de agentes.
+Limitações: a leitura local cobre os layouts das tabelas acima; quantidades que existem só no
+desenho (contagem de símbolos, medidas) ou em outras anotações de uma prancha resolvida
+localmente não são extraídas. O fallback não foi testado com a Claude real.
+A pasta `extrator-de-materiais-de-obra/` descreve o agente usado anteriormente.
 
 ## Inicializar Supabase vazio ou parcial
 

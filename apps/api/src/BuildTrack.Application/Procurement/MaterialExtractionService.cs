@@ -21,6 +21,18 @@ public interface IMaterialAgent
     Task<bool> CleanupAsync(string sessionId, IReadOnlyList<string> fileIds, bool interrupt, CancellationToken ct);
 }
 
+/// <summary>Turns one uploaded file into a material report.</summary>
+public interface IMaterialReader
+{
+    Task<MaterialReport> ReadAsync(AgentInputFile file, CancellationToken ct);
+}
+
+/// <summary>Language model used for what rules cannot read. <paramref name="text"/> is null when the file itself must be sent.</summary>
+public interface IMaterialModel
+{
+    Task<MaterialReport> ExtractAsync(AgentInputFile file, string? text, CancellationToken ct);
+}
+
 public record ExtractionProjectContext(string? ProjectName, string? Typology, double? TotalAreaM2, int? FloorsCount);
 public record ExtractionFile(string Name, string Category);
 public record MaterialExtractionDto(
