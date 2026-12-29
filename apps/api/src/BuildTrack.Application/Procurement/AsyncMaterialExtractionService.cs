@@ -42,7 +42,7 @@ public class AsyncMaterialExtractionService(
 {
     public const int MaxFiles = 20;
     public const long MaxTotalBytes = 100 * 1024 * 1024;
-    public const string PromptVersion = "material-extraction-v3-single-unit";
+    public const string PromptVersion = "material-extraction-v4-local-first";
 
     public async Task<AsyncExtractionJobDto> StartAsync(
         IReadOnlyList<AsyncExtractionInputFile> files,

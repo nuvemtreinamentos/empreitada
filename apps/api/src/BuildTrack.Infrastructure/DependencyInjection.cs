@@ -13,6 +13,7 @@ using BuildTrack.Infrastructure.Services.Storage;
 using BuildTrack.Infrastructure.Persistence;
 using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
+using BuildTrack.Infrastructure.Services.Materials;
 using BuildTrack.Infrastructure.Services.Messaging;
 using BuildTrack.Infrastructure.Worker;
 using BuildTrack.Infrastructure.Services.Weather;
@@ -43,6 +44,8 @@ public static class DependencyInjection
         // HTTP Clients & External Services
         services.AddHttpClient<ILlmProvider, ClaudeLlmProvider>();
         services.AddHttpClient<IMaterialAgent, ClaudeMaterialAgent>();
+        services.AddHttpClient<IMaterialModel, ClaudeMaterialModel>();
+        services.AddScoped<IMaterialReader, HybridMaterialReader>();
         services.AddScoped<MaterialExtractionService>();
         services.AddScoped<AsyncMaterialExtractionService>();
         services.AddHostedService<MaterialExtractionWorker>();
