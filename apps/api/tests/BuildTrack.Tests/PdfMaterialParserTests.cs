@@ -77,6 +77,29 @@ public class PdfMaterialParserTests
                     Assert.Equal([6.5m, 3m, 1002.6m], result.Items.Select(item => item.Quantidade!.Value));
     }
 
+    private static byte[] FinishLegend(string lastCode) => Pdf(
+        (300, 504, "CÓD."), (400, 504, "DESCRIÇÃO"), (560, 504, "ÁREA m2"),
+        (310, 484, "I"), (335, 484, "Porcelanato Azul"), (570, 484, "42,78"), (40, 484, "1,80 SOFÁ"),
+        (335, 468, "Revestimento Gouache OU"), (310, 464, lastCode), (570, 464, "22,90"), (335, 460, "Quantum Onix"),
+        (290, 444, "NOTAS:"), (335, 434, "Considerar perda"));
+
+    [Fact]
+    public void ReadsFinishLegendIgnoringTheDrawingAroundIt()
+    {
+        var result = PdfMaterialParser.Read(FinishLegend("J"), "Interiores.pdf");
+
+        Assert.False(result.NeedsModel);
+        Assert.Equal(["Porcelanato Azul", "Revestimento Gouache OU Quantum Onix"], result.Items.Select(item => item.Descricao));
+        Assert.Equal([42.78m, 22.9m], result.Items.Select(item => item.Quantidade!.Value));
+        Assert.All(result.Items, item => Assert.Equal("m2", item.Unidade));
+    }
+
+    [Fact]
+    public void DoesNotTrustFinishLegendWithMissingCodes()
+    {
+        Assert.True(PdfMaterialParser.Read(FinishLegend("L"), "Interiores.pdf").NeedsModel);
+    }
+
     [Fact]
     public async Task CallsTheModelOnlyForWhatRulesCannotRead()
     {
