@@ -18,6 +18,8 @@ import { MaterialItem, SupplierItem } from './OnboardingWizard';
 import { ProjectSummary } from './ProjectListView';
 import { MaterialAiExtractionModal } from './MaterialAiExtractionModal';
 import { MaterialReportView } from './MaterialReportView';
+import { MaterialGroups, materialProjectType } from './MaterialGroups';
+import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
 import type { MaterialReport } from '../services/materialExtraction';
 
 interface ProcurementQueueViewProps {
@@ -183,19 +185,20 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           </span>
 
           {prioritizedMaterials.length > 0 ? (
-            <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <table className="w-full text-left text-xs border-collapse">
+            <MaterialGroups items={prioritizedMaterials}>
+              {(group) => (
+              <table className="w-full table-fixed text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px]">
                     <th className="p-2.5 font-semibold">Insumo / Especificação</th>
-                    <th className="p-2.5 font-semibold">Categoria</th>
-                    <th className="p-2.5 font-semibold text-right">Qtd Estimada</th>
+                    <th className="p-2.5 font-semibold w-1/4">Categoria</th>
+                    <th className="p-2.5 font-semibold text-right w-1/4">Qtd Estimada</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {prioritizedMaterials.map((mat, idx) => (
-                    <tr key={mat.id || idx} className="hover:bg-slate-50/80 transition">
-                      <td className="p-2.5 font-semibold text-slate-800">
+                  {group.map((mat, idx) => (
+                    <tr key={mat.id || idx} className="hover:bg-slate-50/80 transition align-top">
+                      <td className="p-2.5 font-semibold text-slate-800 wrap-break-word">
                         <div>{mat.name}</div>
                         {mat.sourceProject && (
                           <span className="text-[10px] text-slate-400 font-normal">
@@ -215,7 +218,8 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
                   ))}
                 </tbody>
               </table>
-            </div>
+              )}
+            </MaterialGroups>
           ) : (
             <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-center text-xs text-slate-500">
               Nenhum insumo extraído ainda para esta obra.
@@ -268,7 +272,8 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
       unit: 'un',
       estimatedUnitCost: 50,
       wasteFactorPercent: 5,
-      sourceProject: 'Manual'
+      sourceProject: 'Manual',
+      projectType: 'other'
     });
     setIsCreatingNew(true);
   };
@@ -466,35 +471,28 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
+        <MaterialGroups items={filteredMaterials}>
+          {(group) => (
+          <table className="w-full min-w-[720px] table-fixed text-left text-sm border-collapse">
             <thead>
               <tr className="border-b text-xs text-slate-500 bg-slate-50">
                 <th className="p-3 font-semibold">Material / Especificação</th>
-                <th className="p-3 font-semibold">Origem do Projeto</th>
-                <th className="p-3 font-semibold">Qtd + Perda</th>
-                <th className="p-3 font-semibold">Custo Unit. (R$)</th>
-                <th className="p-3 font-semibold">Previsão Compra</th>
-                <th className="p-3 font-semibold">Urgência</th>
-                <th className="p-3 font-semibold">Fornecedor Sugerido</th>
-                <th className="p-3 font-semibold text-right">Ações</th>
+                <th className="p-3 font-semibold w-36">Qtd + Perda</th>
+                <th className="p-3 font-semibold w-32">Custo Unit. (R$)</th>
+                <th className="p-3 font-semibold w-48">Fornecedor Sugerido</th>
+                <th className="p-3 font-semibold text-right w-36">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filteredMaterials.map((mat, idx) => {
+              {group.map((mat, idx) => {
                 const info = calculateLeadTimeInfo(mat, idx);
 
                 return (
-                  <tr key={mat.id || idx} className="hover:bg-slate-50 transition group">
-                    <td className="p-3 font-medium text-slate-800 max-w-xs">
+                  <tr key={mat.id || idx} className="hover:bg-slate-50 transition group align-top">
+                    <td className="p-3 font-medium text-slate-800 wrap-break-word">
                       <div className="font-bold text-slate-900">{mat.name}</div>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {mat.category || 'Geral'}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold truncate max-w-[140px]" title={mat.sourceProject || 'Projeto Executivo'}>
-                        {mat.sourceProject || 'Projeto Executivo'}
+                      <span className="text-[10px] text-slate-400 block">
+                        {[mat.category || 'Geral', mat.sourceProject].filter(Boolean).join(' · ')}
                       </span>
                     </td>
                     <td className="p-3 font-mono">
@@ -510,8 +508,6 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
                     <td className="p-3 font-mono">
                       {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(mat.estimatedUnitCost || 0)}
                     </td>
-                    <td className="p-3 text-slate-600">Não informada</td>
-                    <td className="p-3 text-slate-600">Não determinada</td>
                     <td className="p-3">
                       <span className="text-slate-800 font-medium block">{info.supplier?.name || 'Não informado'}</span>
                       <span className="text-[10px] text-slate-500 font-mono">
@@ -551,7 +547,8 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
               })}
             </tbody>
           </table>
-        </div>
+          )}
+        </MaterialGroups>
       )}
 
       {/* Edit / Create Material Modal */}
@@ -582,6 +579,20 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
                   placeholder="Ex: Porta Pronta Lisa 80x210cm com Marco"
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-amber-500"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="material-project-type" className="block text-slate-700 font-semibold mb-1">Projeto</label>
+                <select
+                  id="material-project-type"
+                  value={materialProjectType(editingItem)}
+                  onChange={(e) => setEditingItem({ ...editingItem, projectType: e.target.value as ProjectType })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                >
+                  {PROJECT_TYPE_KEYS.map((type) => (
+                    <option key={type} value={type}>{PROJECT_TYPES[type].boxTitle}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
