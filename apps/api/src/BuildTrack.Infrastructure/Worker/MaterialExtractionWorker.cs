@@ -5,6 +5,7 @@ using BuildTrack.Application.Procurement;
 using BuildTrack.Domain.Entities;
 using BuildTrack.Domain.Enums;
 using BuildTrack.Infrastructure.Persistence;
+using BuildTrack.Infrastructure.Services.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -207,9 +208,16 @@ public class MaterialExtractionWorker(
 
             try
             {
+                // Units queued by earlier versions still carry the file in the database.
+                var content = string.IsNullOrEmpty(unit.StorageReference)
+                    ? unit.FileData
+                    : await scope.ServiceProvider.GetRequiredService<IExtractionFileStore>()
+                        .ReadAsync(unit.StorageReference, stoppingToken);
                 var report = await reader.ReadAsync(
-                    new AgentInputFile(unit.FileName, unit.Category, unit.ContentType, unit.FileData), stoppingToken);
+                    new AgentInputFile(unit.FileName, unit.Category, unit.ContentType, content), stoppingToken);
                 unit.ResultJson = JsonSerializer.Serialize(report);
+                unit.FileData = [];
+                unit.StorageReference = string.Empty;
                 unit.Status = MaterialExtractionUnitStatus.Completed;
                 unit.ErrorCode = null;
             }
@@ -250,7 +258,8 @@ public class MaterialExtractionWorker(
             {
                 unit.Status = MaterialExtractionUnitStatus.Failed;
                 unit.CompletedAt = DateTime.UtcNow;
-                unit.ErrorCode = IsTransient(ex) ? "service_unavailable" : "processing_failed";
+                unit.ErrorCode = IsTransient(ex) ? "service_unavailable"
+                    : ex is StorageUnavailableException ? "file_unavailable" : "processing_failed";
                 await context.SaveChangesAsync(stoppingToken);
                 await RefreshJobAsync(context, unit.JobId, stoppingToken);
                 logger.LogWarning(ex, "Material extraction unit {UnitId} failed.", unit.Id);
@@ -338,7 +347,8 @@ public class MaterialExtractionWorker(
     {
         for (var current = exception; current != null; current = current.InnerException)
         {
-            if (current is NpgsqlException { IsTransient: true } or IOException
+            if (current is StorageUnavailableException { StatusCode: 503 }
+                or NpgsqlException { IsTransient: true } or IOException
                 or System.Net.Sockets.SocketException or TimeoutException)
                 return true;
             if (current is AnthropicIOException

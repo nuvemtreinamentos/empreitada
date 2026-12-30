@@ -89,6 +89,35 @@ public class UserFileStorageTests
         Assert.Equal(1, handler.Calls);
     }
 
+    [Fact]
+    public async Task QueuedFileIsReadBackWithoutASessionAndAlwaysUnderTheSameName()
+    {
+        var owner = Guid.NewGuid();
+        var uploads = new List<string>();
+        var handler = new Handler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (request.Method == HttpMethod.Get)
+            {
+                Assert.Null(request.Headers.Authorization);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) });
+            }
+            if (!path.Contains("/object/sign/")) uploads.Add(path);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"signedURL":"/object/sign/buildtrack-private/test?token=week"}""")
+            });
+        });
+        var storage = Storage(owner, handler);
+
+        var reference = await storage.StoreAsync([1, 2, 3], "application/pdf", default);
+        await storage.UploadAsync("data:application/pdf;base64,AQID");
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, await storage.ReadAsync(reference, default));
+        Assert.Equal(uploads[0], uploads[1]);
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => storage.ReadAsync("https://other.example/file", default));
+    }
+
     [Theory]
     [InlineData("application/acad", "dwg")]
     [InlineData("image/vnd.dwg", "dwg")]

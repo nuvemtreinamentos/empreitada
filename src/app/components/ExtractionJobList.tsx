@@ -21,6 +21,7 @@ const ERRORS: Record<string, string> = {
   invalid_response: 'Não foi possível ler os materiais deste arquivo.',
   service_unavailable: 'Serviço de extração indisponível. Envie o arquivo novamente.',
   processing_failed: 'Erro no processamento. Envie o arquivo novamente.',
+  file_unavailable: 'O arquivo não está mais disponível. Envie-o novamente.',
 };
 
 // Files being worked on come first, so they are visible without scrolling.

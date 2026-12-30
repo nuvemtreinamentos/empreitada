@@ -1,8 +1,10 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security;
+using System.Security.Cryptography;
 using System.Text.Json;
 using BuildTrack.Application.Common.Interfaces;
+using BuildTrack.Application.Procurement;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 
@@ -15,7 +17,11 @@ public class StorageUnavailableException(string message, int statusCode = 503) :
 }
 
 public class SupabaseFileStorage(HttpClient http, IConfiguration configuration, ICurrentUser user, IHttpContextAccessor accessor)
+    : IExtractionFileStore
 {
+    private const int LinkSeconds = 900;
+    // How long a queued extraction can wait before its file has to be sent again.
+    private const int ExtractionLinkSeconds = 7 * 24 * 60 * 60;
     private const string Bucket = "buildtrack-private";
     private const string Prefix = "supabase-file:";
     private const int MaxBytes = 20 * 1024 * 1024;
@@ -33,20 +39,44 @@ public class SupabaseFileStorage(HttpClient http, IConfiguration configuration, 
 
     public async Task<UserFileDto> UploadAsync(string dataUrl, CancellationToken ct = default)
     {
-        var owner = RequireOwner();
+        RequireOwner();
         if (string.IsNullOrEmpty(dataUrl) || dataUrl.Length > 28 * 1024 * 1024 || !dataUrl.StartsWith("data:", StringComparison.Ordinal))
             throw new ArgumentException("A base64 data URL of at most 20 MiB is required.");
         var comma = dataUrl.IndexOf(',');
         if (comma < 0 || comma > 100 || !dataUrl[..comma].EndsWith(";base64", StringComparison.Ordinal))
             throw new ArgumentException("A base64 data URL is required.");
         var mime = dataUrl[5..(comma - 7)].ToLowerInvariant();
-        if (!Extensions.TryGetValue(mime, out var extension)) throw new ArgumentException("Unsupported file media type.");
         byte[] bytes;
         try { bytes = Convert.FromBase64String(dataUrl[(comma + 1)..]); }
         catch (FormatException) { throw new ArgumentException("Invalid base64 file content."); }
+        return await ResolveOneAsync(await PutAsync(bytes, mime, ct), ct);
+    }
+
+    public async Task<string> StoreAsync(byte[] content, string contentType, CancellationToken ct) =>
+        (await ResolveOneAsync(await PutAsync(content, contentType, ct), ct, ExtractionLinkSeconds)).Url;
+
+    public async Task<byte[]> ReadAsync(string reference, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(reference, UriKind.Absolute, out var url) || url.Scheme != "https"
+            || !Uri.TryCreate(configuration["SUPABASE_URL"], UriKind.Absolute, out var baseUrl) || url.Host != baseUrl.Host)
+            throw new StorageUnavailableException("Arquivo indisponível no Storage.", 410);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using var response = await SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new StorageUnavailableException("Arquivo indisponível no Storage.",
+                (int)response.StatusCode >= 500 || (int)response.StatusCode == 429 ? 503 : 410);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    private async Task<string> PutAsync(byte[] bytes, string mime, CancellationToken ct)
+    {
+        var owner = RequireOwner();
+        if (!Extensions.TryGetValue(mime, out var extension)) throw new ArgumentException("Unsupported file media type.");
         if (bytes.Length == 0 || bytes.Length > MaxBytes) throw new ArgumentException("File must contain 1 byte to 20 MiB.");
-        var path = $"{owner:D}/{Guid.NewGuid():D}.{extension}";
+        // Named after the content, so sending a file again does not take more space.
+        var path = $"{owner:D}/{new Guid(SHA256.HashData(bytes).AsSpan(0, 16)):D}.{extension}";
         using var request = CreateRequest(HttpMethod.Post, $"object/{Bucket}/{path}");
+        request.Headers.Add("x-upsert", "true");
         request.Content = new ByteArrayContent(bytes);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(mime);
         using var response = await SendAsync(request, ct);
@@ -56,7 +86,7 @@ public class SupabaseFileStorage(HttpClient http, IConfiguration configuration, 
             throw new StorageUnavailableException(
                 $"Supabase private file upload failed (HTTP {(int)response.StatusCode}: {reason[..Math.Min(reason.Length, 300)]}).", 502);
         }
-        return await ResolveOneAsync(Prefix + path, ct);
+        return Prefix + path;
     }
 
     public async Task<List<UserFileDto>> ResolveAsync(IReadOnlyList<string> references, CancellationToken ct = default)
@@ -85,11 +115,11 @@ public class SupabaseFileStorage(HttpClient http, IConfiguration configuration, 
         return path;
     }
 
-    private async Task<UserFileDto> ResolveOneAsync(string reference, CancellationToken ct)
+    private async Task<UserFileDto> ResolveOneAsync(string reference, CancellationToken ct, int expiresIn = LinkSeconds)
     {
         var path = ValidateReference(reference);
         using var request = CreateRequest(HttpMethod.Post, $"object/sign/{Bucket}/{path}");
-        request.Content = JsonContent.Create(new { expiresIn = 900 });
+        request.Content = JsonContent.Create(new { expiresIn });
         using var response = await SendAsync(request, ct);
         if (!response.IsSuccessStatusCode) throw new StorageUnavailableException("Supabase private file signing failed.", 502);
         try
