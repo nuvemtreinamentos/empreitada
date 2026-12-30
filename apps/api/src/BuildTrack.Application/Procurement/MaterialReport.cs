@@ -82,7 +82,8 @@ public static class MaterialReportParser
     private static readonly JsonSerializerOptions Options = new() { Converters = { new TextOrNumberConverter() } };
 
     /// <summary>Parses the agent's final answer. Anything outside the contract is rejected, never repaired.</summary>
-    public static MaterialReport Parse(string output)
+    /// <param name="requireItems">False for a single file of a batch, which may legitimately list no materials.</param>
+    public static MaterialReport Parse(string output, bool requireItems = true)
     {
         var start = output.IndexOf('{');
         var end = output.LastIndexOf('}');
@@ -122,7 +123,7 @@ public static class MaterialReportParser
                 Divergencias = report.Divergencias ?? [],
                 ItensNaoQuantificados = report.ItensNaoQuantificados ?? []
             };
-            if (report.Itens.Count == 0)
+            if (requireItems && report.Itens.Count == 0)
                 throw new FormatException("nenhum item quantificado foi encontrado");
         }
         catch (JsonException ex)

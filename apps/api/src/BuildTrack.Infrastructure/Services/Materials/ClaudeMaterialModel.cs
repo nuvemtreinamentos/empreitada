@@ -29,6 +29,7 @@ public class ClaudeMaterialModel : IMaterialModel
     private readonly ClaudeOptions _claude = new();
     private readonly string _model;
     private readonly string? _apiKey;
+    private readonly int _maxTokens;
     private AnthropicClient? _client;
 
     public ClaudeMaterialModel(HttpClient httpClient, IConfiguration configuration, ILogger<ClaudeMaterialModel> logger)
@@ -38,6 +39,8 @@ public class ClaudeMaterialModel : IMaterialModel
         configuration.GetSection("Claude").Bind(_claude);
         _model = configuration["Claude:MaterialExtractor:Model"] ?? "claude-haiku-5-5";
         _apiKey = configuration["ANTHROPIC_API_KEY"];
+        // Long bills of materials do not fit in the general Claude limit.
+        _maxTokens = configuration.GetValue<int?>("Claude:MaterialExtractor:MaxTokens") ?? 32000;
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;
     }
 
@@ -73,7 +76,7 @@ public class ClaudeMaterialModel : IMaterialModel
             message = await _client.Messages.Create(new MessageCreateParams
             {
                 Model = _model,
-                MaxTokens = _claude.MaxTokens,
+                MaxTokens = _maxTokens,
                 System = Instructions,
                 Messages = [new UserMessageParam { Content = content }]
             }, ct);
@@ -88,7 +91,14 @@ public class ClaudeMaterialModel : IMaterialModel
             file.FileName, message.Usage.InputTokens, message.Usage.OutputTokens);
         if (message.StopReason?.Raw() is "max_tokens" or "refusal")
             throw new FormatException("a Claude não concluiu a resposta");
-        return MaterialReportParser.Parse(
-            string.Concat(message.Content.Select(block => block.TryPickText(out var answer) ? answer.Text : null)));
+        var report = MaterialReportParser.Parse(
+            string.Concat(message.Content.Select(block => block.TryPickText(out var answer) ? answer.Text : null)),
+            requireItems: false);
+        return report.Itens.Count > 0 || report.ItensNaoQuantificados.Count > 0
+            ? report
+            : report with
+            {
+                ItensNaoQuantificados = [new ReportUnquantified { Item = file.FileName, Motivo = "Nenhum material quantificado no arquivo." }]
+            };
     }
 }

@@ -382,6 +382,51 @@ public class DatabaseBootstrapTests
         });
     }
 
+    [PostgresFact]
+    public async Task MaterialWorkerClosesStuckJobThatHasAFileWithoutMaterials()
+    {
+        await InDatabase(async connectionString =>
+        {
+            await Execute(connectionString, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bootstrap_api.sql")));
+            var owner = Guid.NewGuid();
+            await Execute(connectionString, $"INSERT INTO auth.users(id) VALUES ('{owner}');");
+            var job = new MaterialExtractionJob
+            {
+                OwnerUserId = owner, IdempotencyHash = "job", PromptVersion = "v", TotalUnits = 2,
+                Status = MaterialExtractionJobStatus.Processing
+            };
+            await using (var seed = Context(connectionString, owner))
+            {
+                MaterialExtractionUnit Unit(string hash, string result) => new()
+                {
+                    OwnerUserId = owner, JobId = job.Id, Job = job, FileName = hash, Category = "c",
+                    ContentType = "application/pdf", FileData = [1], FileHash = hash, IdempotencyHash = hash,
+                    StorageReference = "", MaxAttempts = 3, Status = MaterialExtractionUnitStatus.Completed,
+                    ResultJson = result
+                };
+                seed.AddRange(Unit("empty", """{"itens":[]}"""),
+                    Unit("steel", """{"itens":[{"descricao":"Aço","papel":"compra"}]}"""));
+                await seed.SaveChangesAsync();
+            }
+
+            await using var services = new ServiceCollection()
+                .AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString))
+                .BuildServiceProvider();
+            var log = new ListLogger<MaterialExtractionWorker>();
+            using var worker = new MaterialExtractionWorker(
+                services.GetRequiredService<IServiceScopeFactory>(), Config(new()), log);
+            await worker.StartAsync(CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            await worker.StopAsync(CancellationToken.None);
+
+            Assert.Empty(log.Entries);
+            await using var read = Context(connectionString, owner);
+            var saved = await read.MaterialExtractionJobs.SingleAsync();
+            Assert.Equal(MaterialExtractionJobStatus.Completed, saved.Status);
+            Assert.Single(MaterialReportParser.Parse(saved.ResultJson!).Itens);
+        });
+    }
+
     private sealed class UnreachableReader : IMaterialReader
     {
         public Task<MaterialReport> ReadAsync(AgentInputFile file, CancellationToken ct) =>

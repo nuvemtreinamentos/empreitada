@@ -38,10 +38,17 @@ public class MaterialExtractionWorker(
         _options.StaleProcessingMinutes = Math.Clamp(_options.StaleProcessingMinutes, 5, 120);
         _options.MaxAttempts = Math.Clamp(_options.MaxAttempts, 1, 10);
 
+        var recovered = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                if (!recovered)
+                {
+                    await RefreshStuckJobsAsync(stoppingToken);
+                    recovered = true;
+                }
+
                 var units = await ClaimUnitsAsync(stoppingToken);
                 if (units.Count == 0)
                 {
@@ -69,6 +76,28 @@ public class MaterialExtractionWorker(
             }
 
             await Task.Delay(250, stoppingToken);
+        }
+    }
+
+    // A job whose units all ended but that was never consolidated would otherwise stay open forever.
+    private async Task RefreshStuckJobsAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var owner = new UnitOwner();
+        await using var context = CreateContext(scope, owner);
+        var stuck = await context.MaterialExtractionJobs
+            .IgnoreQueryFilters()
+            .Where(job => job.OwnerUserId != null &&
+                (job.Status == MaterialExtractionJobStatus.Queued || job.Status == MaterialExtractionJobStatus.Processing) &&
+                !context.MaterialExtractionUnits.IgnoreQueryFilters().Any(unit => unit.JobId == job.Id &&
+                    (unit.Status == MaterialExtractionUnitStatus.Queued || unit.Status == MaterialExtractionUnitStatus.Processing)))
+            .Select(job => new { job.Id, job.OwnerUserId })
+            .ToListAsync(ct);
+
+        foreach (var job in stuck)
+        {
+            owner.UserId = job.OwnerUserId;
+            await RefreshJobAsync(context, job.Id, ct);
         }
     }
 
@@ -287,7 +316,7 @@ public class MaterialExtractionWorker(
             .Where(unit => unit.Status == MaterialExtractionUnitStatus.Completed)
             .Select(unit => unit.ResultJson)
             .Where(result => !string.IsNullOrWhiteSpace(result))
-            .Select(result => MaterialReportParser.Parse(result!))
+            .Select(result => MaterialReportParser.Parse(result!, requireItems: false))
             .ToList();
         if (completedReports.Count > 0)
         {
