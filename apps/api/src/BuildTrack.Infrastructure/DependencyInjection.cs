@@ -33,7 +33,10 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<UserDataRepository>();
         services.AddScoped<LegacyQuarantineWriter>();
-        services.AddHttpClient<SupabaseFileStorage>(client => client.Timeout = TimeSpan.FromSeconds(60));
+        // Request logging would write signed download links, which grant access to the file.
+        services.AddHttpClient<SupabaseFileStorage>(client => client.Timeout = TimeSpan.FromSeconds(60))
+            .RemoveAllLoggers();
+        services.AddTransient<IExtractionFileStore>(provider => provider.GetRequiredService<SupabaseFileStorage>());
         var connectionString = ResolveConnectionString(configuration);
 
         services.AddDbContext<ApplicationDbContext>(options =>

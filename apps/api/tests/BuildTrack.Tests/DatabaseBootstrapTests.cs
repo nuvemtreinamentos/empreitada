@@ -307,7 +307,8 @@ public class DatabaseBootstrapTests
                 {
                     OwnerUserId = owner,
                     JobId = job.Id, Job = job, FileName = "a.pdf", Category = "c", ContentType = "application/pdf",
-                    FileData = [1], FileHash = "h", IdempotencyHash = "unit", StorageReference = "", MaxAttempts = 3,
+                    FileData = owner == stale ? [1] : [], FileHash = "h", IdempotencyHash = "unit",
+                    StorageReference = owner == stale ? "" : "stored-file", MaxAttempts = 3,
                     Status = owner == stale ? MaterialExtractionUnitStatus.Processing : MaterialExtractionUnitStatus.Queued,
                     StartedAt = owner == stale ? DateTime.UtcNow.AddHours(-1) : null
                 });
@@ -318,6 +319,7 @@ public class DatabaseBootstrapTests
             await using var services = new ServiceCollection()
                 .AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString))
                 .AddSingleton<IMaterialReader, CompletedReader>()
+                .AddSingleton<IExtractionFileStore, SingleFileStore>()
                 .BuildServiceProvider();
             using var worker = new MaterialExtractionWorker(
                 services.GetRequiredService<IServiceScopeFactory>(), Config(new()), log);
@@ -338,6 +340,10 @@ public class DatabaseBootstrapTests
 
             Assert.Empty(log.Entries);
             Assert.Equal(2, completed);
+            await using var processed = Context(connectionString, fresh);
+            var unit = await processed.MaterialExtractionUnits.SingleAsync();
+            Assert.Equal("", unit.StorageReference);
+            Assert.Empty(unit.FileData);
         });
     }
 
@@ -431,6 +437,15 @@ public class DatabaseBootstrapTests
     {
         public Task<MaterialReport> ReadAsync(AgentInputFile file, CancellationToken ct) =>
             throw new InvalidOperationException("must not read the file again");
+    }
+
+    private sealed class SingleFileStore : IExtractionFileStore
+    {
+        public Task<string> StoreAsync(byte[] content, string contentType, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<byte[]> ReadAsync(string reference, CancellationToken ct) =>
+            reference == "stored-file" ? Task.FromResult<byte[]>([1]) : throw new InvalidOperationException(reference);
     }
 
     private sealed class CompletedReader : IMaterialReader

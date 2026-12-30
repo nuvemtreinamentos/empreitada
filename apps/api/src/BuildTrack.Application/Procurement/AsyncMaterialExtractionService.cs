@@ -39,7 +39,8 @@ public record AsyncExtractionJobDto(
 
 public class AsyncMaterialExtractionService(
     IApplicationDbContext context,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IExtractionFileStore fileStore)
 {
     public const int MaxFiles = 20;
     public const long MaxTotalBytes = 100 * 1024 * 1024;
@@ -77,20 +78,21 @@ public class AsyncMaterialExtractionService(
             .Select(unit => unit.IdempotencyHash)
             .ToHashSet(StringComparer.Ordinal);
 
-        var sentHashes = new HashSet<string>(StringComparer.Ordinal);
+        var sentFiles = new Dictionary<string, AsyncExtractionInputFile>(StringComparer.Ordinal);
         prepared = prepared
             .Where(file =>
             {
                 var unitHash = Sha256(System.Text.Encoding.UTF8.GetBytes(
                     $"{projectKey}\n{PromptVersion}\n{Sha256(file.Content)}"));
-                sentHashes.Add(unitHash);
+                sentFiles.TryAdd(unitHash, file);
                 return existingUnitHashes.Add(unitHash);
             })
             .ToList();
+        var sentHashes = sentFiles.Keys.ToHashSet(StringComparer.Ordinal);
         var retried = await RequeueAsync(existingUnits
             .Where(unit => unit.Status == MaterialExtractionUnitStatus.Failed && sentHashes.Contains(unit.IdempotencyHash))
             .Select(unit => unit.Id)
-            .ToArray(), ct);
+            .ToArray(), sentFiles, ct);
         if (prepared.Count == 0)
         {
             if (retried != null) return await ToDto(retried, ct);
@@ -133,8 +135,13 @@ public class AsyncMaterialExtractionService(
             ResultPendingReview = true
         };
 
-        context.MaterialExtractionJobs.Add(job);
+        // Nothing is queued unless every file reached the Storage.
+        var references = new List<string>();
         foreach (var file in prepared)
+            references.Add(await fileStore.StoreAsync(file.Content, file.ContentType, ct));
+
+        context.MaterialExtractionJobs.Add(job);
+        foreach (var (file, reference) in prepared.Zip(references))
         {
             context.MaterialExtractionUnits.Add(new MaterialExtractionUnit
             {
@@ -144,11 +151,10 @@ public class AsyncMaterialExtractionService(
                 FileName = file.FileName,
                 Category = file.Category,
                 ContentType = file.ContentType,
-                StorageReference = string.Empty,
+                StorageReference = reference,
                 FileHash = Sha256(file.Content),
                 IdempotencyHash = Sha256(System.Text.Encoding.UTF8.GetBytes(
                     $"{projectKey}\n{PromptVersion}\n{Sha256(file.Content)}")),
-                FileData = file.Content,
                 Status = MaterialExtractionUnitStatus.Queued,
                 Attempts = 0,
                 MaxAttempts = 3,
@@ -161,7 +167,8 @@ public class AsyncMaterialExtractionService(
     }
 
     // Sending a failed file again retries it; its hash is unique, so no new unit can be created.
-    private async Task<MaterialExtractionJob?> RequeueAsync(Guid[] unitIds, CancellationToken ct)
+    private async Task<MaterialExtractionJob?> RequeueAsync(
+        Guid[] unitIds, IReadOnlyDictionary<string, AsyncExtractionInputFile> sentFiles, CancellationToken ct)
     {
         if (unitIds.Length == 0) return null;
         var units = await context.MaterialExtractionUnits
@@ -170,6 +177,9 @@ public class AsyncMaterialExtractionService(
             .ToListAsync(ct);
         foreach (var unit in units)
         {
+            var file = sentFiles[unit.IdempotencyHash];
+            unit.StorageReference = await fileStore.StoreAsync(file.Content, file.ContentType, ct);
+            unit.FileData = [];
             unit.Status = MaterialExtractionUnitStatus.Queued;
             unit.Attempts = 0;
             unit.SessionId = null;

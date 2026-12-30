@@ -1,5 +1,6 @@
 using BuildTrack.Application.Common.Interfaces;
 using BuildTrack.Application.Procurement;
+using BuildTrack.Infrastructure.Services.Storage;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BuildTrack.Api.Controllers;
@@ -38,6 +39,7 @@ public class MaterialExtractionController(AsyncMaterialExtractionService extract
                 ct));
         }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+        catch (StorageUnavailableException ex) { return StatusCode(ex.StatusCode, new { error = ex.Message }); }
     }
 
     [HttpGet]

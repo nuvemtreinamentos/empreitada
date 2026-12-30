@@ -224,7 +224,8 @@ public class AsyncMaterialExtractionServiceTests
     {
         var owner = new AuthenticatedTestUser();
         await using var context = new ApplicationDbContext(Options, owner);
-        var service = new AsyncMaterialExtractionService(context, owner);
+        var store = new FakeFileStore();
+        var service = new AsyncMaterialExtractionService(context, owner, store);
         var files = new[]
         {
             new AsyncExtractionInputFile("planta.pdf", "Executivo", "application/pdf", "%PDF-1.7"u8.ToArray())
@@ -237,6 +238,24 @@ public class AsyncMaterialExtractionServiceTests
         Assert.Single(first.Units);
         Assert.Equal(first.Id, duplicate.Id);
         Assert.Equal(0, first.ProgressPercent);
+        Assert.Equal(1, store.Stored);
+        var queued = await context.MaterialExtractionUnits.SingleAsync(candidate => candidate.JobId == first.Id);
+        Assert.Equal("ref-1", queued.StorageReference);
+        Assert.Empty(queued.FileData);
+    }
+
+    [Fact]
+    public async Task NothingIsQueuedWhenTheFileCannotBeStored()
+    {
+        var owner = new AuthenticatedTestUser();
+        await using var context = new ApplicationDbContext(Options, owner);
+        var service = new AsyncMaterialExtractionService(context, owner, new FakeFileStore { Fail = true });
+
+        await Assert.ThrowsAsync<IOException>(() => service.StartAsync(
+            [new AsyncExtractionInputFile("planta.pdf", "Executivo", "application/pdf", "%PDF-1.7"u8.ToArray())],
+            new AsyncExtractionContext(null, "Obra", null, null, null), default));
+
+        Assert.False(await context.MaterialExtractionJobs.AnyAsync());
     }
 
     [Fact]
@@ -244,7 +263,7 @@ public class AsyncMaterialExtractionServiceTests
     {
         var owner = new AuthenticatedTestUser();
         await using var context = new ApplicationDbContext(Options, owner);
-        var service = new AsyncMaterialExtractionService(context, owner);
+        var service = new AsyncMaterialExtractionService(context, owner, new FakeFileStore());
         var files = new[]
         {
             new AsyncExtractionInputFile("corte.pdf", "Executivo", "application/pdf", "%PDF-1.7 corte"u8.ToArray())
@@ -264,6 +283,8 @@ public class AsyncMaterialExtractionServiceTests
         Assert.Equal("queued", Assert.Single(again.Units).Status);
         Assert.Equal(0, unit.Attempts);
         Assert.Null(unit.SessionId);
+        Assert.Equal("ref-2", unit.StorageReference);
+        Assert.Empty(unit.FileData);
     }
 
     [Fact]
@@ -271,7 +292,7 @@ public class AsyncMaterialExtractionServiceTests
     {
         var owner = new AuthenticatedTestUser();
         await using var context = new ApplicationDbContext(Options, owner);
-        var service = new AsyncMaterialExtractionService(context, owner);
+        var service = new AsyncMaterialExtractionService(context, owner, new FakeFileStore());
         AsyncExtractionInputFile File(string name) =>
             new(name, "Executivo", "application/pdf", System.Text.Encoding.UTF8.GetBytes("%PDF-1.7 " + name));
         var first = new AsyncExtractionContext(null, "A", null, null, null, Guid.NewGuid());
@@ -292,7 +313,7 @@ public class AsyncMaterialExtractionServiceTests
     {
         var owner = new AuthenticatedTestUser();
         await using var ownerContext = new ApplicationDbContext(Options, owner);
-        var ownerService = new AsyncMaterialExtractionService(ownerContext, owner);
+        var ownerService = new AsyncMaterialExtractionService(ownerContext, owner, new FakeFileStore());
         var job = await ownerService.StartAsync(
             [new AsyncExtractionInputFile("planta.pdf", "Executivo", "application/pdf", "%PDF-1.7"u8.ToArray())],
             new AsyncExtractionContext(null, "Obra", null, null, null),
@@ -300,8 +321,20 @@ public class AsyncMaterialExtractionServiceTests
 
         var other = new AuthenticatedTestUser();
         await using var otherContext = new ApplicationDbContext(Options, other);
-        var otherService = new AsyncMaterialExtractionService(otherContext, other);
+        var otherService = new AsyncMaterialExtractionService(otherContext, other, new FakeFileStore());
 
         Assert.Null(await otherService.GetAsync(job.Id, default));
+    }
+
+    private sealed class FakeFileStore : IExtractionFileStore
+    {
+        public int Stored { get; private set; }
+        public bool Fail { get; init; }
+
+        public Task<string> StoreAsync(byte[] content, string contentType, CancellationToken cancellationToken) =>
+            Fail ? throw new IOException("offline") : Task.FromResult($"ref-{++Stored}");
+
+        public Task<byte[]> ReadAsync(string reference, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }
