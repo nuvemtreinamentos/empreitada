@@ -46,6 +46,7 @@ import { OtherProjectsCard } from './OtherProjectsCard';
 import { MaterialReportView } from './MaterialReportView';
 import { ExtractionJobList } from './ExtractionJobList';
 import { rebalanceWeights } from '../utils/projectProgress';
+import { formatBRL, maskPhone } from '../utils/masks';
 import {
   BRAZILIAN_UFS,
   BRAZIL_MUNICIPALITIES_BY_UF,
@@ -59,7 +60,11 @@ export interface WizardFormData {
   ownerName: string;
   ownerContact: string;
   engineerName: string;
+  engineerContact: string;
   creaCau: string;
+  architectName: string;
+  architectContact: string;
+  architectRegistration: string;
   otherParticipants: ProjectParticipant[];
   state: string;
   city: string;
@@ -73,6 +78,8 @@ export interface WizardFormData {
   startDate: string;
   targetEndDate: string;
   budget: number | '';
+  laborPercent: number | '';
+  materialPercent: number | '';
   milestones: MilestoneItem[];
   initialMaterials: MaterialItem[];
   extractionReport?: MaterialReport;
@@ -150,7 +157,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
     ownerName: '',
     ownerContact: '',
     engineerName: '',
+    engineerContact: '',
     creaCau: '',
+    architectName: '',
+    architectContact: '',
+    architectRegistration: '',
     otherParticipants: [],
     state: '',
     city: '',
@@ -164,6 +175,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
     startDate: '',
     targetEndDate: '',
     budget: '',
+    laborPercent: '',
+    materialPercent: '',
     milestones: [
       { name: 'Estudo de viabilidade', weight: 1 },
       { name: 'Projetos', weight: 5 },
@@ -453,6 +466,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
 
   const totalMilestoneWeight = Math.round(formData.milestones.reduce((acc, m) => acc + m.weight, 0) * 100) / 100;
 
+  const hasCostSplit = formData.laborPercent !== '' || formData.materialPercent !== '';
+  const costSplitTotal = Math.round((Number(formData.laborPercent) + Number(formData.materialPercent)) * 100) / 100;
+
   // Material (Lista de Materiais) Actions
   const handleUpdateMaterial = (id: string, field: keyof MaterialItem, value: any) => {
     setFormData((prev) => ({
@@ -688,7 +704,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                 <span>Envolvidos no projeto</span>
               </span>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="owner-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Nome do Proprietário / Cliente</label>
                   <input
@@ -703,14 +719,15 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                   <label htmlFor="owner-contact" className="block text-[11px] font-medium text-slate-600 mb-0.5">Telefone / WhatsApp do Proprietário</label>
                   <input
                     id="owner-contact"
-                    type="text"
+                    type="tel"
                     value={formData.ownerContact}
-                    onChange={(e) => setFormData({ ...formData, ownerContact: e.target.value })}
+                    placeholder="(11) 98765-4321"
+                    onChange={(e) => setFormData({ ...formData, ownerContact: maskPhone(e.target.value) })}
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
                   />
                 </div>
-                <div>
-                  <label htmlFor="engineer-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Engenheiro / Arquiteto Responsável</label>
+                <div className="md:col-start-1">
+                  <label htmlFor="engineer-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Engenheiro Responsável</label>
                   <input
                     id="engineer-name"
                     type="text"
@@ -720,7 +737,18 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                   />
                 </div>
                 <div>
-                  <label htmlFor="engineer-registration" className="block text-[11px] font-medium text-slate-600 mb-0.5">Registro Profissional (CREA / CAU)</label>
+                  <label htmlFor="engineer-contact" className="block text-[11px] font-medium text-slate-600 mb-0.5">Telefone / WhatsApp do Engenheiro</label>
+                  <input
+                    id="engineer-contact"
+                    type="tel"
+                    value={formData.engineerContact}
+                    placeholder="(11) 98765-4321"
+                    onChange={(e) => setFormData({ ...formData, engineerContact: maskPhone(e.target.value) })}
+                    className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="engineer-registration" className="block text-[11px] font-medium text-slate-600 mb-0.5">Registro do Engenheiro (CREA)</label>
                   <input
                     id="engineer-registration"
                     type="text"
@@ -729,6 +757,23 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white font-mono"
                   />
                 </div>
+                {[
+                  { id: 'architect-name', field: 'architectName', label: 'Arquiteto Responsável' },
+                  { id: 'architect-contact', field: 'architectContact', label: 'Telefone / WhatsApp do Arquiteto', mask: maskPhone },
+                  { id: 'architect-registration', field: 'architectRegistration', label: 'Registro do Arquiteto (CAU)' },
+                ].map(({ id, field, label, mask }) => (
+                  <div key={id}>
+                    <label htmlFor={id} className="block text-[11px] font-medium text-slate-600 mb-0.5">{label}</label>
+                    <input
+                      id={id}
+                      type={mask ? 'tel' : 'text'}
+                      value={formData[field]}
+                      placeholder={mask ? '(11) 98765-4321' : undefined}
+                      onChange={(e) => setFormData({ ...formData, [field]: mask ? mask(e.target.value) : e.target.value })}
+                      className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                    />
+                  </div>
+                ))}
                 {formData.otherParticipants.map((person, index) => (
                   <div key={person.id} className="col-span-full grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-3 items-end">
                     <div>
@@ -1016,6 +1061,36 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
               />
             </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                { id: 'labor-percent', field: 'laborPercent', label: 'Percentual de Mão de Obra (%)' },
+                { id: 'material-percent', field: 'materialPercent', label: 'Percentual de Material (%)' },
+              ].map(({ id, field, label }) => (
+                <div key={id}>
+                  <label htmlFor={id} className="block text-xs font-semibold text-slate-700 mb-1">{label}</label>
+                  <input
+                    id={id}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.01}
+                    value={formData[field]}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      [field]: e.target.value === '' ? '' : Math.min(100, Math.max(0, Number(e.target.value))),
+                    })}
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 font-mono"
+                  />
+                </div>
+              ))}
+            </div>
+            {hasCostSplit && costSplitTotal !== 100 && (
+              <p role="alert" className="flex items-center gap-2 p-3 rounded-xl border bg-amber-50 border-amber-300 text-amber-900 text-xs">
+                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                A soma de mão de obra e material é {costSplitTotal}%, {costSplitTotal < 100 ? 'menor' : 'maior'} que 100%.
+              </p>
+            )}
+
             {/* Cost per square meter indicator */}
             <div className="p-4 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div>
@@ -1117,9 +1192,16 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                         </div>
                       </td>
                       <td className="p-2 whitespace-nowrap font-mono">
-                        {formData.budget !== ''
-                          ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(formData.budget) * m.weight / 100)
-                          : 'Informe o orçamento'}
+                        {formData.budget !== '' ? (
+                          <>
+                            <span>{formatBRL(Number(formData.budget) * m.weight / 100)}</span>
+                            {hasCostSplit && (
+                              <span className="block text-[10px] text-slate-500">
+                                (Mão de obra: {formatBRL(Number(formData.budget) * m.weight * Number(formData.laborPercent) / 10000)} · Material: {formatBRL(Number(formData.budget) * m.weight * Number(formData.materialPercent) / 10000)})
+                              </span>
+                            )}
+                          </>
+                        ) : 'Informe o orçamento'}
                       </td>
                       <td className="p-2 text-right">
                         <button
@@ -1897,7 +1979,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                 <span className="font-bold text-slate-900 block border-b pb-1">Identificação & Localização</span>
                 <div><strong>Obra:</strong> {formData.name}</div>
                 <div><strong>Proprietário:</strong> {formData.ownerName} ({formData.ownerContact})</div>
-                <div><strong>Resp. Técnico:</strong> {formData.engineerName} - {formData.creaCau}</div>
+                <div><strong>Engenheiro:</strong> {[formData.engineerName, formData.engineerContact, formData.creaCau].filter(Boolean).join(' · ') || 'Não informado'}</div>
+                <div><strong>Arquiteto:</strong> {[formData.architectName, formData.architectContact, formData.architectRegistration].filter(Boolean).join(' · ') || 'Não informado'}</div>
                 {formData.otherParticipants.map(person => (
                   <div key={person.id}><strong>{person.role}:</strong> {person.name}{person.contact ? ` (${person.contact})` : ''}</div>
                 ))}
@@ -1910,6 +1993,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                 <div><strong>Área Construída:</strong> {formData.totalAreaM2} m² (Lote: {formData.lotAreaM2} m² • {formData.floorsCount} pav.)</div>
                 <div><strong>Tipologia:</strong> {formData.typology}</div>
                 <div><strong>Orçamento Previsto:</strong> {formData.budget === '' ? 'Não informado' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(formData.budget)}</div>
+                {hasCostSplit && <div><strong>Composição:</strong> {Number(formData.laborPercent)}% mão de obra · {Number(formData.materialPercent)}% material</div>}
                 <div><strong>Cronograma:</strong> {formData.startDate} até {formData.targetEndDate}</div>
               </div>
             </div>

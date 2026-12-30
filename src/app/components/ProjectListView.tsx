@@ -59,6 +59,12 @@ export interface ProjectSummary {
   ownerContact?: string;
   engineerName?: string;
   creaCau?: string;
+  engineerContact?: string;
+  architectName?: string;
+  architectContact?: string;
+  architectRegistration?: string;
+  laborPercent?: number | '';
+  materialPercent?: number | '';
   otherParticipants?: ProjectParticipant[];
   lotAreaM2?: number | '';
   floorsCount?: number | '';
@@ -158,7 +164,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
             className="flex items-center gap-2 px-5 h-10 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 rounded-full text-sm font-medium transition shadow-xs cursor-pointer"
           >
             <PlusCircle className="h-4 w-4" />
-            <span>Novo Projeto (Assistente)</span>
+            <span>Novo Projeto</span>
           </button>
         </div>
       </div>

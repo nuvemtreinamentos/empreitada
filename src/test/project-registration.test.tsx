@@ -42,7 +42,8 @@ describe("Cadastro de projeto", () => {
     expect(screen.queryByText("Código Interno da Obra")).not.toBeInTheDocument();
     expect(await screen.findByLabelText(/nome do empreendimento/i)).toHaveValue("");
     expect(screen.getByLabelText(/nome do proprietário/i)).toHaveValue("");
-    expect(screen.getByLabelText(/engenheiro \/ arquiteto/i)).toHaveValue("");
+    expect(screen.getByLabelText("Engenheiro Responsável")).toHaveValue("");
+    expect(screen.getByLabelText("Arquiteto Responsável")).toHaveValue("");
 
     fireEvent.change(screen.getByLabelText(/nome do empreendimento/i), {
       target: { value: "Obra real" },
@@ -166,6 +167,29 @@ describe("Cadastro de projeto", () => {
     await waitFor(() => expect(stored()[0].materials).toMatchObject([{ name: "Cimento" }]));
     expect(stored()).toHaveLength(1);
     expect(stored()[0].pendingExtractionJobIds).toEqual([]);
+  });
+
+  it("mascara telefones, alerta composição diferente de 100% e divide o custo das etapas", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
+    const phone = await screen.findByLabelText("Telefone / WhatsApp do Engenheiro");
+    fireEvent.change(phone, { target: { value: "11987654321" } });
+    expect(phone).toHaveValue("(11) 98765-4321");
+    const architect = screen.getByLabelText("Telefone / WhatsApp do Arquiteto");
+    fireEvent.change(architect, { target: { value: "1134567890" } });
+    expect(architect).toHaveValue("(11) 3456-7890");
+
+    fireEvent.click(screen.getByRole("button", { name: /4\./ }));
+    fireEvent.change(screen.getByLabelText("Orçamento Geral Previsto (R$)"), { target: { value: "100000" } });
+    fireEvent.change(screen.getByLabelText("Percentual de Mão de Obra (%)"), { target: { value: "40" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("40%, menor que 100%");
+    fireEvent.change(screen.getByLabelText("Percentual de Material (%)"), { target: { value: "70" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("110%, maior que 100%");
+    fireEvent.change(screen.getByLabelText("Percentual de Material (%)"), { target: { value: "60" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /5\. etapas construtivas/i }));
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent(/Mão de obra: R\$\s400,00 · Material: R\$\s600,00/);
   });
 
   it("exibe precificação no corpo da página", async () => {

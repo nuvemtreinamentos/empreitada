@@ -13,7 +13,7 @@ export const translations = {
     atRisk: 'Em Risco',
     nav: {
       dashboard: 'Visão Geral',
-      onboarding: 'Novo Projeto (Assistente)',
+      onboarding: 'Novo Projeto',
       gantt: 'Cronograma & Caminho Crítico',
       procurement: 'Materiais & Suprimentos',
       crews: 'Mão de Obra & Efetivo',
@@ -73,7 +73,7 @@ export const translations = {
     projects: {
       title: 'Obras & Projetos',
       subtitle: 'Selecione uma obra para acessar o painel de controle operacional',
-      newProject: 'Nova Obra (Assistente)',
+      newProject: 'Nova Obra',
       suppliers: 'Fornecedores',
       openProject: 'Abrir Obra',
       backToProjects: '← Obras',

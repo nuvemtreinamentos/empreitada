@@ -305,7 +305,13 @@ const DashboardContent: React.FC = () => {
       ownerName: formData.ownerName,
       ownerContact: formData.ownerContact,
       engineerName: formData.engineerName,
+      engineerContact: formData.engineerContact,
       creaCau: formData.creaCau,
+      architectName: formData.architectName,
+      architectContact: formData.architectContact,
+      architectRegistration: formData.architectRegistration,
+      laborPercent: formData.laborPercent,
+      materialPercent: formData.materialPercent,
       otherParticipants: formData.otherParticipants,
       lotAreaM2: formData.lotAreaM2,
       floorsCount: formData.floorsCount,
@@ -455,7 +461,7 @@ const DashboardContent: React.FC = () => {
   ];
 
   const pageTitle = showWizard
-    ? 'Novo Projeto (Assistente)'
+    ? 'Novo Projeto'
     : currentView === 'suppliers'
       ? 'Fornecedores e cotações'
       : currentView === 'pricing'
@@ -702,11 +708,12 @@ const DashboardContent: React.FC = () => {
                   jobs={(selectedProject.pendingExtractionJobIds ?? []).map((id) => extractionJobs[id]).filter(Boolean)}
                 />
 
-                {(selectedProject.ownerName || selectedProject.engineerName || (selectedProject.otherParticipants?.length ?? 0) > 0) && (
+                {(selectedProject.ownerName || selectedProject.engineerName || selectedProject.architectName || (selectedProject.otherParticipants?.length ?? 0) > 0) && (
                   <section className="rounded-xl border border-slate-200 p-5 space-y-2" aria-label="Envolvidos no projeto">
                     <h3 className="font-bold text-slate-900">Envolvidos no projeto</h3>
                     {selectedProject.ownerName && <p className="text-sm text-slate-700">Proprietário: {selectedProject.ownerName}{selectedProject.ownerContact ? ` · ${selectedProject.ownerContact}` : ''}</p>}
-                    {selectedProject.engineerName && <p className="text-sm text-slate-700">Responsável técnico: {selectedProject.engineerName}{selectedProject.creaCau ? ` · ${selectedProject.creaCau}` : ''}</p>}
+                    {selectedProject.engineerName && <p className="text-sm text-slate-700">Engenheiro: {[selectedProject.engineerName, selectedProject.engineerContact, selectedProject.creaCau].filter(Boolean).join(' · ')}</p>}
+                    {selectedProject.architectName && <p className="text-sm text-slate-700">Arquiteto: {[selectedProject.architectName, selectedProject.architectContact, selectedProject.architectRegistration].filter(Boolean).join(' · ')}</p>}
                     {selectedProject.otherParticipants?.map(person => (
                       <p key={person.id} className="text-sm text-slate-700">{person.role}: {person.name}{person.contact ? ` · ${person.contact}` : ''}</p>
                     ))}
