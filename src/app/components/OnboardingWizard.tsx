@@ -703,8 +703,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
         })}
       </div>
 
-      <ExtractionJobList jobs={extractionJobs} />
-
+      {currentStep === 6 && <ExtractionJobList jobs={extractionJobs} />}
       {/* Step Content */}
       <div className="min-h-[380px] bg-slate-50/70 p-5 rounded-2xl border border-slate-200">
         {/* Step 1: Identificação & Responsáveis */}

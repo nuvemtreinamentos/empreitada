@@ -14,6 +14,10 @@ interface UserStore {
   ready: boolean;
   values: Map<string, string>;
   confirmed: Map<string, Document>;
+  // Keys whose server state is known. Anything else must be checked before it is written.
+  loaded: Set<string>;
+  allLoaded: boolean;
+  conflicts: Set<string>;
   references: Map<string, string>;
   changes: Change[];
   flight: Promise<void> | null;
@@ -24,8 +28,11 @@ export interface SyncStatus {
   ready: boolean;
   pending: number;
   error: string | null;
+  conflict: boolean;
   archives: number;
 }
+const SOURCE_FILES_KEY = "buildtrack_source_files";
+const INITIAL_KEYS = ["buildtrack_projects", "buildtrack_locale"];
 export class SyncError extends Error {
   constructor(message: string) {
     super(message);
@@ -38,6 +45,11 @@ const httpCauses: Record<number, string> = {
   409: "Os dados foram alterados em outra aba ou aparelho. Recarregue a página antes de editar.",
   503: "O serviço está temporariamente indisponível. Tente novamente em alguns instantes.",
 };
+class ConflictError extends SyncError {
+  constructor() {
+    super(httpCauses[409]!);
+  }
+}
 export class SupabaseSchemaRequiredError extends SyncError {
   constructor() {
     super("Não foi possível carregar todos os recursos da conta. Atualize o sistema e tente novamente. Seus dados não confirmados foram preservados.");
@@ -48,7 +60,7 @@ export class SupabaseSchemaRequiredError extends SyncError {
 let currentUserId: string | null = null;
 const stores = new Map<string, UserStore>();
 const listeners = new Set<() => void>();
-let status: SyncStatus = { ready: false, pending: 0, error: null, archives: 0 };
+let status: SyncStatus = { ready: false, pending: 0, error: null, conflict: false, archives: 0 };
 let initialProjectsHydration: Promise<void> | null = null;
 
 function notify() {
@@ -56,7 +68,8 @@ function notify() {
   status = {
     ready: store?.ready ?? false,
     pending: store?.changes.length ?? 0,
-    error: store?.error ?? null,
+    error: store?.error ?? (store?.conflicts.size ? httpCauses[409]! : null),
+    conflict: Boolean(store && !store.error && store.conflicts.size),
     archives: store?.archives ?? 0,
   };
   listeners.forEach((listener) => listener());
@@ -96,6 +109,7 @@ async function request(store: UserStore, path: string, init?: RequestInit): Prom
       if (body && typeof body === "object" && "code" in body && body.code === "SUPABASE_SCHEMA_REQUIRED")
         throw new SupabaseSchemaRequiredError();
     }
+    if (response.status === 409) throw new ConflictError();
     throw new SyncError(httpCauses[response.status] ?? "Não foi possível confirmar os dados no momento. Tente novamente.");
   }
   return response;
@@ -141,11 +155,17 @@ async function visible(store: UserStore, value: string): Promise<string> {
     return text;
   });
   if (!references.size) return value;
-  const response = await request(store, "/api/user-files/resolve", {
-    method: "POST", body: JSON.stringify({ references: [...references] }),
-  });
-  const files: unknown = await response.json();
-  if (!Array.isArray(files)) throw new Error("Resposta inválida do Supabase Storage.");
+  const pending = [...references];
+  const files = [];
+  // The API accepts at most 100 references per request.
+  for (let start = 0; start < pending.length; start += 100) {
+    const response = await request(store, "/api/user-files/resolve", {
+      method: "POST", body: JSON.stringify({ references: pending.slice(start, start + 100) }),
+    });
+    const batch: unknown = await response.json();
+    if (!Array.isArray(batch)) throw new Error("Resposta inválida do Supabase Storage.");
+    files.push(...batch);
+  }
   const urls = new Map<string, string>();
   for (const file of files) {
     if (!file || typeof file.reference !== "string" || typeof file.url !== "string")
@@ -168,33 +188,83 @@ async function write(store: UserStore, key: string, value: string): Promise<Docu
   const saved = document(await response.json());
   if (saved.key !== key || saved.value !== value) throw new Error("Gravação divergente: dados não confirmados.");
   store.confirmed.set(key, saved);
+  store.loaded.add(key);
   return saved;
+}
+// The file inventory is never displayed, so it keeps references instead of signed URLs.
+const present = (store: UserStore, key: string, value: string) =>
+  key === SOURCE_FILES_KEY ? Promise.resolve(value) : visible(store, value);
+
+async function fetchDocuments(store: UserStore, keys: readonly string[]): Promise<Document[]> {
+  const response = await request(store, `/api/user-data?keys=${encodeURIComponent(keys.join(","))}`);
+  const records: unknown = await response.json();
+  if (!Array.isArray(records)) throw new Error("Resposta inválida da persistência Supabase.");
+  return records.map(document);
+}
+
+async function loadKeys(store: UserStore, keys: readonly string[]): Promise<void> {
+  const before = new Map(keys.map((key) => [key, store.confirmed.get(key)?.revision]));
+  const records = await fetchDocuments(store, keys);
+  for (const key of keys) {
+    // A local change or a newer confirmation must not be replaced by this response.
+    const untouched = () => !store.changes.some((change) => change.key === key) &&
+      store.confirmed.get(key)?.revision === before.get(key);
+    if (!untouched()) continue;
+    const saved = records.find((record) => record.key === key);
+    if (saved) {
+      const value = await present(store, key, saved.value);
+      if (!untouched()) continue;
+      store.confirmed.set(key, saved);
+      store.values.set(key, value);
+    } else {
+      store.confirmed.delete(key);
+      store.values.delete(key);
+    }
+    store.loaded.add(key);
+  }
+}
+
+async function apply(store: UserStore, change: Change): Promise<void> {
+  if (change.value === null) {
+    const existing = store.confirmed.get(change.key);
+    if (existing) {
+      await request(store, `/api/user-data?key=${encodeURIComponent(change.key)}&expectedRevision=${encodeURIComponent(existing.revision)}`, { method: "DELETE" });
+      store.confirmed.delete(change.key);
+    }
+    return;
+  }
+  const value = await canonical(store, change.value);
+  if (!store.allLoaded && !store.loaded.has(change.key) && !store.confirmed.has(change.key)) {
+    const [remote] = await fetchDocuments(store, [change.key]);
+    // Never overwrite data this session has not seen.
+    if (remote && remote.value !== value) throw new ConflictError();
+    if (remote) store.confirmed.set(change.key, remote);
+    store.loaded.add(change.key);
+  }
+  if (store.confirmed.get(change.key)?.value !== value) await write(store, change.key, value);
+  if (store.values.get(change.key) === change.value) {
+    try {
+      store.values.set(change.key, await present(store, change.key, value));
+    } catch {
+      throw new SyncError("Os dados foram confirmados, mas não foi possível preparar os arquivos anexados. Tente sincronizar novamente.");
+    }
+  }
 }
 async function run(userId: string, store: UserStore): Promise<void> {
   if (store.flight || store.error || userId !== currentUserId) return store.flight ?? Promise.resolve();
   store.flight = Promise.resolve().then(async () => {
     try {
-      while (store.changes.length && currentUserId === userId) {
-        const change = store.changes[0];
+      while (currentUserId === userId) {
+        const change = store.changes.find((item) => !store.conflicts.has(item.key));
         if (!change) break;
-        if (change.value === null) {
-          const existing = store.confirmed.get(change.key);
-          if (existing) {
-            await request(store, `/api/user-data?key=${encodeURIComponent(change.key)}&expectedRevision=${encodeURIComponent(existing.revision)}`, { method: "DELETE" });
-            store.confirmed.delete(change.key);
-          }
-        } else {
-          const value = await canonical(store, change.value);
-          if (store.confirmed.get(change.key)?.value !== value) await write(store, change.key, value);
-          if (store.values.get(change.key) === change.value) {
-            try {
-              store.values.set(change.key, await visible(store, value));
-            } catch {
-              throw new SyncError("Os dados foram confirmados, mas não foi possível preparar os arquivos anexados. Tente sincronizar novamente.");
-            }
-          }
+        try {
+          await apply(store, change);
+          store.changes.splice(store.changes.indexOf(change), 1);
+        } catch (error) {
+          // A conflicting document stays pending without holding back the others.
+          if (!(error instanceof ConflictError)) throw error;
+          store.conflicts.add(change.key);
         }
-        store.changes.shift();
         notify();
       }
     } catch (error) {
@@ -224,6 +294,9 @@ export async function hydrateInitialProjects(userId: string, token: string): Pro
         ready: false,
         values: new Map(),
         confirmed: new Map(),
+        loaded: new Set(),
+        allLoaded: false,
+        conflicts: new Set(),
         references: new Map(),
         changes: [],
         flight: null,
@@ -236,24 +309,7 @@ export async function hydrateInitialProjects(userId: string, token: string): Pro
     const active = store;
 
     try {
-      const response = await request(active, "/api/user-data?keys=buildtrack_projects");
-      const records: unknown = await response.json();
-      if (!Array.isArray(records)) throw new Error("Resposta inválida da persistência Supabase.");
-
-      const projectRecord = records.find((record) => (
-        record &&
-        typeof record === "object" &&
-        "key" in record &&
-        record.key === "buildtrack_projects"
-      ));
-      if (projectRecord) {
-        const saved = document(projectRecord);
-        active.confirmed.set(saved.key, saved);
-        active.values.set(saved.key, await visible(active, saved.value));
-      } else {
-        active.confirmed.delete("buildtrack_projects");
-        active.values.delete("buildtrack_projects");
-      }
+      await loadKeys(active, INITIAL_KEYS);
 
       active.ready = true;
       active.error = null;
@@ -284,23 +340,7 @@ export async function loadUserStorageKeys(keys: readonly string[]): Promise<void
   if (uniqueKeys.length === 0) return;
 
   try {
-    const response = await request(store, `/api/user-data?keys=${encodeURIComponent(uniqueKeys.join(","))}`);
-    const records: unknown = await response.json();
-    if (!Array.isArray(records)) throw new Error("Resposta inválida da persistência Supabase.");
-
-    for (const record of records) {
-      const saved = document(record);
-      if (!uniqueKeys.includes(saved.key)) continue;
-      store.confirmed.set(saved.key, saved);
-      store.values.set(saved.key, await visible(store, saved.value));
-    }
-
-    for (const key of uniqueKeys) {
-      if (!records.some((record) => record && typeof record === "object" && "key" in record && record.key === key)) {
-        store.confirmed.delete(key);
-        store.values.delete(key);
-      }
-    }
+    await loadKeys(store, uniqueKeys);
     notify();
   } catch (error) {
     throw error instanceof SyncError
@@ -313,7 +353,7 @@ export async function hydrateUserStorage(userId: string, token: string, legacy: 
   setStorageUser(userId);
   let store = stores.get(userId);
   if (!store) {
-    store = { token, ready: false, values: new Map(), confirmed: new Map(), references: new Map(), changes: [], flight: null, error: null, archives: 0 };
+    store = { token, ready: false, values: new Map(), confirmed: new Map(), loaded: new Set(), allLoaded: false, conflicts: new Set(), references: new Map(), changes: [], flight: null, error: null, archives: 0 };
     stores.set(userId, store);
   }
   store.token = token;
@@ -334,9 +374,10 @@ export async function hydrateUserStorage(userId: string, token: string, legacy: 
     for (const saved of savedRecords) {
       if (!dirty.has(saved.key)) {
         active.confirmed.set(saved.key, saved);
-        active.values.set(saved.key, await visible(active, saved.value));
+        active.values.set(saved.key, await present(active, saved.key, saved.value));
       }
     }
+    active.allLoaded = true;
     const prefix = `buildtrack_user:${userId}:`;
     const keys = Array.from({ length: legacy.length }, (_, index) => legacy.key(index))
       .filter((key): key is string => Boolean(key?.startsWith(prefix)));
@@ -356,7 +397,7 @@ export async function hydrateUserStorage(userId: string, token: string, legacy: 
       const imported = active.confirmed.get(importedKey);
       if (!imported) await write(active, importedKey, value);
       else if (imported.value !== value) throw new Error("Conflito de importação: dados locais foram preservados.");
-      active.values.set(importedKey, await visible(active, value));
+      active.values.set(importedKey, await present(active, importedKey, value));
       if (legacy.getItem(fullKey) === original) legacy.removeItem(fullKey);
     }
     const unassigned = Array.from({ length: legacy.length }, (_, index) => legacy.key(index))
@@ -421,17 +462,23 @@ export function getUserStorage(_legacy?: Storage, userId: string | null = curren
     },
   };
 }
-export async function flushUserStorage(): Promise<void> {
+/** Waits for the queue; with `keys`, only those documents have to be confirmed. */
+export async function flushUserStorage(keys?: readonly string[]): Promise<void> {
   const store = currentUserId ? stores.get(currentUserId) : undefined;
   // With nothing pending, a failed load must not block sign-out or account switching.
   if (!store || (!store.changes.length && !store.flight)) return;
   await run(currentUserId!, store);
-  if (store.error || store.changes.length) throw new Error(store.error ?? "Alterações ainda não confirmadas no Supabase.");
+  const unconfirmed = store.changes.filter((change) => !keys || keys.includes(change.key));
+  if (store.error || unconfirmed.length)
+    throw new Error(store.error ?? (unconfirmed.some((change) => store.conflicts.has(change.key))
+      ? httpCauses[409]
+      : "Alterações ainda não confirmadas no Supabase."));
 }
 export async function retryUserStorage(): Promise<void> {
   const store = currentUserId ? stores.get(currentUserId) : undefined;
   if (!store) return;
   store.error = null;
+  store.conflicts.clear();
   notify();
   await flushUserStorage();
 }
@@ -448,8 +495,6 @@ export async function resolveStoredFile(source: string): Promise<string> {
 }
 export async function persistSourceFiles(files: File[], context: { projectName: string; documentType?: string; projectId?: string }): Promise<void> {
   const storage = getUserStorage();
-  const existing: unknown = JSON.parse(storage.getItem("buildtrack_source_files") || "[]");
-  if (!Array.isArray(existing)) throw new Error("Inventário de arquivos inválido.");
   const added = await Promise.all(files.map(async (file) => ({
     name: file.name,
     ...context,
@@ -460,6 +505,10 @@ export async function persistSourceFiles(files: File[], context: { projectName: 
       reader.readAsDataURL(file);
     }),
   })));
-  storage.setItem("buildtrack_source_files", JSON.stringify([...existing, ...added]));
-  await flushUserStorage();
+  // Appending needs the current inventory; no await may separate reading it from writing it.
+  await loadUserStorageKeys([SOURCE_FILES_KEY]);
+  const existing: unknown = JSON.parse(storage.getItem(SOURCE_FILES_KEY) || "[]");
+  if (!Array.isArray(existing)) throw new Error("Inventário de arquivos inválido.");
+  storage.setItem(SOURCE_FILES_KEY, JSON.stringify([...existing, ...added]));
+  await flushUserStorage([SOURCE_FILES_KEY]);
 }

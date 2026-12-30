@@ -69,7 +69,7 @@ export async function saveContractorPricingSettings(settings: ContractorPricingS
       updatedAt: new Date().toISOString()
     };
     getUserStorage().setItem(CONTRACTOR_PRICING_STORAGE_KEY, JSON.stringify(updated));
-    await flushUserStorage();
+    await flushUserStorage([CONTRACTOR_PRICING_STORAGE_KEY]);
 }
 
 export interface ProjectFinancialBreakdown {
