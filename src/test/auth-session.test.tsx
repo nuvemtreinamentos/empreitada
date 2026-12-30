@@ -132,7 +132,7 @@ describe("Sessão Supabase sem bypass", () => {
     const userDataCalls = calls
       .map(([path]) => path)
       .filter((path) => typeof path === "string" && path.startsWith("/api/user-data"));
-    expect(userDataCalls).toEqual(["/api/user-data?keys=buildtrack_projects"]);
+    expect(userDataCalls).toEqual(["/api/user-data?keys=buildtrack_projects%2Cbuildtrack_locale"]);
   });
 
   it("remove acesso imediatamente no evento de saída", async () => {

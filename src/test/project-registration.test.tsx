@@ -169,6 +169,28 @@ describe("Cadastro de projeto", () => {
     expect(stored()[0].pendingExtractionJobIds).toEqual([]);
   });
 
+  it("mostra o progresso da extração somente na aba de materiais", async () => {
+    const job = {
+      id: "job-2", status: "processing", createdAt: "", totalUnits: 2, completedUnits: 0, failedUnits: 0,
+      progressPercent: 10, resultPendingReview: true, units: [], report: null,
+    };
+    const remote = vi.mocked(api.apiFetch).getMockImplementation()!;
+    vi.mocked(api.apiFetch).mockImplementation(async (path, init) =>
+      path === "/api/material-list/extractions/job-2" ? Response.json(job) : remote(path, init));
+    getUserStorage().setItem("buildtrack_projects", JSON.stringify([{
+      id: "p1", name: "Obra com extração", milestones: [], materials: [], progress: 0, pendingExtractionJobIds: ["job-2"],
+    }]));
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
+    fireEvent.click(screen.getByText("Obra com extração"));
+    await waitFor(() => expect(vi.mocked(api.apiFetch).mock.calls.some(([path]) => path.endsWith("job-2"))).toBe(true));
+    expect(screen.queryByLabelText("Status das extrações")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /materiais & suprimentos/i }));
+    expect(await screen.findByLabelText("Status das extrações")).toBeVisible();
+  });
+
   it("mascara telefones, alerta composição diferente de 100% e divide o custo das etapas", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));

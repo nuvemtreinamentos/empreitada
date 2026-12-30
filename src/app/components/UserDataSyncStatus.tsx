@@ -1,15 +1,21 @@
-import React, { useEffect, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import { getStorageSyncStatus, subscribeStorageSync, retryUserStorage, getImportedArchives } from "../services/userStorage";
 
 export function UserDataSyncStatus() {
   const status = useSyncExternalStore(subscribeStorageSync, getStorageSyncStatus, getStorageSyncStatus);
+  const discarding = useRef(false);
   useEffect(() => {
     const preventLoss = (event: BeforeUnloadEvent) => {
-      if (getStorageSyncStatus().pending) { event.preventDefault(); event.returnValue = ""; }
+      if (getStorageSyncStatus().pending && !discarding.current) { event.preventDefault(); event.returnValue = ""; }
     };
     window.addEventListener("beforeunload", preventLoss);
     return () => window.removeEventListener("beforeunload", preventLoss);
   }, []);
+  const reload = () => {
+    if (!window.confirm("Recarregar descarta as alterações que não foram confirmadas. Continuar?")) return;
+    discarding.current = true;
+    window.location.reload();
+  };
   const exportArchives = () => {
     const file = new Blob([JSON.stringify(getImportedArchives(), null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(file);
@@ -24,9 +30,9 @@ export function UserDataSyncStatus() {
     <div className="mx-auto max-w-7xl px-4 py-2 text-sm">
       {status.error ? (
         <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-800">
-          {status.error} Não feche a página enquanto houver alterações pendentes.
-          <button className="ml-auto mt-2 block rounded border border-gray-300 bg-white px-3 py-1 text-black" onClick={() => { void retryUserStorage().catch(() => {}); }}>
-            Tentar sincronizar
+          {status.error}{status.conflict ? "" : " Não feche a página enquanto houver alterações pendentes."}
+          <button className="ml-auto mt-2 block rounded border border-gray-300 bg-white px-3 py-1 text-black" onClick={status.conflict ? reload : () => { void retryUserStorage().catch(() => {}); }}>
+            {status.conflict ? "Recarregar dados" : "Tentar sincronizar"}
           </button>
         </div>
       ) : status.pending ? (

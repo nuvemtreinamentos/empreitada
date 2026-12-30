@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
-import { getUserStorage, setStorageUser, hydrateUserStorage, flushUserStorage, getStorageSyncStatus, retryUserStorage, persistSourceFiles } from "../app/services/userStorage";
+import { getUserStorage, setStorageUser, hydrateUserStorage, hydrateInitialProjects, flushUserStorage, getStorageSyncStatus, retryUserStorage, persistSourceFiles } from "../app/services/userStorage";
 import { installRemoteDataFixture } from "./remote-data-fixture";
 
 describe("Persistência Supabase por usuário", () => {
@@ -14,6 +14,35 @@ describe("Persistência Supabase por usuário", () => {
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); setStorageUser(null); });
 
+  it("anexa arquivo e salva a obra em uma nova sessão, preservando os anexos anteriores", async () => {
+    await hydrateInitialProjects("a", "a");
+    await persistSourceFiles([new File(["1"], "antigo.pdf")], { projectName: "Obra" });
+    setStorageUser(null);
+    await hydrateInitialProjects("a", "a");
+
+    await persistSourceFiles([new File(["2"], "novo.pdf")], { projectName: "Obra" });
+    getUserStorage().setItem("buildtrack_projects", '[{"id":"obra"}]');
+    await flushUserStorage();
+
+    const stored = JSON.parse(api.users.get("a")!.get("buildtrack_source_files")!.value);
+    expect(stored.map((file: { name: string }) => file.name)).toEqual(["antigo.pdf", "novo.pdf"]);
+    expect(api.users.get("a")?.get("buildtrack_projects")?.value).toBe('[{"id":"obra"}]');
+  });
+  it("não sobrescreve dado não carregado e o conflito não trava as outras gravações", async () => {
+    await hydrateUserStorage("conflito", "conflito");
+    getUserStorage().setItem("buildtrack_crew_1", "servidor");
+    await flushUserStorage();
+    setStorageUser(null);
+    await hydrateInitialProjects("conflito", "conflito");
+
+    getUserStorage().setItem("buildtrack_crew_1", "local");
+    getUserStorage().setItem("buildtrack_projects", "[]");
+
+    await expect(flushUserStorage(["buildtrack_projects"])).resolves.toBeUndefined();
+    await expect(flushUserStorage()).rejects.toThrow("outra aba");
+    expect(getStorageSyncStatus()).toMatchObject({ conflict: true, pending: 1 });
+    expect(api.users.get("conflito")?.get("buildtrack_crew_1")?.value).toBe("servidor");
+  });
   it("persiste remotamente e não grava dados de negócio no navegador", async () => {
     await hydrateUserStorage("a", "a");
     getUserStorage().setItem("buildtrack_projects", '[{"id":"real"}]');
