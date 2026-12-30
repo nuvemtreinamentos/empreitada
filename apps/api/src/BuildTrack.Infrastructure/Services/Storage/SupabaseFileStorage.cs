@@ -50,7 +50,12 @@ public class SupabaseFileStorage(HttpClient http, IConfiguration configuration, 
         request.Content = new ByteArrayContent(bytes);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(mime);
         using var response = await SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode) throw new StorageUnavailableException("Supabase private file upload failed.", 502);
+        if (!response.IsSuccessStatusCode)
+        {
+            var reason = await response.Content.ReadAsStringAsync(ct);
+            throw new StorageUnavailableException(
+                $"Supabase private file upload failed (HTTP {(int)response.StatusCode}: {reason[..Math.Min(reason.Length, 300)]}).", 502);
+        }
         return await ResolveOneAsync(Prefix + path, ct);
     }
 
