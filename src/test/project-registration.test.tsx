@@ -192,6 +192,43 @@ describe("Cadastro de projeto", () => {
     expect(screen.getAllByRole("row")[1]).toHaveTextContent(/Mão de obra: R\$\s400,00 · Material: R\$\s600,00/);
   });
 
+  it("exige os dados do trabalhador e fornecedor e oferece a equipe na próxima obra", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    render(<App />);
+    const openWizard = async (name: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
+      fireEvent.change(await screen.findByLabelText(/nome do empreendimento/i), { target: { value: name } });
+      fireEvent.click(screen.getByRole("button", { name: /7\. equipes/i }));
+    };
+
+    await openWizard("Primeira");
+    fireEvent.click(screen.getByRole("button", { name: /adicionar trabalhador/i }));
+    fireEvent.click(screen.getByRole("button", { name: /próximo/i }));
+    expect(alert).toHaveBeenLastCalledWith(expect.stringContaining("cada trabalhador"));
+
+    const worker = within(screen.getByRole("group", { name: "Trabalhador 1" }));
+    const fill = (label: string, value: string) =>
+      fireEvent.change(worker.getByLabelText(label), { target: { value } });
+    fill("Nome *", "João");
+    fill("WhatsApp *", "11987654321");
+    fill("Função *", "Pedreiro");
+    fill("Remuneração *", "Dia");
+    fill("Valor Remuneração *", "25000");
+    expect(worker.getByLabelText("Valor Remuneração *")).toHaveDisplayValue(/250,00/);
+
+    fireEvent.click(screen.getByRole("button", { name: /adicionar fornecedor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /próximo/i }));
+    expect(alert).toHaveBeenLastCalledWith(expect.stringContaining("cada fornecedor"));
+    fireEvent.change(screen.getByLabelText("Nome do fornecedor"), { target: { value: "Concreto SA" } });
+    fireEvent.change(screen.getByLabelText("Categoria do fornecedor"), { target: { value: "Concreteira" } });
+    fireEvent.click(screen.getByRole("button", { name: /próximo/i }));
+    expect(screen.getByText("1 operários")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: /fechar cadastro/i }));
+    await openWizard("Segunda");
+    expect(within(screen.getByRole("group", { name: "Trabalhador 1" })).getByLabelText("Nome *")).toHaveValue("João");
+  });
+
   it("exibe precificação no corpo da página", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /precificação & pagamento/i }));

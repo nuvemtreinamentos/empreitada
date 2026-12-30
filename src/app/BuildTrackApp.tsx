@@ -287,7 +287,7 @@ const DashboardContent: React.FC = () => {
 
   /** Creates the project on the first call and updates it on the following ones. */
   const saveWizardProject = (formData: WizardFormData, appliedJobIds: string[]) => {
-    const totalWorkers = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
+    const totalWorkers = formData.crewTeam.length;
     const firstMilestone = formData.milestones[0]?.name || '';
     const locationStr = [formData.neighborhood, formData.city, formData.state].filter(Boolean).join(', ');
     const indexRef = [formData.referenceIndex, formData.state].filter(Boolean).join('-');

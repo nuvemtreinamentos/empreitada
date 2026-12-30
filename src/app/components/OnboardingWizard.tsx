@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
-import { persistSourceFiles } from '../services/userStorage';
+import { persistSourceFiles, getUserStorage } from '../services/userStorage';
 import {
   MaterialReport,
   startMaterialExtractionBatches,
@@ -46,7 +46,7 @@ import { OtherProjectsCard } from './OtherProjectsCard';
 import { MaterialReportView } from './MaterialReportView';
 import { ExtractionJobList } from './ExtractionJobList';
 import { rebalanceWeights } from '../utils/projectProgress';
-import { formatBRL, maskPhone } from '../utils/masks';
+import { formatBRL, maskCnpj, maskCpf, maskPhone, parseCurrencyInput } from '../utils/masks';
 import {
   BRAZILIAN_UFS,
   BRAZIL_MUNICIPALITIES_BY_UF,
@@ -128,9 +128,36 @@ export interface MaterialItem {
 
 export interface CrewItem {
   id: string;
-  trade: string;
-  count: number;
-  hourlyRate: number;
+  name: string;
+  cpf: string;
+  whatsapp: string;
+  role: string;
+  payType: string;
+  payValue: number | '';
+}
+
+const WORKER_ROLES = ['Pedreiro', 'Ajudante', 'Eletricista', 'Encanador', 'Arquiteto', 'Engenheiro', 'Mestre de Obra'];
+const PAY_TYPES = ['Hora', 'Dia', 'Semana', 'Quinzena', 'Mês', 'Empreita'];
+const SUPPLIER_CATEGORIES = [
+  'Casa de Construção', 'Concreteira', 'Aço Armado', 'Escavação (trator/caminhão)', 'Perfurações', 'Lajes', 'Outros',
+];
+
+const isCompleteWorker = (worker: CrewItem) =>
+  Boolean(worker.name?.trim() && worker.whatsapp?.replace(/\D/g, '').length >= 10 &&
+    worker.role && worker.payType && Number(worker.payValue) > 0);
+
+/** The team of the most recent project that has one, offered as the starting team of a new project. */
+function previousCrewTeam(): CrewItem[] {
+  try {
+    const projects = JSON.parse(getUserStorage().getItem('buildtrack_projects') || '[]');
+    for (const project of projects) {
+      const crew = (project.crewTeam ?? []).filter(isCompleteWorker);
+      if (crew.length) return crew.map((worker: CrewItem) => ({ ...worker, id: crypto.randomUUID() }));
+    }
+  } catch (error) {
+    console.warn('Failed to read the previous crew team:', error);
+  }
+  return [];
 }
 
 export interface SupplierItem {
@@ -142,6 +169,7 @@ export interface SupplierItem {
   contact: string;
   phone?: string;
   email?: string;
+  cnpj?: string;
 }
 
 export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, onExtractionStarted, onCancel }) => {
@@ -191,7 +219,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
     ].map((milestone) => ({ ...milestone, id: crypto.randomUUID() })),
     initialMaterials: [] as MaterialItem[],
     extractionReport: undefined as MaterialReport | undefined,
-    crewTeam: [] as CrewItem[],
+    crewTeam: previousCrewTeam(),
     preferredSuppliers: [] as SupplierItem[]
   }));
 
@@ -525,7 +553,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
     setFormData((prev) => ({
       ...prev,
       crewTeam: prev.crewTeam.map((c) =>
-        c.id === id ? { ...c, [field]: (field === 'count' || field === 'hourlyRate') ? Number(value) : value } : c
+        c.id === id ? { ...c, [field]: value } : c
       )
     }));
   };
@@ -536,7 +564,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
       ...prev,
       crewTeam: [
         ...prev.crewTeam,
-        { id: newId, trade: '', count: 0, hourlyRate: 0 }
+        { id: newId, name: '', cpf: '', whatsapp: '', role: '', payType: '', payValue: '' }
       ]
     }));
   };
@@ -548,7 +576,17 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
     }));
   };
 
-  const totalCrewCount = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
+  const totalCrewCount = formData.crewTeam.length;
+
+  const teamError = () => {
+    if (!formData.crewTeam.every(isCompleteWorker)) {
+      return 'Informe nome, WhatsApp com DDD, função, remuneração e valor de cada trabalhador ou remova o registro.';
+    }
+    if (formData.preferredSuppliers.some((supplier) => !supplier.name.trim() || !supplier.category)) {
+      return 'Informe o nome e a categoria de cada fornecedor ou remova o registro.';
+    }
+    return null;
+  };
 
   // Supplier Actions
   const handleUpdateSupplier = (id: string, field: keyof SupplierItem, value: any) => {
@@ -590,6 +628,10 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
   const nextStep = () => {
     if (currentStep === 1 && !formData.name.trim()) {
       alert('Informe o nome da obra.');
+      return;
+    }
+    if (currentStep === 7 && teamError()) {
+      alert(teamError());
       return;
     }
     if (currentStep === 6) void startExtraction();
@@ -1808,51 +1850,54 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                   className="flex items-center space-x-1 px-2.5 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Adicionar Especialidade</span>
+                  <span>Adicionar Trabalhador</span>
                 </button>
               </div>
 
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {formData.crewTeam.map((c) => (
+              <div className="space-y-2">
+                {formData.crewTeam.map((c, index) => (
                   <div
                     key={c.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
+                    role="group"
+                    aria-label={`Trabalhador ${index + 1}`}
+                    className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end p-3 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
                   >
-                    <div className="sm:col-span-5">
-                      <input
-                        type="text"
-                        value={c.trade}
-                        onChange={(e) => handleUpdateCrew(c.id, 'trade', e.target.value)}
-                        className="w-full px-2.5 py-1 bg-slate-50 border rounded-lg focus:bg-white"
-                        placeholder="Função (ex: Pedreiro)"
-                      />
-                    </div>
-                    <div className="sm:col-span-3 flex items-center space-x-1">
-                      <input
-                        type="number"
-                        value={c.count}
-                        onChange={(e) => handleUpdateCrew(c.id, 'count', e.target.value)}
-                        className="w-16 px-2 py-1 text-center bg-slate-50 border rounded-lg focus:bg-white font-bold"
-                        min={1}
-                      />
-                      <span className="text-slate-500 text-[11px]">prof.</span>
-                    </div>
-                    <div className="sm:col-span-3 flex items-center space-x-1">
-                      <span className="text-slate-400 text-[10px]">R$</span>
-                      <input
-                        type="number"
-                        value={c.hourlyRate}
-                        onChange={(e) => handleUpdateCrew(c.id, 'hourlyRate', e.target.value)}
-                        className="w-16 px-2 py-1 text-right bg-slate-50 border rounded-lg focus:bg-white font-mono"
-                        min={1}
-                      />
-                      <span className="text-slate-500 text-[11px]">/hora</span>
-                    </div>
-                    <div className="sm:col-span-1 text-center">
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>Nome *</span>
+                      <input value={c.name} onChange={(e) => handleUpdateCrew(c.id, 'name', e.target.value)} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white" />
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>CPF</span>
+                      <input inputMode="numeric" value={c.cpf} placeholder="000.000.000-00" onChange={(e) => handleUpdateCrew(c.id, 'cpf', maskCpf(e.target.value))} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white" />
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>WhatsApp *</span>
+                      <input type="tel" value={c.whatsapp} placeholder="(11) 98765-4321" onChange={(e) => handleUpdateCrew(c.id, 'whatsapp', maskPhone(e.target.value))} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white" />
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>Função *</span>
+                      <select value={c.role} onChange={(e) => handleUpdateCrew(c.id, 'role', e.target.value)} className="w-full px-2 py-1.5 bg-slate-50 border rounded-lg focus:bg-white">
+                        <option value="">Selecione</option>
+                        {WORKER_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>Remuneração *</span>
+                      <select value={c.payType} onChange={(e) => handleUpdateCrew(c.id, 'payType', e.target.value)} className="w-full px-2 py-1.5 bg-slate-50 border rounded-lg focus:bg-white">
+                        <option value="">Selecione</option>
+                        {PAY_TYPES.map((payType) => <option key={payType} value={payType}>{payType}</option>)}
+                      </select>
+                    </label>
+                    <div className="flex items-end gap-2">
+                      <label className="flex-1 space-y-0.5 text-[11px] font-medium text-slate-600">
+                        <span>Valor Remuneração *</span>
+                        <input inputMode="numeric" value={c.payValue === '' ? '' : formatBRL(c.payValue)} placeholder="R$ 0,00" onChange={(e) => handleUpdateCrew(c.id, 'payValue', parseCurrencyInput(e.target.value))} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white font-mono" />
+                      </label>
                       <button
                         type="button"
+                        aria-label={`Remover trabalhador ${index + 1}`}
                         onClick={() => handleRemoveCrew(c.id)}
-                        className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded transition"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1899,24 +1944,38 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                     <div className="sm:col-span-3">
                       <input
                         type="text"
+                        aria-label="Nome do fornecedor"
                         value={s.name}
                         onChange={(e) => handleUpdateSupplier(s.id, 'name', e.target.value)}
                         className="w-full px-2.5 py-1 bg-slate-50 border rounded-lg focus:bg-white"
                         placeholder="Nome da empresa / loja"
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <input
-                        type="text"
+                    <div className="sm:col-span-3">
+                      <select
+                        aria-label="Categoria do fornecedor"
                         value={s.category}
                         onChange={(e) => handleUpdateSupplier(s.id, 'category', e.target.value)}
                         className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
-                        placeholder="Categoria (ex: Aço)"
+                      >
+                        <option value="">Categoria *</option>
+                        {SUPPLIER_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <input
+                        aria-label="CNPJ do fornecedor"
+                        inputMode="numeric"
+                        value={s.cnpj ?? ''}
+                        onChange={(e) => handleUpdateSupplier(s.id, 'cnpj', maskCnpj(e.target.value))}
+                        className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
+                        placeholder="CNPJ (opcional)"
                       />
                     </div>
-                    <div className="sm:col-span-1 flex items-center space-x-1">
+                    <div className="sm:col-span-3 flex items-center space-x-1">
                       <input
                         type="number"
+                        aria-label="Prazo de entrega em dias"
                         value={s.leadTimeDays}
                         onChange={(e) => handleUpdateSupplier(s.id, 'leadTimeDays', e.target.value)}
                         className="w-12 px-1.5 py-1 text-center bg-slate-50 border rounded-lg focus:bg-white font-mono"
@@ -1924,20 +1983,20 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                       />
                       <span className="text-slate-500 text-[10px]">dias</span>
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-5">
                       <input
                         type="tel"
                         value={s.phone ?? (s.contactChannel === 'WhatsApp' ? s.contact : '')}
                         onChange={(e) => {
-                          handleUpdateSupplier(s.id, 'phone', e.target.value);
-                          handleUpdateSupplier(s.id, 'contact', e.target.value);
+                          handleUpdateSupplier(s.id, 'phone', maskPhone(e.target.value));
+                          handleUpdateSupplier(s.id, 'contact', maskPhone(e.target.value));
                           handleUpdateSupplier(s.id, 'contactChannel', 'WhatsApp');
                         }}
                         className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
                         placeholder="Telefone"
                       />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-6">
                       <input
                         type="email"
                         value={s.email ?? (s.contactChannel === 'Email' ? s.contact : '')}
@@ -2014,7 +2073,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
               <div className="p-2 bg-slate-50 rounded-lg">
                 <span className="text-[10px] text-slate-500 block">Efetivo de Campo</span>
                 <span className="font-bold text-slate-800 text-sm">{totalCrewCount} operários</span>
-                <span className="text-[10px] text-slate-500 block">{formData.crewTeam.length} especialidades</span>
+                <span className="text-[10px] text-slate-500 block">{new Set(formData.crewTeam.map((c) => c.role).filter(Boolean)).size} funções</span>
               </div>
             </div>
           </div>
@@ -2056,6 +2115,11 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
               if (!formData.city.trim() || !formData.state.trim()) {
                 alert('Informe cidade e estado no cadastro da obra.');
                 setCurrentStep(2);
+                return;
+              }
+              if (teamError()) {
+                alert(teamError());
+                setCurrentStep(7);
                 return;
               }
               // Files attached without leaving step 6 through "Próximo" are sent here.

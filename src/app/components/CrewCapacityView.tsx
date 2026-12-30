@@ -48,7 +48,10 @@ export const CrewCapacityView: React.FC<CrewCapacityViewProps> = ({
     } catch {
       // ignore
     }
-    return [];
+    // A project never opened here starts with the team informed in its registration.
+    return (project?.crewTeam ?? [])
+      .filter((member) => member.name)
+      .map((member) => ({ id: member.id, name: member.name, role: member.role, status: 'allocated' as const }));
   });
 
   const [filterStatus, setFilterStatus] = useState<'all' | 'available' | 'allocated'>('available');

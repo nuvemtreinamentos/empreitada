@@ -168,10 +168,10 @@ export const isJobFinished = (job: MaterialExtractionJobStatus): boolean =>
   ['completed', 'partial', 'failed'].includes(job.status);
 
 /** Adds a finished job's materials and report; applying the same job again changes nothing. */
-export function applyExtractionJob<T extends { materials: MaterialItem[]; report?: MaterialReport }>(
+export function applyExtractionJob<T extends { materials: MaterialItem[]; report?: MaterialReport | undefined }>(
   current: T,
   job: MaterialExtractionJobStatus,
-): { materials: MaterialItem[]; report?: MaterialReport; summary: string | null } {
+): { materials: MaterialItem[]; report?: MaterialReport | undefined; summary: string | null } {
   if (!['completed', 'partial'].includes(job.status) || !job.report) {
     return { materials: current.materials, report: current.report, summary: null };
   }
