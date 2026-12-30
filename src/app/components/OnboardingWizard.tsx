@@ -593,7 +593,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
     setFormData((prev) => ({
       ...prev,
       preferredSuppliers: prev.preferredSuppliers.map((s) =>
-        s.id === id ? { ...s, [field]: field === 'leadTimeDays' ? Number(value) : value } : s
+        s.id === id ? { ...s, [field]: value } : s
       )
     }));
   };
@@ -1940,7 +1940,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                     key={s.id}
                     className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
                   >
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-4">
                       <input
                         type="text"
                         aria-label="Nome do fornecedor"
@@ -1950,7 +1950,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                         placeholder="Nome da empresa / loja"
                       />
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-4">
                       <select
                         aria-label="Categoria do fornecedor"
                         value={s.category}
@@ -1961,7 +1961,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                         {SUPPLIER_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
                       </select>
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-4">
                       <input
                         aria-label="CNPJ do fornecedor"
                         inputMode="numeric"
@@ -1970,17 +1970,6 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
                         className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
                         placeholder="CNPJ (opcional)"
                       />
-                    </div>
-                    <div className="sm:col-span-3 flex items-center space-x-1">
-                      <input
-                        type="number"
-                        aria-label="Prazo de entrega em dias"
-                        value={s.leadTimeDays}
-                        onChange={(e) => handleUpdateSupplier(s.id, 'leadTimeDays', e.target.value)}
-                        className="w-12 px-1.5 py-1 text-center bg-slate-50 border rounded-lg focus:bg-white font-mono"
-                        min={1}
-                      />
-                      <span className="text-slate-500 text-[10px]">dias</span>
                     </div>
                     <div className="sm:col-span-5">
                       <input

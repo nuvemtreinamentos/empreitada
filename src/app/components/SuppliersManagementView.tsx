@@ -718,13 +718,15 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
 
                     {/* Quick Specs */}
                     <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Prazo Médio</span>
-                        <span className="font-bold text-slate-800 flex items-center space-x-1">
-                          <Clock className="h-3 w-3 text-amber-500" />
-                          <span>{supplier.leadTimeDays > 0 ? `${supplier.leadTimeDays} ${supplier.leadTimeDays === 1 ? 'dia útil' : 'dias úteis'}` : 'Não informado'}</span>
-                        </span>
-                      </div>
+                      {supplier.leadTimeDays > 0 && (
+                        <div>
+                          <span className="text-[10px] text-slate-400 block">Prazo Médio</span>
+                          <span className="font-bold text-slate-800 flex items-center space-x-1">
+                            <Clock className="h-3 w-3 text-amber-500" />
+                            <span>{`${supplier.leadTimeDays} ${supplier.leadTimeDays === 1 ? 'dia útil' : 'dias úteis'}`}</span>
+                          </span>
+                        </div>
+                      )}
                       <div>
                         <span className="text-[10px] text-slate-400 block">Condição Comercial</span>
                         <span className="font-bold text-slate-800 truncate block" title={supplier.paymentTerms}>
@@ -1428,27 +1430,15 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Prazo Médio de Entrega (dias)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={supplierFormData.leadTimeDays ?? 0}
-                    onChange={(e) => setSupplierFormData({ ...supplierFormData, leadTimeDays: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:bg-white"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Condições de Pagamento</label>
-                  <input
-                    type="text"
-                    value={supplierFormData.paymentTerms || ''}
-                    onChange={(e) => setSupplierFormData({ ...supplierFormData, paymentTerms: e.target.value })}
-                    placeholder="Ex: 28 DDL ou À vista com desc."
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:bg-white"
-                  />
-                </div>
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">Condições de Pagamento</label>
+                <input
+                  type="text"
+                  value={supplierFormData.paymentTerms || ''}
+                  onChange={(e) => setSupplierFormData({ ...supplierFormData, paymentTerms: e.target.value })}
+                  placeholder="Ex: 28 DDL ou À vista com desc."
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:bg-white"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

@@ -700,6 +700,18 @@ const DashboardContent: React.FC = () => {
                   </div>
                 </div>
 
+                {(selectedProject.ownerName || selectedProject.engineerName || selectedProject.architectName || (selectedProject.otherParticipants?.length ?? 0) > 0) && (
+                  <section className="rounded-xl border border-slate-200 p-5 space-y-2" aria-label="Envolvidos no projeto">
+                    <h3 className="font-bold text-slate-900">Envolvidos no projeto</h3>
+                    {selectedProject.ownerName && <p className="text-sm text-slate-700">Proprietário: {selectedProject.ownerName}{selectedProject.ownerContact ? ` · ${selectedProject.ownerContact}` : ''}</p>}
+                    {selectedProject.engineerName && <p className="text-sm text-slate-700">Engenheiro: {[selectedProject.engineerName, selectedProject.engineerContact, selectedProject.creaCau].filter(Boolean).join(' · ')}</p>}
+                    {selectedProject.architectName && <p className="text-sm text-slate-700">Arquiteto: {[selectedProject.architectName, selectedProject.architectContact, selectedProject.architectRegistration].filter(Boolean).join(' · ')}</p>}
+                    {selectedProject.otherParticipants?.map(person => (
+                      <p key={person.id} className="text-sm text-slate-700">{person.role}: {person.name}{person.contact ? ` · ${person.contact}` : ''}</p>
+                    ))}
+                  </section>
+                )}
+
                 {/* Metric Summary Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   {(() => {
@@ -820,10 +832,20 @@ const DashboardContent: React.FC = () => {
               />
             )}
             {activeTab === 'procurement' && (
-              <ProcurementQueueView
-                project={selectedProject}
-                onUpdateMaterials={(mats, report) => handleUpdateProjectMaterials(selectedProject.id, mats, report)}
-              />
+              <>
+                {selectedProject.extractionError && (
+                  <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    {selectedProject.extractionError}
+                  </p>
+                )}
+                <ExtractionJobList
+                  jobs={(selectedProject.pendingExtractionJobIds ?? []).map((id) => extractionJobs[id]).filter(Boolean)}
+                />
+                <ProcurementQueueView
+                  project={selectedProject}
+                  onUpdateMaterials={(mats, report) => handleUpdateProjectMaterials(selectedProject.id, mats, report)}
+                />
+              </>
             )}
             {activeTab === 'crews' && (
               <CrewCapacityView
