@@ -5,6 +5,7 @@ import App from "../app/BuildTrackApp";
 import { rebalanceWeights } from "../app/utils/projectProgress";
 import { setStorageUser, getUserStorage, hydrateUserStorage, getStorageSyncStatus } from "../app/services/userStorage";
 import { installRemoteDataFixture } from "./remote-data-fixture";
+import * as api from "../app/services/apiClient";
 
 vi.mock("../app/context/AuthContext", () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -123,6 +124,48 @@ describe("Cadastro de projeto", () => {
         /Arquiteta: Beatriz.*contato real/,
       ),
     ).toBeVisible();
+  });
+
+  it("cria a obra na etapa 1 e extrai em segundo plano ao avançar da lista de materiais", async () => {
+    const job = {
+      id: "job-1", status: "completed", createdAt: "", totalUnits: 1, completedUnits: 1, failedUnits: 0,
+      progressPercent: 100, resultPendingReview: true, units: [],
+      report: {
+        documentos: [], especificacoes: [], divergencias: [], itens_nao_quantificados: [],
+        itens: [{ descricao: "Cimento", quantidade: 4, unidade: "sc", papel: "compra" }],
+      },
+    };
+    const remote = vi.mocked(api.apiFetch).getMockImplementation()!;
+    let release!: () => void;
+    const uploaded = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(api.apiFetch).mockImplementation(async (path, init) => {
+      if (path === "/api/material-list/extractions") {
+        await uploaded;
+        return Response.json({ ...job, status: "queued", report: null }, { status: 202 });
+      }
+      if (path === "/api/material-list/extractions/job-1") return Response.json(job);
+      return remote(path, init);
+    });
+    const stored = () => JSON.parse(getUserStorage().getItem("buildtrack_projects") || "[]");
+
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
+    fireEvent.change(await screen.findByLabelText(/nome do empreendimento/i), { target: { value: "Obra cedo" } });
+    fireEvent.click(screen.getByRole("button", { name: /próximo/i }));
+    expect(stored()).toMatchObject([{ name: "Obra cedo" }]);
+
+    fireEvent.click(screen.getByRole("button", { name: /6\. /i }));
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["%PDF-1.7"], "planta.pdf", { type: "application/pdf" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /próximo/i }));
+    expect(screen.getByText(/equipes & mão de obra de campo/i)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: /fechar cadastro/i }));
+    release();
+    await waitFor(() => expect(stored()[0].materials).toMatchObject([{ name: "Cimento" }]));
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0].pendingExtractionJobIds).toEqual([]);
   });
 
   it("exibe precificação no corpo da página", async () => {

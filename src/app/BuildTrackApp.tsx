@@ -17,7 +17,14 @@ import { AuthModal } from './components/AuthModal';
 import { AccountDataError } from './components/AccountDataError';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { getStoredContractorPricingSettings } from './types/contractorPricing';
-import type { MaterialReport } from './services/materialExtraction';
+import {
+  applyExtractionJob,
+  getMaterialExtractionJob,
+  isJobFinished,
+  MaterialExtractionJobStatus,
+  MaterialReport,
+} from './services/materialExtraction';
+import { ExtractionJobList } from './components/ExtractionJobList';
 import { calculateExecutedProgress } from './utils/projectProgress';
 import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
@@ -71,6 +78,7 @@ const DashboardContent: React.FC = () => {
   const [reportRequested, setShowReport] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [loadingPageKeys, setLoadingPageKeys] = useState(false);
+  const [extractionJobs, setExtractionJobs] = useState<Record<string, MaterialExtractionJobStatus>>({});
   const showWizard = authenticated && wizardRequested;
   const showReport = authenticated && reportRequested;
   const loadPageKeys = async (keys: string[]) => {
@@ -202,14 +210,94 @@ const DashboardContent: React.FC = () => {
     void loadPageKeys(keys).then(() => setActiveTab(tab));
   };
 
-  const handleCreateProject = async (formData: WizardFormData) => {
+  // Extraction runs after the screen that started it may be gone, so these read the stored projects.
+  const readStoredProjects = (): ProjectSummary[] => {
+    try {
+      const saved = JSON.parse(userStorage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const storeProjects = (updated: ProjectSummary[]) => {
+    setProjects(updated);
+    setSelectedProject((previous) => previous ? updated.find((item) => item.id === previous.id) ?? null : null);
+    try {
+      userStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to store projects:', e);
+    }
+  };
+
+  const updateProject = (projectId: string, change: (project: ProjectSummary) => ProjectSummary) => {
+    const stored = readStoredProjects();
+    if (!stored.some((item) => item.id === projectId)) return;
+    storeProjects(stored.map((item) => (item.id === projectId ? change(item) : item)));
+  };
+
+  const handleExtractionStarted = (projectId: string, jobIds: string[], error?: string) => {
+    updateProject(projectId, (project) => ({
+      ...project,
+      pendingExtractionJobIds: [...new Set([...(project.pendingExtractionJobIds ?? []), ...jobIds])],
+      extractionError: error,
+    }));
+  };
+
+  const pendingJobIds = projects.flatMap((project) => project.pendingExtractionJobIds ?? []).join(',');
+
+  useEffect(() => {
+    // While the wizard is open it applies the results itself.
+    if (!authenticated || showWizard || !pendingJobIds) return;
+    let active = true;
+    const refresh = async () => {
+      for (const jobId of pendingJobIds.split(',')) {
+        try {
+          const job = await getMaterialExtractionJob(jobId);
+          if (!active) return;
+          if (job) setExtractionJobs((previous) => ({ ...previous, [jobId]: job }));
+          if (job && !isJobFinished(job)) continue;
+          const owner = readStoredProjects().find((item) => item.pendingExtractionJobIds?.includes(jobId));
+          if (!owner) continue;
+          updateProject(owner.id, (project) => {
+            const applied = job && applyExtractionJob(
+              { materials: project.materials ?? [], report: project.extractionReport }, job);
+            return {
+              ...project,
+              materials: applied ? applied.materials : project.materials,
+              extractionReport: applied ? applied.report : project.extractionReport,
+              pendingExtractionJobIds: project.pendingExtractionJobIds?.filter((id) => id !== jobId),
+              extractionError: job?.status === 'failed'
+                ? 'Um lote de arquivos não pôde ser processado. Envie-os novamente pela lista de materiais.'
+                : project.extractionError,
+            };
+          });
+        } catch (error) {
+          console.error('Failed to refresh material extraction job:', error);
+        }
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [authenticated, showWizard, pendingJobIds]);
+
+  /** Creates the project on the first call and updates it on the following ones. */
+  const saveWizardProject = (formData: WizardFormData, appliedJobIds: string[]) => {
     const totalWorkers = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
     const firstMilestone = formData.milestones[0]?.name || '';
     const locationStr = [formData.neighborhood, formData.city, formData.state].filter(Boolean).join(', ');
     const indexRef = [formData.referenceIndex, formData.state].filter(Boolean).join('-');
-    const projectId = crypto.randomUUID();
+    const projectId = formData.draftId;
+    const stored = readStoredProjects();
+    const existing = stored.find((item) => item.id === projectId);
 
     const newProject: ProjectSummary = {
+      pendingExtractionJobIds: existing?.pendingExtractionJobIds?.filter((id) => !appliedJobIds.includes(id)),
+      extractionError: existing?.extractionError,
       id: projectId,
       name: formData.name.trim(),
       code: `OBR-${projectId.slice(0, 8).toUpperCase()}`,
@@ -248,9 +336,15 @@ const DashboardContent: React.FC = () => {
       preferredSuppliers: formData.preferredSuppliers || []
     };
 
-    const updatedProjects = [newProject, ...projects];
+    storeProjects(existing
+      ? stored.map((item) => (item.id === projectId ? newProject : item))
+      : [newProject, ...stored]);
+    return newProject;
+  };
+
+  const handleCreateProject = async (formData: WizardFormData, appliedJobIds: string[]) => {
+    const newProject = saveWizardProject(formData, appliedJobIds);
     try {
-      userStorage.setItem(STORAGE_KEY, JSON.stringify(updatedProjects));
       await flushUserStorage();
     } catch (e) {
       console.error('Failed to confirm project in Supabase:', e);
@@ -258,7 +352,6 @@ const DashboardContent: React.FC = () => {
       return;
     }
 
-    setProjects(updatedProjects);
     setShowWizard(false);
     setSelectedProject(newProject);
     setActiveTab('dashboard');
@@ -513,6 +606,8 @@ const DashboardContent: React.FC = () => {
             <div className="min-w-0 p-4 sm:p-6">
         {showWizard ? (
           <OnboardingWizard
+            onSave={saveWizardProject}
+            onExtractionStarted={handleExtractionStarted}
             onComplete={handleCreateProject}
             onCancel={() => setShowWizard(false)}
           />
@@ -597,6 +692,15 @@ const DashboardContent: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                {selectedProject.extractionError && (
+                  <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    {selectedProject.extractionError}
+                  </p>
+                )}
+                <ExtractionJobList
+                  jobs={(selectedProject.pendingExtractionJobIds ?? []).map((id) => extractionJobs[id]).filter(Boolean)}
+                />
 
                 {(selectedProject.ownerName || selectedProject.engineerName || (selectedProject.otherParticipants?.length ?? 0) > 0) && (
                   <section className="rounded-xl border border-slate-200 p-5 space-y-2" aria-label="Envolvidos no projeto">

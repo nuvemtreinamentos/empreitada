@@ -23,11 +23,10 @@ import { ProjectSummary } from './ProjectListView';
 import { persistSourceFiles } from '../services/userStorage';
 import {
   MaterialReport,
-  startMaterialExtraction,
-  listMaterialExtractionJobs,
-  summarizeExtraction,
-  toMaterialItems,
-  withProjectTypes,
+  startMaterialExtractionBatches,
+  getMaterialExtractionJob,
+  applyExtractionJob,
+  isJobFinished,
   MaterialExtractionJobStatus,
 } from '../services/materialExtraction';
 import { MaterialReportView } from './MaterialReportView';
@@ -88,13 +87,18 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
   const [applyMode, setApplyMode] = useState<'replace' | 'append'>('replace');
   const [extractionJobs, setExtractionJobs] = useState<MaterialExtractionJobStatus[]>([]);
 
+  const activeJobIds = extractionJobs.filter((job) => !isJobFinished(job)).map((job) => job.id).join(',');
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !activeJobIds) return;
     let active = true;
     const refresh = async () => {
       try {
-        const jobs = await listMaterialExtractionJobs(project.id);
-        if (active) setExtractionJobs(jobs);
+        const jobs = await Promise.all(activeJobIds.split(',').map(getMaterialExtractionJob));
+        if (active) {
+          setExtractionJobs((previous) =>
+            previous.map((job) => jobs.find((item) => item?.id === job.id) ?? job));
+        }
       } catch (error) {
         console.error('Failed to refresh material extraction jobs:', error);
       }
@@ -105,19 +109,24 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
       active = false;
       window.clearInterval(interval);
     };
-  }, [isOpen, project.id]);
+  }, [isOpen, activeJobIds]);
+
+  // Changes only when some job brings new results, so polling does not undo the user's edits.
+  const resultsKey = extractionJobs
+    .filter((job) => ['completed', 'partial'].includes(job.status) && job.report)
+    .map((job) => `${job.id}:${job.completedUnits}`)
+    .join(',');
 
   useEffect(() => {
-    const completed = extractionJobs.find(
-      (job) => ['completed', 'partial'].includes(job.status) && job.report,
+    if (!resultsKey) return;
+    const combined = extractionJobs.reduce<{ materials: MaterialItem[]; report?: MaterialReport }>(
+      (current, job) => applyExtractionJob(current, job),
+      { materials: [] },
     );
-    if (!completed?.report) return;
-    const report = withProjectTypes(completed.report, completed.units);
-    const items = toMaterialItems(report);
-    setExtractionReport(report);
-    setExtractedItems(items);
-    setExtractionFeedback(summarizeExtraction(report, items.length));
-  }, [extractionJobs]);
+    setExtractionReport(combined.report ?? null);
+    setExtractedItems(combined.materials);
+    setExtractionFeedback(`${combined.materials.length} materiais extraídos. Revise antes de aplicar.`);
+  }, [resultsKey]);
 
   if (!isOpen) return null;
 
@@ -239,17 +248,20 @@ export const MaterialAiExtractionModal: React.FC<MaterialAiExtractionModalProps>
         projectName: project.name, projectId: project.id,
       });
 
-      const job = await startMaterialExtraction(files, {
+      // These projects live only in the user's storage, so the API knows them as drafts.
+      const { jobs, rejected, error } = await startMaterialExtractionBatches(files, {
+        draftId: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(project.id) ? project.id : undefined,
         projectName: project.name,
         typology: project.typology,
         totalAreaM2: Number(project.areaSqm) || null,
-        projectId: project.id,
       });
-      setExtractionJobs((previous) => [job, ...previous.filter((item) => item.id !== job.id)]);
-      setExtractionFeedback('A extração foi iniciada em segundo plano.');
+      setExtractionJobs(jobs);
+      setExtractionFeedback(error
+        ? `⚠️ ${rejected.length} arquivo(s) não foram enviados: ${error}`
+        : 'A extração foi iniciada em segundo plano.');
     } catch (e) {
       console.error('Extraction failed:', e);
-      setExtractionFeedback('⚠️ Não foi possível processar os materiais no momento. Tente novamente.');
+      setExtractionFeedback('⚠️ Não foi possível salvar os arquivos para processamento. Tente novamente.');
     }
     setIsExtractingMaterials(false);
   };

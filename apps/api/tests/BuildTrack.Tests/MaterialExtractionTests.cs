@@ -267,6 +267,27 @@ public class AsyncMaterialExtractionServiceTests
     }
 
     [Fact]
+    public async Task EachDraftProjectExtractsItsOwnFilesAndResendingReturnsTheirJob()
+    {
+        var owner = new AuthenticatedTestUser();
+        await using var context = new ApplicationDbContext(Options, owner);
+        var service = new AsyncMaterialExtractionService(context, owner);
+        AsyncExtractionInputFile File(string name) =>
+            new(name, "Executivo", "application/pdf", System.Text.Encoding.UTF8.GetBytes("%PDF-1.7 " + name));
+        var first = new AsyncExtractionContext(null, "A", null, null, null, Guid.NewGuid());
+        var second = first with { DraftId = Guid.NewGuid() };
+
+        var original = await service.StartAsync([File("a.pdf")], first, default);
+        var later = await service.StartAsync([File("b.pdf")], first, default);
+        var otherProject = await service.StartAsync([File("a.pdf")], second, default);
+        var resent = await service.StartAsync([File("a.pdf")], first, default);
+
+        Assert.NotEqual(original.Id, otherProject.Id);
+        Assert.NotEqual(original.Id, later.Id);
+        Assert.Equal(original.Id, resent.Id);
+    }
+
+    [Fact]
     public async Task JobBelongsOnlyToItsAuthenticatedOwner()
     {
         var owner = new AuthenticatedTestUser();

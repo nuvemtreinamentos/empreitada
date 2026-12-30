@@ -1,5 +1,5 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../i18n/LanguageContext';
 import {
   CheckCircle2,
@@ -34,13 +34,11 @@ import { PdfViewerModal } from './PdfViewerModal';
 import { persistSourceFiles } from '../services/userStorage';
 import {
   MaterialReport,
-  startMaterialExtraction,
-  listMaterialExtractionJobs,
+  startMaterialExtractionBatches,
+  getMaterialExtractionJob,
+  applyExtractionJob,
+  isJobFinished,
   MaterialExtractionJobStatus,
-  mergeMaterialReports,
-  summarizeExtraction,
-  toMaterialItems,
-  withProjectTypes,
 } from '../services/materialExtraction';
 import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
 import { EditableMaterialTable, MaterialGroups } from './MaterialGroups';
@@ -54,6 +52,8 @@ import {
 } from '../../data/brazilMunicipalities';
 
 export interface WizardFormData {
+  /** Becomes the project id, so the project can be saved from the first step on. */
+  draftId: string;
   name: string;
   description: string;
   ownerName: string;
@@ -88,7 +88,10 @@ export interface ProjectParticipant {
 }
 
 interface WizardProps {
-  onComplete: (projectData: WizardFormData) => void;
+  /** `appliedJobIds` are the extractions whose results are already part of the data. */
+  onSave: (projectData: WizardFormData, appliedJobIds: string[]) => void;
+  onComplete: (projectData: WizardFormData, appliedJobIds: string[]) => void;
+  onExtractionStarted: (projectId: string, jobIds: string[], error?: string) => void;
   onCancel: () => void;
 }
 
@@ -134,13 +137,14 @@ export interface SupplierItem {
   email?: string;
 }
 
-export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }) => {
+export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, onExtractionStarted, onCancel }) => {
   const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState(1);
   const [cityMenuOpen, setCityMenuOpen] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState<WizardFormData>(() => ({
+    draftId: crypto.randomUUID(),
     name: '',
     description: '',
     ownerName: '',
@@ -212,66 +216,55 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     sheetNames: []
   });
 
-  const [isExtractingMaterials, setIsExtractingMaterials] = useState(false);
   const [extractionSourceInfo, setExtractionSourceInfo] = useState<string | null>(null);
-  const [processedFileIds, setProcessedFileIds] = useState<Set<string>>(() => new Set());
+  // Files sent or being sent; a rejected batch is removed so it can be sent again.
+  const sentFileIds = useRef(new Set<string>());
   const [extractionJobs, setExtractionJobs] = useState<MaterialExtractionJobStatus[]>([]);
-  const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(() => new Set());
+  const appliedResults = useRef(new Set<string>());
+  const appliedJobIds = useRef(new Set<string>());
 
   // Extraction continues on the server after the upload request returns.
-  const hasActiveJobs = extractionJobs.some((job) => ['queued', 'processing'].includes(job.status));
+  const activeJobIds = extractionJobs.filter((job) => !isJobFinished(job)).map((job) => job.id).join(',');
 
   useEffect(() => {
-    if (!isExtractingMaterials && !hasActiveJobs) return;
+    if (!activeJobIds) return;
 
     let active = true;
     const refresh = async () => {
       try {
-        const jobs = await listMaterialExtractionJobs();
-        if (active) setExtractionJobs(jobs);
+        const jobs = await Promise.all(activeJobIds.split(',').map(getMaterialExtractionJob));
+        if (active) {
+          setExtractionJobs((previous) =>
+            previous.map((job) => jobs.find((item) => item?.id === job.id) ?? job));
+        }
       } catch (error) {
         console.error('Failed to refresh material extraction jobs:', error);
       }
     };
     void refresh();
-    const interval = window.setInterval(() => {
-      void refresh();
-    }, 3000);
+    const interval = window.setInterval(() => void refresh(), 3000);
     return () => {
       active = false;
       window.clearInterval(interval);
     };
-  }, [isExtractingMaterials, hasActiveJobs]);
+  }, [activeJobIds]);
 
   useEffect(() => {
     for (const job of extractionJobs) {
       // A retried file makes the same job finish again with more results.
       const resultKey = `${job.id}:${job.completedUnits}`;
-      if (
-        ['completed', 'partial'].includes(job.status) &&
-        job.report &&
-        !appliedJobIds.has(resultKey)
-      ) {
-        const report = withProjectTypes(job.report, job.units);
-        const newItems = toMaterialItems(report);
-        setAppliedJobIds((previous) => new Set(previous).add(resultKey));
-        setFormData((previous) => ({
-          ...previous,
-          initialMaterials: [
-            ...previous.initialMaterials,
-            ...newItems.filter((candidate) =>
-              !previous.initialMaterials.some((existing) =>
-                existing.name === candidate.name &&
-                existing.unit === candidate.unit &&
-                existing.sourceProject === candidate.sourceProject)
-            ),
-          ],
-          extractionReport: mergeMaterialReports(previous.extractionReport, report),
-        }));
-        setExtractionSourceInfo(summarizeExtraction(report, newItems.length));
-      }
+      if (!['completed', 'partial'].includes(job.status) || !job.report || appliedResults.current.has(resultKey)) continue;
+      appliedResults.current.add(resultKey);
+      appliedJobIds.current.add(job.id);
+      setFormData((previous) => {
+        const next = applyExtractionJob(
+          { materials: previous.initialMaterials, report: previous.extractionReport }, job);
+        return { ...previous, initialMaterials: next.materials, extractionReport: next.report };
+      });
+      const { summary } = applyExtractionJob({ materials: [] }, job);
+      setExtractionSourceInfo(summary);
     }
-  }, [extractionJobs, appliedJobIds]);
+  }, [extractionJobs]);
 
   const handleFileUpload = async (
     type: ProjectType,
@@ -395,52 +388,39 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     });
   };
 
-  const handleExtractWithAi = async () => {
-    const attachedTypes = PROJECT_TYPE_KEYS.filter(
-      (k) => projectDocs[k].rawFiles.length > 0
-    );
-
-    const pendingFiles = attachedTypes.flatMap((typeKey) =>
+  /** Sends the files not sent yet without holding the user on the step. */
+  const startExtraction = async () => {
+    const files = PROJECT_TYPE_KEYS.flatMap((typeKey) =>
       projectDocs[typeKey].rawFiles
-        .filter((item) => !processedFileIds.has(item.id))
-        .map((item) => ({
-          typeKey,
-          item,
-        }))
+        .filter((item) => !sentFileIds.current.has(item.id))
+        .map((item) => ({ id: item.id, file: item.file, category: PROJECT_TYPES[typeKey].uploadCategory }))
     );
+    if (files.length === 0) return;
 
-    if (pendingFiles.length === 0) {
-      alert('Todos os arquivos anexados já foram processados.');
-      return;
-    }
+    files.forEach((item) => sentFileIds.current.add(item.id));
+    setExtractionSourceInfo('Enviando os arquivos para extração em segundo plano...');
 
-    setIsExtractingMaterials(true);
-    setExtractionSourceInfo(null);
+    const { jobs, rejected, error } = await startMaterialExtractionBatches(files, {
+      draftId: formData.draftId,
+      projectName: formData.name,
+      typology: formData.typology,
+      totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
+      floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount)
+    });
+    rejected.forEach((item) => sentFileIds.current.delete(item.id));
+    setExtractionJobs((previous) => [...jobs, ...previous.filter((item) => !jobs.some((job) => job.id === item.id))]);
+    const failure = error && `${rejected.length} arquivo(s) não foram enviados: ${error}`;
+    setExtractionSourceInfo(failure ? `⚠️ ${failure}` : 'A extração foi iniciada em segundo plano.');
+    onExtractionStarted(formData.draftId, jobs.map((job) => job.id), failure);
+  };
 
-    try {
-      const files = pendingFiles.map(({ typeKey, item }) =>
-        ({ file: item.file, category: PROJECT_TYPES[typeKey].uploadCategory })
-      );
+  const save = () => {
+    if (formData.name.trim()) onSave(formData, [...appliedJobIds.current]);
+  };
 
-      const job = await startMaterialExtraction(files, {
-        projectName: formData.name,
-        typology: formData.typology,
-        totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
-        floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount)
-      });
-      setExtractionJobs((previous) => [job, ...previous.filter((item) => item.id !== job.id)]);
-      setProcessedFileIds((previous) => {
-        const next = new Set(previous);
-        pendingFiles.forEach(({ item }) => next.add(item.id));
-        return next;
-      });
-      setExtractionSourceInfo('A extração foi iniciada em segundo plano.');
-    } catch (e) {
-      console.error('Extraction failed:', e);
-      setIsExtractingMaterials(false);
-      setExtractionSourceInfo('⚠️ Não foi possível processar os materiais no momento. Tente novamente ou cadastre os insumos manualmente.');
-    }
-    setIsExtractingMaterials(false);
+  const goToStep = (step: number) => {
+    save();
+    setCurrentStep(step);
   };
 
   // Milestone Actions
@@ -591,8 +571,15 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }));
   };
 
-  const nextStep = () => setCurrentStep((prev) => Math.min(8, prev + 1));
-  const prevStep = () => setCurrentStep((prev) => Math.max(1, prev - 1));
+  const nextStep = () => {
+    if (currentStep === 1 && !formData.name.trim()) {
+      alert('Informe o nome da obra.');
+      return;
+    }
+    if (currentStep === 6) void startExtraction();
+    goToStep(Math.min(8, currentStep + 1));
+  };
+  const prevStep = () => goToStep(Math.max(1, currentStep - 1));
 
   const steps = [
     { num: 1, title: t.onboarding.step1, icon: Building2 },
@@ -604,10 +591,6 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     { num: 7, title: t.onboarding.step7, icon: Users },
     { num: 8, title: t.onboarding.step8, icon: Rocket }
   ];
-  const hasPendingExtractionFiles = PROJECT_TYPE_KEYS.some((typeKey) =>
-    projectDocs[typeKey].rawFiles.some((item) => !processedFileIds.has(item.id))
-  );
-
   const normalizeMunicipalitySearch = (value: string) =>
     value
       .normalize('NFD')
@@ -629,7 +612,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
       <button
         type="button"
-        onClick={onCancel}
+        onClick={() => { save(); onCancel(); }}
         aria-label="Fechar cadastro"
         title="Fechar cadastro"
         className="absolute top-3 right-3 z-10 p-1.5 rounded-full border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
@@ -646,7 +629,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           return (
             <button
               key={s.num}
-              onClick={() => setCurrentStep(s.num)}
+              onClick={() => goToStep(s.num)}
               className={`flex flex-col items-center p-2 rounded-xl border text-center transition-all cursor-pointer ${
                 isCurrent
                   ? 'border-amber-500 bg-amber-50 text-amber-950 font-bold shadow-xs ring-2 ring-amber-400/30'
@@ -1663,31 +1646,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               </div>
             </div>
 
-            {/* AI Extraction Trigger Card */}
-            <div className="flex w-full justify-center">
-              <button
-                type="button"
-                onClick={handleExtractWithAi}
-                disabled={isExtractingMaterials || !hasPendingExtractionFiles}
-                className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
-              >
-                {isExtractingMaterials ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
-                    <span>Processando com Claude...</span>
-                  </>
-                ) : (
-                  hasPendingExtractionFiles ? (
-                    <>
-                      <Sparkles className="h-4 w-4 text-slate-950" />
-                      <span>Extrair Lista de Materiais</span>
-                    </>
-                  ) : (
-                    <span>Arquivos já processados</span>
-                  )
-                )}
-              </button>
-            </div>
+            <p className="text-xs text-center text-slate-600">
+              Clique em <strong>"{t.onboarding.next}"</strong> para extrair os materiais dos arquivos anexados em segundo plano.
+            </p>
 
             {/* Extraction Banner Feedback */}
             {extractionSourceInfo && (
@@ -1723,7 +1684,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <div className="max-w-md mx-auto space-y-1">
                   <h4 className="text-sm font-bold text-slate-800">A Lista de Materiais está em branco</h4>
                   <p className="text-xs text-slate-500">
-                    Faça o upload dos projetos executivo, estrutural, elétrico, hidráulico ou outros acima e clique em <strong>"Extrair Lista de Materiais"</strong> para preenchimento com IA, ou adicione itens manualmente.
+                    Faça o upload dos projetos executivo, estrutural, elétrico, hidráulico ou outros acima e avance para o preenchimento com IA, ou adicione itens manualmente.
                   </p>
                 </div>
                 <button
@@ -2013,7 +1974,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 setCurrentStep(2);
                 return;
               }
-              onComplete(formData);
+              // Files attached without leaving step 6 through "Próximo" are sent here.
+              void startExtraction();
+              onComplete(formData, [...appliedJobIds.current]);
             }}
             className="flex items-center space-x-2 px-6 py-2.5 border border-slate-300 bg-white hover:bg-slate-100 hover:border-slate-900 text-slate-900 font-medium rounded-full text-xs shadow-xs transition cursor-pointer"
           >

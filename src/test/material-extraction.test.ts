@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as apiClient from '../app/services/apiClient';
 import {
   MaterialReport,
+  applyExtractionJob,
+  splitIntoBatches,
+  startMaterialExtractionBatches,
   extractMaterials,
   mergeMaterialReports,
   toMaterialItems,
@@ -21,6 +24,55 @@ const report: MaterialReport = {
 };
 
 afterEach(() => vi.restoreAllMocks());
+
+const upload = (index: number, size = 10) => {
+  const file = new File(['x'], `p${index}.pdf`);
+  Object.defineProperty(file, 'size', { value: size });
+  return { file, category: 'Executivo' };
+};
+const queued = (id: string) => ({
+  id, status: 'queued', createdAt: '', totalUnits: 1, completedUnits: 0, failedUnits: 0,
+  progressPercent: 0, resultPendingReview: false, units: [],
+});
+
+describe('envio em lotes', () => {
+  it('respeita os limites de quantidade e tamanho do servidor', () => {
+    expect(splitIntoBatches(Array.from({ length: 21 }, (_, i) => upload(i))).map((batch) => batch.length))
+      .toEqual([20, 1]);
+    const heavy = 60 * 1024 * 1024;
+    expect(splitIntoBatches([upload(1, heavy), upload(2, heavy)])).toHaveLength(2);
+  });
+
+  it('mantém os lotes aceitos e informa o motivo do lote rejeitado', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(apiClient, 'apiFetch')
+      .mockResolvedValueOnce(Response.json(queued('a'), { status: 202 }))
+      .mockResolvedValueOnce(Response.json({ error: 'Arquivo inválido: p20.pdf.' }, { status: 400 }));
+
+    const result = await startMaterialExtractionBatches(Array.from({ length: 21 }, (_, i) => upload(i)), {});
+
+    expect(result.jobs.map((job) => job.id)).toEqual(['a']);
+    expect([result.accepted.length, result.rejected.length]).toEqual([20, 1]);
+    expect(result.error).toBe('Arquivo inválido: p20.pdf.');
+  });
+
+  it('não expõe detalhes de falhas internas', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(apiClient, 'apiFetch').mockResolvedValue(Response.json({ error: 'Npgsql timeout' }, { status: 500 }));
+
+    const result = await startMaterialExtractionBatches([upload(1)], {});
+
+    expect(result.error).toBe('Não foi possível iniciar a extração no momento. Tente novamente.');
+  });
+
+  it('aplica o resultado de um job uma única vez', () => {
+    const job = { ...queued('j'), status: 'completed' as const, report };
+    const once = applyExtractionJob({ materials: [] }, job);
+
+    expect(once.materials.map((item) => item.id)).toEqual(['ai-material-list-j-0']);
+    expect(applyExtractionJob(once, job).materials).toEqual(once.materials);
+  });
+});
 
 describe('material extraction', () => {
   it('soma relatórios incrementais sem incluir a extração anterior novamente', () => {

@@ -34,7 +34,7 @@ public class MaterialExtractionController(AsyncMaterialExtractionService extract
         {
             return Accepted(await extractions.StartAsync(
                 files,
-                new(form.ProjectId, form.ProjectName, form.Typology, form.TotalAreaM2, form.FloorsCount),
+                new(form.ProjectId, form.ProjectName, form.Typology, form.TotalAreaM2, form.FloorsCount, form.DraftId),
                 ct));
         }
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
@@ -64,4 +64,5 @@ public class StartExtractionForm
     public double? TotalAreaM2 { get; set; }
     public int? FloorsCount { get; set; }
     public Guid? ProjectId { get; set; }
+    public Guid? DraftId { get; set; }
 }

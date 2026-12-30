@@ -52,6 +52,8 @@ export interface ProjectSummary {
   crewTeam?: CrewItem[];
   preferredSuppliers?: SupplierItem[];
   extractionReport?: MaterialReport;
+  pendingExtractionJobIds?: string[];
+  extractionError?: string;
   description?: string;
   ownerName?: string;
   ownerContact?: string;

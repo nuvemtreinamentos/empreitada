@@ -10,7 +10,8 @@ namespace BuildTrack.Application.Procurement;
 
 public record AsyncExtractionInputFile(string FileName, string Category, string ContentType, byte[] Content);
 
-public record AsyncExtractionContext(Guid? ProjectId, string? ProjectName, string? Typology, double? TotalAreaM2, int? FloorsCount);
+public record AsyncExtractionContext(
+    Guid? ProjectId, string? ProjectName, string? Typology, double? TotalAreaM2, int? FloorsCount, Guid? DraftId = null);
 
 public record AsyncExtractionUnitDto(
     Guid Id,
@@ -65,12 +66,12 @@ public class AsyncMaterialExtractionService(
         }
 
         var prepared = Prepare(files);
-        var projectKey = extractionContext.ProjectId?.ToString("D") ?? "wizard";
+        var projectKey = (extractionContext.ProjectId ?? extractionContext.DraftId)?.ToString("D") ?? "wizard";
         var existingUnits = await context.MaterialExtractionUnits
             .Where(unit => unit.OwnerUserId == ownerId &&
                 unit.Job.PromptVersion == PromptVersion &&
                 unit.Job.ProjectId == extractionContext.ProjectId)
-            .Select(unit => new { unit.Id, unit.IdempotencyHash, unit.Status })
+            .Select(unit => new { unit.Id, unit.JobId, unit.IdempotencyHash, unit.Status })
             .ToListAsync(ct);
         var existingUnitHashes = existingUnits
             .Select(unit => unit.IdempotencyHash)
@@ -93,10 +94,12 @@ public class AsyncMaterialExtractionService(
         if (prepared.Count == 0)
         {
             if (retried != null) return await ToDto(retried, ct);
+            var sentJobIds = existingUnits
+                .Where(unit => sentHashes.Contains(unit.IdempotencyHash))
+                .Select(unit => unit.JobId)
+                .ToArray();
             var latest = await context.MaterialExtractionJobs
-                .Where(job => job.OwnerUserId == ownerId &&
-                    job.ProjectId == extractionContext.ProjectId &&
-                    job.PromptVersion == PromptVersion)
+                .Where(job => job.OwnerUserId == ownerId && sentJobIds.Contains(job.Id))
                 .OrderByDescending(job => job.CreatedAt)
                 .FirstOrDefaultAsync(ct);
             if (latest != null) return await ToDto(latest, ct);
