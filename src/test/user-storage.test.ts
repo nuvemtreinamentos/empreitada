@@ -140,6 +140,19 @@ describe("Persistência Supabase por usuário", () => {
     expect(saved).not.toContain("data:");
     expect(localStorage.length).toBe(0);
   });
+  it("anexo recusado não impede salvar a obra e o motivo é informado", async () => {
+    await hydrateUserStorage("anexo", "anexo");
+    const normal = api.spy.getMockImplementation()!;
+    api.spy.mockImplementation(async (path, init) => path === "/api/user-files"
+      ? Response.json({ detail: "bucket recusou" }, { status: 502 }) : normal(path, init));
+
+    await expect(persistSourceFiles([new File(["x"], "a.pdf")], { projectName: "Obra" })).rejects.toThrow("erro 502 em /api/user-files: bucket recusou");
+    getUserStorage().setItem("buildtrack_projects", "[]");
+
+    await expect(flushUserStorage(["buildtrack_projects"])).resolves.toBeUndefined();
+    expect(getStorageSyncStatus()).toMatchObject({ pending: 1, conflict: false });
+    expect(getStorageSyncStatus().error).toContain("bucket recusou");
+  });
   it("sem sessão não lê nem escreve dados internos", () => {
     expect(getUserStorage().getItem("projects")).toBeNull();
     expect(() => getUserStorage().setItem("projects", "x")).toThrow("Sessão validada");

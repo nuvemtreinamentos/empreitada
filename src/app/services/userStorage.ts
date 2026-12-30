@@ -17,7 +17,8 @@ interface UserStore {
   // Keys whose server state is known. Anything else must be checked before it is written.
   loaded: Set<string>;
   allLoaded: boolean;
-  conflicts: Set<string>;
+  // Keys whose pending changes could not be saved; they wait for a retry.
+  failures: Map<string, SyncError>;
   references: Map<string, string>;
   changes: Change[];
   flight: Promise<void> | null;
@@ -65,11 +66,14 @@ let initialProjectsHydration: Promise<void> | null = null;
 
 function notify() {
   const store = currentUserId ? stores.get(currentUserId) : undefined;
+  const failures = [...(store?.failures.values() ?? [])];
+  // A conflict asks for a reload, so any retryable failure takes precedence over it.
+  const failure = failures.find((item) => !(item instanceof ConflictError)) ?? failures[0];
   status = {
     ready: store?.ready ?? false,
     pending: store?.changes.length ?? 0,
-    error: store?.error ?? (store?.conflicts.size ? httpCauses[409]! : null),
-    conflict: Boolean(store && !store.error && store.conflicts.size),
+    error: store?.error ?? failure?.message ?? null,
+    conflict: !store?.error && failure instanceof ConflictError,
     archives: store?.archives ?? 0,
   };
   listeners.forEach((listener) => listener());
@@ -110,7 +114,11 @@ async function request(store: UserStore, path: string, init?: RequestInit): Prom
         throw new SupabaseSchemaRequiredError();
     }
     if (response.status === 409) throw new ConflictError();
-    throw new SyncError(httpCauses[response.status] ?? "Não foi possível confirmar os dados no momento. Tente novamente.");
+    if (httpCauses[response.status]) throw new SyncError(httpCauses[response.status]!);
+    const problem: unknown = await response.json().catch(() => null);
+    const detail = problem && typeof problem === "object"
+      ? ("detail" in problem && problem.detail) || ("title" in problem && problem.title) : "";
+    throw new SyncError(`Não foi possível confirmar os dados no momento (erro ${response.status} em ${path.split("?")[0]}${detail ? `: ${detail}` : ""}). Tente novamente.`);
   }
   return response;
 }
@@ -255,24 +263,18 @@ async function run(userId: string, store: UserStore): Promise<void> {
   store.flight = Promise.resolve().then(async () => {
     try {
       while (currentUserId === userId) {
-        const change = store.changes.find((item) => !store.conflicts.has(item.key));
+        const change = store.changes.find((item) => !store.failures.has(item.key));
         if (!change) break;
         try {
           await apply(store, change);
           store.changes.splice(store.changes.indexOf(change), 1);
         } catch (error) {
-          // A conflicting document stays pending without holding back the others.
-          if (!(error instanceof ConflictError)) throw error;
-          store.conflicts.add(change.key);
+          // A failed document stays pending without holding back the others.
+          store.failures.set(change.key, error instanceof SyncError ? error : new SyncError(
+            `Não foi possível confirmar os dados no momento (${error instanceof Error ? error.message : "erro desconhecido"}). Tente novamente.`));
         }
         notify();
       }
-    } catch (error) {
-      store.error =
-        error instanceof SyncError
-          ? error.message
-          : "Não foi possível confirmar os dados no momento. Tente novamente.";
-      notify();
     } finally {
       store.flight = null;
       if (!store.changes.length && !store.error && currentUserId === userId)
@@ -296,7 +298,7 @@ export async function hydrateInitialProjects(userId: string, token: string): Pro
         confirmed: new Map(),
         loaded: new Set(),
         allLoaded: false,
-        conflicts: new Set(),
+        failures: new Map(),
         references: new Map(),
         changes: [],
         flight: null,
@@ -353,7 +355,7 @@ export async function hydrateUserStorage(userId: string, token: string, legacy: 
   setStorageUser(userId);
   let store = stores.get(userId);
   if (!store) {
-    store = { token, ready: false, values: new Map(), confirmed: new Map(), loaded: new Set(), allLoaded: false, conflicts: new Set(), references: new Map(), changes: [], flight: null, error: null, archives: 0 };
+    store = { token, ready: false, values: new Map(), confirmed: new Map(), loaded: new Set(), allLoaded: false, failures: new Map(), references: new Map(), changes: [], flight: null, error: null, archives: 0 };
     stores.set(userId, store);
   }
   store.token = token;
@@ -469,16 +471,17 @@ export async function flushUserStorage(keys?: readonly string[]): Promise<void> 
   if (!store || (!store.changes.length && !store.flight)) return;
   await run(currentUserId!, store);
   const unconfirmed = store.changes.filter((change) => !keys || keys.includes(change.key));
-  if (store.error || unconfirmed.length)
-    throw new Error(store.error ?? (unconfirmed.some((change) => store.conflicts.has(change.key))
-      ? httpCauses[409]
+  if ((!keys && store.error) || unconfirmed.length) {
+    const failed = unconfirmed.find((change) => store.failures.has(change.key));
+    throw new Error(store.error ?? (failed ? store.failures.get(failed.key)!.message
       : "Alterações ainda não confirmadas no Supabase."));
+  }
 }
 export async function retryUserStorage(): Promise<void> {
   const store = currentUserId ? stores.get(currentUserId) : undefined;
   if (!store) return;
   store.error = null;
-  store.conflicts.clear();
+  store.failures.clear();
   notify();
   await flushUserStorage();
 }

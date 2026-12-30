@@ -339,7 +339,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
     }));
 
     try {
-      await persistSourceFiles(added.map((item) => item.file), { projectName: formData.name, documentType: type });
+      // A failed upload is reported by the sync banner and can be retried there.
+      await persistSourceFiles(added.map((item) => item.file), { projectName: formData.name, documentType: type })
+        .catch((err) => console.error('Erro ao arquivar os arquivos:', err));
 
       const merged = await mergePdfFiles(
         updatedRaw.map((item) => item.file),
