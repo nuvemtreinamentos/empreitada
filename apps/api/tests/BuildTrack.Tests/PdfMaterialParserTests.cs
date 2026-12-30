@@ -115,6 +115,19 @@ public class PdfMaterialParserTests
         Assert.Equal(["QUADRO DE ESQUADRIAS", null], model.Texts);
     }
 
+    // The worker stores each file's report and parses them again to consolidate the batch.
+    [Fact]
+    public async Task FileWithoutMaterialsSurvivesConsolidation()
+    {
+        var reader = new HybridMaterialReader(new RecordingModel(), NullLogger<HybridMaterialReader>.Instance);
+        var report = await reader.ReadAsync(
+            new AgentInputFile("F03_FOR.pdf", "Estrutural", "application/pdf", Steel("160")), default);
+        var stored = System.Text.Json.JsonSerializer.Serialize(report with { Itens = [] });
+
+        Assert.Empty(MaterialReportParser.Parse(stored, requireItems: false).Itens);
+        Assert.Throws<FormatException>(() => MaterialReportParser.Parse(stored));
+    }
+
     private sealed class RecordingModel : IMaterialModel
     {
         public List<string?> Texts { get; } = [];
