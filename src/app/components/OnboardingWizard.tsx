@@ -1,5 +1,5 @@
 // @ts-nocheck -- ported from the original BuildTrack web app, written for looser TS settings than this template.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../i18n/LanguageContext';
 import {
   CheckCircle2,
@@ -31,16 +31,14 @@ import {
 } from 'lucide-react';
 import { mergePdfFiles, MergedPdfResult } from '../utils/pdfMerger';
 import { PdfViewerModal } from './PdfViewerModal';
-import { persistSourceFiles } from '../services/userStorage';
+import { persistSourceFiles, getUserStorage } from '../services/userStorage';
 import {
   MaterialReport,
-  startMaterialExtraction,
-  listMaterialExtractionJobs,
+  startMaterialExtractionBatches,
+  getMaterialExtractionJob,
+  applyExtractionJob,
+  isJobFinished,
   MaterialExtractionJobStatus,
-  mergeMaterialReports,
-  summarizeExtraction,
-  toMaterialItems,
-  withProjectTypes,
 } from '../services/materialExtraction';
 import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
 import { EditableMaterialTable, MaterialGroups } from './MaterialGroups';
@@ -48,18 +46,25 @@ import { OtherProjectsCard } from './OtherProjectsCard';
 import { MaterialReportView } from './MaterialReportView';
 import { ExtractionJobList } from './ExtractionJobList';
 import { rebalanceWeights } from '../utils/projectProgress';
+import { formatBRL, maskCnpj, maskCpf, maskPhone, parseCurrencyInput } from '../utils/masks';
 import {
   BRAZILIAN_UFS,
   BRAZIL_MUNICIPALITIES_BY_UF,
 } from '../../data/brazilMunicipalities';
 
 export interface WizardFormData {
+  /** Becomes the project id, so the project can be saved from the first step on. */
+  draftId: string;
   name: string;
   description: string;
   ownerName: string;
   ownerContact: string;
   engineerName: string;
+  engineerContact: string;
   creaCau: string;
+  architectName: string;
+  architectContact: string;
+  architectRegistration: string;
   otherParticipants: ProjectParticipant[];
   state: string;
   city: string;
@@ -73,6 +78,8 @@ export interface WizardFormData {
   startDate: string;
   targetEndDate: string;
   budget: number | '';
+  laborPercent: number | '';
+  materialPercent: number | '';
   milestones: MilestoneItem[];
   initialMaterials: MaterialItem[];
   extractionReport?: MaterialReport;
@@ -88,7 +95,10 @@ export interface ProjectParticipant {
 }
 
 interface WizardProps {
-  onComplete: (projectData: WizardFormData) => void;
+  /** `appliedJobIds` are the extractions whose results are already part of the data. */
+  onSave: (projectData: WizardFormData, appliedJobIds: string[]) => void;
+  onComplete: (projectData: WizardFormData, appliedJobIds: string[]) => void;
+  onExtractionStarted: (projectId: string, jobIds: string[], error?: string) => void;
   onCancel: () => void;
 }
 
@@ -118,9 +128,36 @@ export interface MaterialItem {
 
 export interface CrewItem {
   id: string;
-  trade: string;
-  count: number;
-  hourlyRate: number;
+  name: string;
+  cpf: string;
+  whatsapp: string;
+  role: string;
+  payType: string;
+  payValue: number | '';
+}
+
+const WORKER_ROLES = ['Pedreiro', 'Ajudante', 'Eletricista', 'Encanador', 'Arquiteto', 'Engenheiro', 'Mestre de Obra'];
+const PAY_TYPES = ['Hora', 'Dia', 'Semana', 'Quinzena', 'Mês', 'Empreita'];
+const SUPPLIER_CATEGORIES = [
+  'Casa de Construção', 'Concreteira', 'Aço Armado', 'Escavação (trator/caminhão)', 'Perfurações', 'Lajes', 'Outros',
+];
+
+const isCompleteWorker = (worker: CrewItem) =>
+  Boolean(worker.name?.trim() && worker.whatsapp?.replace(/\D/g, '').length >= 10 &&
+    worker.role && worker.payType && Number(worker.payValue) > 0);
+
+/** The team of the most recent project that has one, offered as the starting team of a new project. */
+function previousCrewTeam(): CrewItem[] {
+  try {
+    const projects = JSON.parse(getUserStorage().getItem('buildtrack_projects') || '[]');
+    for (const project of projects) {
+      const crew = (project.crewTeam ?? []).filter(isCompleteWorker);
+      if (crew.length) return crew.map((worker: CrewItem) => ({ ...worker, id: crypto.randomUUID() }));
+    }
+  } catch (error) {
+    console.warn('Failed to read the previous crew team:', error);
+  }
+  return [];
 }
 
 export interface SupplierItem {
@@ -132,21 +169,27 @@ export interface SupplierItem {
   contact: string;
   phone?: string;
   email?: string;
+  cnpj?: string;
 }
 
-export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }) => {
+export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, onExtractionStarted, onCancel }) => {
   const { t } = useTranslation();
   const [currentStep, setCurrentStep] = useState(1);
   const [cityMenuOpen, setCityMenuOpen] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState<WizardFormData>(() => ({
+    draftId: crypto.randomUUID(),
     name: '',
     description: '',
     ownerName: '',
     ownerContact: '',
     engineerName: '',
+    engineerContact: '',
     creaCau: '',
+    architectName: '',
+    architectContact: '',
+    architectRegistration: '',
     otherParticipants: [],
     state: '',
     city: '',
@@ -160,6 +203,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     startDate: '',
     targetEndDate: '',
     budget: '',
+    laborPercent: '',
+    materialPercent: '',
     milestones: [
       { name: 'Estudo de viabilidade', weight: 1 },
       { name: 'Projetos', weight: 5 },
@@ -174,7 +219,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     ].map((milestone) => ({ ...milestone, id: crypto.randomUUID() })),
     initialMaterials: [] as MaterialItem[],
     extractionReport: undefined as MaterialReport | undefined,
-    crewTeam: [] as CrewItem[],
+    crewTeam: previousCrewTeam(),
     preferredSuppliers: [] as SupplierItem[]
   }));
 
@@ -212,66 +257,55 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     sheetNames: []
   });
 
-  const [isExtractingMaterials, setIsExtractingMaterials] = useState(false);
   const [extractionSourceInfo, setExtractionSourceInfo] = useState<string | null>(null);
-  const [processedFileIds, setProcessedFileIds] = useState<Set<string>>(() => new Set());
+  // Files sent or being sent; a rejected batch is removed so it can be sent again.
+  const sentFileIds = useRef(new Set<string>());
   const [extractionJobs, setExtractionJobs] = useState<MaterialExtractionJobStatus[]>([]);
-  const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(() => new Set());
+  const appliedResults = useRef(new Set<string>());
+  const appliedJobIds = useRef(new Set<string>());
 
   // Extraction continues on the server after the upload request returns.
-  const hasActiveJobs = extractionJobs.some((job) => ['queued', 'processing'].includes(job.status));
+  const activeJobIds = extractionJobs.filter((job) => !isJobFinished(job)).map((job) => job.id).join(',');
 
   useEffect(() => {
-    if (!isExtractingMaterials && !hasActiveJobs) return;
+    if (!activeJobIds) return;
 
     let active = true;
     const refresh = async () => {
       try {
-        const jobs = await listMaterialExtractionJobs();
-        if (active) setExtractionJobs(jobs);
+        const jobs = await Promise.all(activeJobIds.split(',').map(getMaterialExtractionJob));
+        if (active) {
+          setExtractionJobs((previous) =>
+            previous.map((job) => jobs.find((item) => item?.id === job.id) ?? job));
+        }
       } catch (error) {
         console.error('Failed to refresh material extraction jobs:', error);
       }
     };
     void refresh();
-    const interval = window.setInterval(() => {
-      void refresh();
-    }, 3000);
+    const interval = window.setInterval(() => void refresh(), 3000);
     return () => {
       active = false;
       window.clearInterval(interval);
     };
-  }, [isExtractingMaterials, hasActiveJobs]);
+  }, [activeJobIds]);
 
   useEffect(() => {
     for (const job of extractionJobs) {
       // A retried file makes the same job finish again with more results.
       const resultKey = `${job.id}:${job.completedUnits}`;
-      if (
-        ['completed', 'partial'].includes(job.status) &&
-        job.report &&
-        !appliedJobIds.has(resultKey)
-      ) {
-        const report = withProjectTypes(job.report, job.units);
-        const newItems = toMaterialItems(report);
-        setAppliedJobIds((previous) => new Set(previous).add(resultKey));
-        setFormData((previous) => ({
-          ...previous,
-          initialMaterials: [
-            ...previous.initialMaterials,
-            ...newItems.filter((candidate) =>
-              !previous.initialMaterials.some((existing) =>
-                existing.name === candidate.name &&
-                existing.unit === candidate.unit &&
-                existing.sourceProject === candidate.sourceProject)
-            ),
-          ],
-          extractionReport: mergeMaterialReports(previous.extractionReport, report),
-        }));
-        setExtractionSourceInfo(summarizeExtraction(report, newItems.length));
-      }
+      if (!['completed', 'partial'].includes(job.status) || !job.report || appliedResults.current.has(resultKey)) continue;
+      appliedResults.current.add(resultKey);
+      appliedJobIds.current.add(job.id);
+      setFormData((previous) => {
+        const next = applyExtractionJob(
+          { materials: previous.initialMaterials, report: previous.extractionReport }, job);
+        return { ...previous, initialMaterials: next.materials, extractionReport: next.report };
+      });
+      const { summary } = applyExtractionJob({ materials: [] }, job);
+      setExtractionSourceInfo(summary);
     }
-  }, [extractionJobs, appliedJobIds]);
+  }, [extractionJobs]);
 
   const handleFileUpload = async (
     type: ProjectType,
@@ -395,52 +429,39 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     });
   };
 
-  const handleExtractWithAi = async () => {
-    const attachedTypes = PROJECT_TYPE_KEYS.filter(
-      (k) => projectDocs[k].rawFiles.length > 0
-    );
-
-    const pendingFiles = attachedTypes.flatMap((typeKey) =>
+  /** Sends the files not sent yet without holding the user on the step. */
+  const startExtraction = async () => {
+    const files = PROJECT_TYPE_KEYS.flatMap((typeKey) =>
       projectDocs[typeKey].rawFiles
-        .filter((item) => !processedFileIds.has(item.id))
-        .map((item) => ({
-          typeKey,
-          item,
-        }))
+        .filter((item) => !sentFileIds.current.has(item.id))
+        .map((item) => ({ id: item.id, file: item.file, category: PROJECT_TYPES[typeKey].uploadCategory }))
     );
+    if (files.length === 0) return;
 
-    if (pendingFiles.length === 0) {
-      alert('Todos os arquivos anexados já foram processados.');
-      return;
-    }
+    files.forEach((item) => sentFileIds.current.add(item.id));
+    setExtractionSourceInfo('Enviando os arquivos para extração em segundo plano...');
 
-    setIsExtractingMaterials(true);
-    setExtractionSourceInfo(null);
+    const { jobs, rejected, error } = await startMaterialExtractionBatches(files, {
+      draftId: formData.draftId,
+      projectName: formData.name,
+      typology: formData.typology,
+      totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
+      floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount)
+    });
+    rejected.forEach((item) => sentFileIds.current.delete(item.id));
+    setExtractionJobs((previous) => [...jobs, ...previous.filter((item) => !jobs.some((job) => job.id === item.id))]);
+    const failure = error && `${rejected.length} arquivo(s) não foram enviados: ${error}`;
+    setExtractionSourceInfo(failure ? `⚠️ ${failure}` : 'A extração foi iniciada em segundo plano.');
+    onExtractionStarted(formData.draftId, jobs.map((job) => job.id), failure);
+  };
 
-    try {
-      const files = pendingFiles.map(({ typeKey, item }) =>
-        ({ file: item.file, category: PROJECT_TYPES[typeKey].uploadCategory })
-      );
+  const save = () => {
+    if (formData.name.trim()) onSave(formData, [...appliedJobIds.current]);
+  };
 
-      const job = await startMaterialExtraction(files, {
-        projectName: formData.name,
-        typology: formData.typology,
-        totalAreaM2: formData.totalAreaM2 === '' ? null : Number(formData.totalAreaM2),
-        floorsCount: formData.floorsCount === '' ? null : Number(formData.floorsCount)
-      });
-      setExtractionJobs((previous) => [job, ...previous.filter((item) => item.id !== job.id)]);
-      setProcessedFileIds((previous) => {
-        const next = new Set(previous);
-        pendingFiles.forEach(({ item }) => next.add(item.id));
-        return next;
-      });
-      setExtractionSourceInfo('A extração foi iniciada em segundo plano.');
-    } catch (e) {
-      console.error('Extraction failed:', e);
-      setIsExtractingMaterials(false);
-      setExtractionSourceInfo('⚠️ Não foi possível processar os materiais no momento. Tente novamente ou cadastre os insumos manualmente.');
-    }
-    setIsExtractingMaterials(false);
+  const goToStep = (step: number) => {
+    save();
+    setCurrentStep(step);
   };
 
   // Milestone Actions
@@ -472,6 +493,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
   };
 
   const totalMilestoneWeight = Math.round(formData.milestones.reduce((acc, m) => acc + m.weight, 0) * 100) / 100;
+
+  const hasCostSplit = formData.laborPercent !== '' || formData.materialPercent !== '';
+  const costSplitTotal = Math.round((Number(formData.laborPercent) + Number(formData.materialPercent)) * 100) / 100;
 
   // Material (Lista de Materiais) Actions
   const handleUpdateMaterial = (id: string, field: keyof MaterialItem, value: any) => {
@@ -529,7 +553,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     setFormData((prev) => ({
       ...prev,
       crewTeam: prev.crewTeam.map((c) =>
-        c.id === id ? { ...c, [field]: (field === 'count' || field === 'hourlyRate') ? Number(value) : value } : c
+        c.id === id ? { ...c, [field]: value } : c
       )
     }));
   };
@@ -540,7 +564,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
       ...prev,
       crewTeam: [
         ...prev.crewTeam,
-        { id: newId, trade: '', count: 0, hourlyRate: 0 }
+        { id: newId, name: '', cpf: '', whatsapp: '', role: '', payType: '', payValue: '' }
       ]
     }));
   };
@@ -552,7 +576,17 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }));
   };
 
-  const totalCrewCount = formData.crewTeam.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
+  const totalCrewCount = formData.crewTeam.length;
+
+  const teamError = () => {
+    if (!formData.crewTeam.every(isCompleteWorker)) {
+      return 'Informe nome, WhatsApp com DDD, função, remuneração e valor de cada trabalhador ou remova o registro.';
+    }
+    if (formData.preferredSuppliers.some((supplier) => !supplier.name.trim() || !supplier.category)) {
+      return 'Informe o nome e a categoria de cada fornecedor ou remova o registro.';
+    }
+    return null;
+  };
 
   // Supplier Actions
   const handleUpdateSupplier = (id: string, field: keyof SupplierItem, value: any) => {
@@ -591,8 +625,19 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     }));
   };
 
-  const nextStep = () => setCurrentStep((prev) => Math.min(8, prev + 1));
-  const prevStep = () => setCurrentStep((prev) => Math.max(1, prev - 1));
+  const nextStep = () => {
+    if (currentStep === 1 && !formData.name.trim()) {
+      alert('Informe o nome da obra.');
+      return;
+    }
+    if (currentStep === 7 && teamError()) {
+      alert(teamError());
+      return;
+    }
+    if (currentStep === 6) void startExtraction();
+    goToStep(Math.min(8, currentStep + 1));
+  };
+  const prevStep = () => goToStep(Math.max(1, currentStep - 1));
 
   const steps = [
     { num: 1, title: t.onboarding.step1, icon: Building2 },
@@ -604,10 +649,6 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     { num: 7, title: t.onboarding.step7, icon: Users },
     { num: 8, title: t.onboarding.step8, icon: Rocket }
   ];
-  const hasPendingExtractionFiles = PROJECT_TYPE_KEYS.some((typeKey) =>
-    projectDocs[typeKey].rawFiles.some((item) => !processedFileIds.has(item.id))
-  );
-
   const normalizeMunicipalitySearch = (value: string) =>
     value
       .normalize('NFD')
@@ -629,7 +670,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
     <div className="relative bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 w-full min-w-0 space-y-6">
       <button
         type="button"
-        onClick={onCancel}
+        onClick={() => { save(); onCancel(); }}
         aria-label="Fechar cadastro"
         title="Fechar cadastro"
         className="absolute top-3 right-3 z-10 p-1.5 rounded-full border border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition"
@@ -646,7 +687,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
           return (
             <button
               key={s.num}
-              onClick={() => setCurrentStep(s.num)}
+              onClick={() => goToStep(s.num)}
               className={`flex flex-col items-center p-2 rounded-xl border text-center transition-all cursor-pointer ${
                 isCurrent
                   ? 'border-amber-500 bg-amber-50 text-amber-950 font-bold shadow-xs ring-2 ring-amber-400/30'
@@ -705,7 +746,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <span>Envolvidos no projeto</span>
               </span>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor="owner-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Nome do Proprietário / Cliente</label>
                   <input
@@ -720,14 +761,15 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   <label htmlFor="owner-contact" className="block text-[11px] font-medium text-slate-600 mb-0.5">Telefone / WhatsApp do Proprietário</label>
                   <input
                     id="owner-contact"
-                    type="text"
+                    type="tel"
                     value={formData.ownerContact}
-                    onChange={(e) => setFormData({ ...formData, ownerContact: e.target.value })}
+                    placeholder="(11) 98765-4321"
+                    onChange={(e) => setFormData({ ...formData, ownerContact: maskPhone(e.target.value) })}
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
                   />
                 </div>
-                <div>
-                  <label htmlFor="engineer-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Engenheiro / Arquiteto Responsável</label>
+                <div className="md:col-start-1">
+                  <label htmlFor="engineer-name" className="block text-[11px] font-medium text-slate-600 mb-0.5">Engenheiro Responsável</label>
                   <input
                     id="engineer-name"
                     type="text"
@@ -737,7 +779,18 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   />
                 </div>
                 <div>
-                  <label htmlFor="engineer-registration" className="block text-[11px] font-medium text-slate-600 mb-0.5">Registro Profissional (CREA / CAU)</label>
+                  <label htmlFor="engineer-contact" className="block text-[11px] font-medium text-slate-600 mb-0.5">Telefone / WhatsApp do Engenheiro</label>
+                  <input
+                    id="engineer-contact"
+                    type="tel"
+                    value={formData.engineerContact}
+                    placeholder="(11) 98765-4321"
+                    onChange={(e) => setFormData({ ...formData, engineerContact: maskPhone(e.target.value) })}
+                    className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="engineer-registration" className="block text-[11px] font-medium text-slate-600 mb-0.5">Registro do Engenheiro (CREA)</label>
                   <input
                     id="engineer-registration"
                     type="text"
@@ -746,6 +799,23 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white font-mono"
                   />
                 </div>
+                {[
+                  { id: 'architect-name', field: 'architectName', label: 'Arquiteto Responsável' },
+                  { id: 'architect-contact', field: 'architectContact', label: 'Telefone / WhatsApp do Arquiteto', mask: maskPhone },
+                  { id: 'architect-registration', field: 'architectRegistration', label: 'Registro do Arquiteto (CAU)' },
+                ].map(({ id, field, label, mask }) => (
+                  <div key={id}>
+                    <label htmlFor={id} className="block text-[11px] font-medium text-slate-600 mb-0.5">{label}</label>
+                    <input
+                      id={id}
+                      type={mask ? 'tel' : 'text'}
+                      value={formData[field]}
+                      placeholder={mask ? '(11) 98765-4321' : undefined}
+                      onChange={(e) => setFormData({ ...formData, [field]: mask ? mask(e.target.value) : e.target.value })}
+                      className="w-full px-3 py-1.5 text-xs bg-slate-50 border rounded-lg focus:bg-white"
+                    />
+                  </div>
+                ))}
                 {formData.otherParticipants.map((person, index) => (
                   <div key={person.id} className="col-span-full grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_auto] gap-3 items-end">
                     <div>
@@ -1033,6 +1103,36 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               />
             </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                { id: 'labor-percent', field: 'laborPercent', label: 'Percentual de Mão de Obra (%)' },
+                { id: 'material-percent', field: 'materialPercent', label: 'Percentual de Material (%)' },
+              ].map(({ id, field, label }) => (
+                <div key={id}>
+                  <label htmlFor={id} className="block text-xs font-semibold text-slate-700 mb-1">{label}</label>
+                  <input
+                    id={id}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.01}
+                    value={formData[field]}
+                    onChange={(e) => setFormData({
+                      ...formData,
+                      [field]: e.target.value === '' ? '' : Math.min(100, Math.max(0, Number(e.target.value))),
+                    })}
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 font-mono"
+                  />
+                </div>
+              ))}
+            </div>
+            {hasCostSplit && costSplitTotal !== 100 && (
+              <p role="alert" className="flex items-center gap-2 p-3 rounded-xl border bg-amber-50 border-amber-300 text-amber-900 text-xs">
+                <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+                A soma de mão de obra e material é {costSplitTotal}%, {costSplitTotal < 100 ? 'menor' : 'maior'} que 100%.
+              </p>
+            )}
+
             {/* Cost per square meter indicator */}
             <div className="p-4 bg-white rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div>
@@ -1134,9 +1234,16 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                         </div>
                       </td>
                       <td className="p-2 whitespace-nowrap font-mono">
-                        {formData.budget !== ''
-                          ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(formData.budget) * m.weight / 100)
-                          : 'Informe o orçamento'}
+                        {formData.budget !== '' ? (
+                          <>
+                            <span>{formatBRL(Number(formData.budget) * m.weight / 100)}</span>
+                            {hasCostSplit && (
+                              <span className="block text-[10px] text-slate-500">
+                                (Mão de obra: {formatBRL(Number(formData.budget) * m.weight * Number(formData.laborPercent) / 10000)} · Material: {formatBRL(Number(formData.budget) * m.weight * Number(formData.materialPercent) / 10000)})
+                              </span>
+                            )}
+                          </>
+                        ) : 'Informe o orçamento'}
                       </td>
                       <td className="p-2 text-right">
                         <button
@@ -1663,31 +1770,9 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               </div>
             </div>
 
-            {/* AI Extraction Trigger Card */}
-            <div className="flex w-full justify-center">
-              <button
-                type="button"
-                onClick={handleExtractWithAi}
-                disabled={isExtractingMaterials || !hasPendingExtractionFiles}
-                className="w-full md:w-auto flex items-center justify-center space-x-2 px-5 py-2.5 bg-linear-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black rounded-xl text-xs shadow-md transition disabled:opacity-50"
-              >
-                {isExtractingMaterials ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-slate-950" />
-                    <span>Processando com Claude...</span>
-                  </>
-                ) : (
-                  hasPendingExtractionFiles ? (
-                    <>
-                      <Sparkles className="h-4 w-4 text-slate-950" />
-                      <span>Extrair Lista de Materiais</span>
-                    </>
-                  ) : (
-                    <span>Arquivos já processados</span>
-                  )
-                )}
-              </button>
-            </div>
+            <p className="text-xs text-center text-slate-600">
+              Clique em <strong>"{t.onboarding.next}"</strong> para extrair os materiais dos arquivos anexados em segundo plano.
+            </p>
 
             {/* Extraction Banner Feedback */}
             {extractionSourceInfo && (
@@ -1723,7 +1808,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <div className="max-w-md mx-auto space-y-1">
                   <h4 className="text-sm font-bold text-slate-800">A Lista de Materiais está em branco</h4>
                   <p className="text-xs text-slate-500">
-                    Faça o upload dos projetos executivo, estrutural, elétrico, hidráulico ou outros acima e clique em <strong>"Extrair Lista de Materiais"</strong> para preenchimento com IA, ou adicione itens manualmente.
+                    Faça o upload dos projetos executivo, estrutural, elétrico, hidráulico ou outros acima e avance para o preenchimento com IA, ou adicione itens manualmente.
                   </p>
                 </div>
                 <button
@@ -1765,51 +1850,54 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                   className="flex items-center space-x-1 px-2.5 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>Adicionar Especialidade</span>
+                  <span>Adicionar Trabalhador</span>
                 </button>
               </div>
 
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {formData.crewTeam.map((c) => (
+              <div className="space-y-2">
+                {formData.crewTeam.map((c, index) => (
                   <div
                     key={c.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
+                    role="group"
+                    aria-label={`Trabalhador ${index + 1}`}
+                    className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end p-3 bg-white rounded-xl border border-slate-200 shadow-2xs text-xs"
                   >
-                    <div className="sm:col-span-5">
-                      <input
-                        type="text"
-                        value={c.trade}
-                        onChange={(e) => handleUpdateCrew(c.id, 'trade', e.target.value)}
-                        className="w-full px-2.5 py-1 bg-slate-50 border rounded-lg focus:bg-white"
-                        placeholder="Função (ex: Pedreiro)"
-                      />
-                    </div>
-                    <div className="sm:col-span-3 flex items-center space-x-1">
-                      <input
-                        type="number"
-                        value={c.count}
-                        onChange={(e) => handleUpdateCrew(c.id, 'count', e.target.value)}
-                        className="w-16 px-2 py-1 text-center bg-slate-50 border rounded-lg focus:bg-white font-bold"
-                        min={1}
-                      />
-                      <span className="text-slate-500 text-[11px]">prof.</span>
-                    </div>
-                    <div className="sm:col-span-3 flex items-center space-x-1">
-                      <span className="text-slate-400 text-[10px]">R$</span>
-                      <input
-                        type="number"
-                        value={c.hourlyRate}
-                        onChange={(e) => handleUpdateCrew(c.id, 'hourlyRate', e.target.value)}
-                        className="w-16 px-2 py-1 text-right bg-slate-50 border rounded-lg focus:bg-white font-mono"
-                        min={1}
-                      />
-                      <span className="text-slate-500 text-[11px]">/hora</span>
-                    </div>
-                    <div className="sm:col-span-1 text-center">
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>Nome *</span>
+                      <input value={c.name} onChange={(e) => handleUpdateCrew(c.id, 'name', e.target.value)} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white" />
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>CPF</span>
+                      <input inputMode="numeric" value={c.cpf} placeholder="000.000.000-00" onChange={(e) => handleUpdateCrew(c.id, 'cpf', maskCpf(e.target.value))} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white" />
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>WhatsApp *</span>
+                      <input type="tel" value={c.whatsapp} placeholder="(11) 98765-4321" onChange={(e) => handleUpdateCrew(c.id, 'whatsapp', maskPhone(e.target.value))} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white" />
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>Função *</span>
+                      <select value={c.role} onChange={(e) => handleUpdateCrew(c.id, 'role', e.target.value)} className="w-full px-2 py-1.5 bg-slate-50 border rounded-lg focus:bg-white">
+                        <option value="">Selecione</option>
+                        {WORKER_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-0.5 text-[11px] font-medium text-slate-600">
+                      <span>Remuneração *</span>
+                      <select value={c.payType} onChange={(e) => handleUpdateCrew(c.id, 'payType', e.target.value)} className="w-full px-2 py-1.5 bg-slate-50 border rounded-lg focus:bg-white">
+                        <option value="">Selecione</option>
+                        {PAY_TYPES.map((payType) => <option key={payType} value={payType}>{payType}</option>)}
+                      </select>
+                    </label>
+                    <div className="flex items-end gap-2">
+                      <label className="flex-1 space-y-0.5 text-[11px] font-medium text-slate-600">
+                        <span>Valor Remuneração *</span>
+                        <input inputMode="numeric" value={c.payValue === '' ? '' : formatBRL(c.payValue)} placeholder="R$ 0,00" onChange={(e) => handleUpdateCrew(c.id, 'payValue', parseCurrencyInput(e.target.value))} className="w-full px-2.5 py-1.5 bg-slate-50 border rounded-lg focus:bg-white font-mono" />
+                      </label>
                       <button
                         type="button"
+                        aria-label={`Remover trabalhador ${index + 1}`}
                         onClick={() => handleRemoveCrew(c.id)}
-                        className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded transition"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1856,24 +1944,38 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                     <div className="sm:col-span-3">
                       <input
                         type="text"
+                        aria-label="Nome do fornecedor"
                         value={s.name}
                         onChange={(e) => handleUpdateSupplier(s.id, 'name', e.target.value)}
                         className="w-full px-2.5 py-1 bg-slate-50 border rounded-lg focus:bg-white"
                         placeholder="Nome da empresa / loja"
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <input
-                        type="text"
+                    <div className="sm:col-span-3">
+                      <select
+                        aria-label="Categoria do fornecedor"
                         value={s.category}
                         onChange={(e) => handleUpdateSupplier(s.id, 'category', e.target.value)}
                         className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
-                        placeholder="Categoria (ex: Aço)"
+                      >
+                        <option value="">Categoria *</option>
+                        {SUPPLIER_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <input
+                        aria-label="CNPJ do fornecedor"
+                        inputMode="numeric"
+                        value={s.cnpj ?? ''}
+                        onChange={(e) => handleUpdateSupplier(s.id, 'cnpj', maskCnpj(e.target.value))}
+                        className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
+                        placeholder="CNPJ (opcional)"
                       />
                     </div>
-                    <div className="sm:col-span-1 flex items-center space-x-1">
+                    <div className="sm:col-span-3 flex items-center space-x-1">
                       <input
                         type="number"
+                        aria-label="Prazo de entrega em dias"
                         value={s.leadTimeDays}
                         onChange={(e) => handleUpdateSupplier(s.id, 'leadTimeDays', e.target.value)}
                         className="w-12 px-1.5 py-1 text-center bg-slate-50 border rounded-lg focus:bg-white font-mono"
@@ -1881,20 +1983,20 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                       />
                       <span className="text-slate-500 text-[10px]">dias</span>
                     </div>
-                    <div className="sm:col-span-3">
+                    <div className="sm:col-span-5">
                       <input
                         type="tel"
                         value={s.phone ?? (s.contactChannel === 'WhatsApp' ? s.contact : '')}
                         onChange={(e) => {
-                          handleUpdateSupplier(s.id, 'phone', e.target.value);
-                          handleUpdateSupplier(s.id, 'contact', e.target.value);
+                          handleUpdateSupplier(s.id, 'phone', maskPhone(e.target.value));
+                          handleUpdateSupplier(s.id, 'contact', maskPhone(e.target.value));
                           handleUpdateSupplier(s.id, 'contactChannel', 'WhatsApp');
                         }}
                         className="w-full px-2 py-1 bg-slate-50 border rounded-lg focus:bg-white"
                         placeholder="Telefone"
                       />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-6">
                       <input
                         type="email"
                         value={s.email ?? (s.contactChannel === 'Email' ? s.contact : '')}
@@ -1936,7 +2038,8 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <span className="font-bold text-slate-900 block border-b pb-1">Identificação & Localização</span>
                 <div><strong>Obra:</strong> {formData.name}</div>
                 <div><strong>Proprietário:</strong> {formData.ownerName} ({formData.ownerContact})</div>
-                <div><strong>Resp. Técnico:</strong> {formData.engineerName} - {formData.creaCau}</div>
+                <div><strong>Engenheiro:</strong> {[formData.engineerName, formData.engineerContact, formData.creaCau].filter(Boolean).join(' · ') || 'Não informado'}</div>
+                <div><strong>Arquiteto:</strong> {[formData.architectName, formData.architectContact, formData.architectRegistration].filter(Boolean).join(' · ') || 'Não informado'}</div>
                 {formData.otherParticipants.map(person => (
                   <div key={person.id}><strong>{person.role}:</strong> {person.name}{person.contact ? ` (${person.contact})` : ''}</div>
                 ))}
@@ -1949,6 +2052,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 <div><strong>Área Construída:</strong> {formData.totalAreaM2} m² (Lote: {formData.lotAreaM2} m² • {formData.floorsCount} pav.)</div>
                 <div><strong>Tipologia:</strong> {formData.typology}</div>
                 <div><strong>Orçamento Previsto:</strong> {formData.budget === '' ? 'Não informado' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(formData.budget)}</div>
+                {hasCostSplit && <div><strong>Composição:</strong> {Number(formData.laborPercent)}% mão de obra · {Number(formData.materialPercent)}% material</div>}
                 <div><strong>Cronograma:</strong> {formData.startDate} até {formData.targetEndDate}</div>
               </div>
             </div>
@@ -1969,7 +2073,7 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
               <div className="p-2 bg-slate-50 rounded-lg">
                 <span className="text-[10px] text-slate-500 block">Efetivo de Campo</span>
                 <span className="font-bold text-slate-800 text-sm">{totalCrewCount} operários</span>
-                <span className="text-[10px] text-slate-500 block">{formData.crewTeam.length} especialidades</span>
+                <span className="text-[10px] text-slate-500 block">{new Set(formData.crewTeam.map((c) => c.role).filter(Boolean)).size} funções</span>
               </div>
             </div>
           </div>
@@ -2013,7 +2117,14 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onComplete, onCancel }
                 setCurrentStep(2);
                 return;
               }
-              onComplete(formData);
+              if (teamError()) {
+                alert(teamError());
+                setCurrentStep(7);
+                return;
+              }
+              // Files attached without leaving step 6 through "Próximo" are sent here.
+              void startExtraction();
+              onComplete(formData, [...appliedJobIds.current]);
             }}
             className="flex items-center space-x-2 px-6 py-2.5 border border-slate-300 bg-white hover:bg-slate-100 hover:border-slate-900 text-slate-900 font-medium rounded-full text-xs shadow-xs transition cursor-pointer"
           >

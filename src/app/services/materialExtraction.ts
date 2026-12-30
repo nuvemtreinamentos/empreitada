@@ -41,6 +41,8 @@ interface Extraction {
 
 export interface ExtractionContext {
   projectId?: string;
+  /** Identifies a project kept only in the user's storage, so its files are tracked separately. */
+  draftId?: string;
   projectName?: string;
   typology?: string;
   totalAreaM2?: number | null;
@@ -108,9 +110,84 @@ export async function listMaterialExtractionJobs(projectId?: string): Promise<Ma
 const MAX_CONSECUTIVE_ERRORS = 5;
 const MAX_WAIT_MS = 20 * 60 * 1000;
 
+// Only validation errors (400) are written for the user; anything else may carry internal details.
 async function readError(response: Response): Promise<string> {
-  await response.json().catch(() => null);
+  const body = await response.json().catch(() => null) as { error?: unknown } | null;
+  if (response.status === 400 && typeof body?.error === 'string') return body.error;
   return "Não foi possível iniciar a extração no momento. Tente novamente.";
+}
+
+export const MAX_FILES_PER_EXTRACTION = 20;
+export const MAX_BYTES_PER_EXTRACTION = 100 * 1024 * 1024;
+
+export function splitIntoBatches<T extends { file: File }>(files: T[]): T[][] {
+  const batches: T[][] = [];
+  let bytes = 0;
+  for (const item of files) {
+    const current = batches.at(-1);
+    if (!current || current.length >= MAX_FILES_PER_EXTRACTION || bytes + item.file.size > MAX_BYTES_PER_EXTRACTION) {
+      batches.push([item]);
+      bytes = item.file.size;
+    } else {
+      current.push(item);
+      bytes += item.file.size;
+    }
+  }
+  return batches;
+}
+
+export interface BatchedExtraction<T> {
+  jobs: MaterialExtractionJobStatus[];
+  accepted: T[];
+  rejected: T[];
+  error?: string;
+}
+
+/** Sends the files in as many requests as the server limits require; a rejected batch does not stop the others. */
+export async function startMaterialExtractionBatches<T extends { file: File; category: string }>(
+  files: T[],
+  context: ExtractionContext,
+): Promise<BatchedExtraction<T>> {
+  const result: BatchedExtraction<T> = { jobs: [], accepted: [], rejected: [] };
+  for (const batch of splitIntoBatches(files)) {
+    try {
+      result.jobs.push(await startMaterialExtraction(batch, context));
+      result.accepted.push(...batch);
+    } catch (error) {
+      console.error('Extraction failed:', error);
+      result.rejected.push(...batch);
+      result.error ??= error instanceof Error && !(error instanceof TypeError)
+        ? error.message
+        : 'Não foi possível conectar ao serviço de extração.';
+    }
+  }
+  return result;
+}
+
+export const isJobFinished = (job: MaterialExtractionJobStatus): boolean =>
+  ['completed', 'partial', 'failed'].includes(job.status);
+
+/** Adds a finished job's materials and report; applying the same job again changes nothing. */
+export function applyExtractionJob<T extends { materials: MaterialItem[]; report?: MaterialReport | undefined }>(
+  current: T,
+  job: MaterialExtractionJobStatus,
+): { materials: MaterialItem[]; report?: MaterialReport | undefined; summary: string | null } {
+  if (!['completed', 'partial'].includes(job.status) || !job.report) {
+    return { materials: current.materials, report: current.report, summary: null };
+  }
+  const report = withProjectTypes(job.report, job.units);
+  const items = toMaterialItems(report).map((item, index) => ({ ...item, id: `ai-material-list-${job.id}-${index}` }));
+  const known = new Set(current.materials.map((item) => JSON.stringify([item.name, item.unit, item.sourceProject])));
+  const usedIds = new Set(current.materials.map((item) => item.id));
+  const added = items
+    .filter((item) => !known.has(JSON.stringify([item.name, item.unit, item.sourceProject])))
+    // A retried job reports again, and its positional ids may already be taken.
+    .map((item) => (usedIds.has(item.id) ? { ...item, id: `${item.id}-${job.completedUnits}` } : item));
+  return {
+    materials: [...current.materials, ...added],
+    report: mergeMaterialReports(current.report, report),
+    summary: summarizeExtraction(report, items.length),
+  };
 }
 
 /** Sends the original files to the extraction agent and waits for its report. */

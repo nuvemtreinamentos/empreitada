@@ -77,9 +77,11 @@ imagem. PDFs com texto enviam só o texto. O modelo vem de `Claude:MaterialExtra
 e o log registra `inputTokens` e `outputTokens` de cada arquivo.
 
 - `POST /api/material-list/extractions`: multipart com `files`, `categories`, `projectName`,
-  `typology`, `totalAreaM2` e `floorsCount`; responde 202 com o `id` do trabalho.
+  `typology`, `totalAreaM2`, `floorsCount` e `draftId` (obra mantida apenas nos dados do
+  usuário, para separar o histórico de arquivos já extraídos); responde 202 com o `id` do trabalho.
 - `GET /api/material-list/extractions/{id}`: andamento e, ao final, o relatório validado.
 - Limites: 20 arquivos, 100 MB no total; PDF, PNG, JPEG ou WEBP (não aceita DWG/DXF).
+  O frontend divide envios maiores em vários trabalhos.
 
 Limitações: a leitura local cobre os layouts das tabelas acima; quantidades que existem só no
 desenho (contagem de símbolos, medidas) ou em outras anotações de uma prancha resolvida
