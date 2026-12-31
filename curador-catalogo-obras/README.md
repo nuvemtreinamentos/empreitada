@@ -15,7 +15,7 @@ Um catálogo único para todos os usuários, alimentado pelo SINAPI. Os materiai
 
 | Método e rota | Uso | Administrador |
 |---|---|---|
-| `GET products` | buscar produtos | não |
+| `GET products?query=&uf=SP&page=1` | listagem paginada, usada na tela Catálogo de Produtos | não |
 | `GET sinapi?uf=SP` | preços SINAPI por UF | não |
 | `POST sinapi/import` | importar o SINAPI | sim |
 | `POST curator/runs`, `GET curator/runs/current` | executar o curador e acompanhar | sim |

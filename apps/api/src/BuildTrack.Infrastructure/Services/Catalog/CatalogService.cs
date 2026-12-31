@@ -13,6 +13,8 @@ namespace BuildTrack.Infrastructure.Services.Catalog;
 
 public record SinapiImportResult(string ReferenceMonth, int Inputs, int NewProducts, int UpdatedProducts);
 public record ProductView(Guid Id, string Description, string Unit, string? Category, string? SinapiCode, bool Active);
+public record ProductListItem(Guid Id, string Description, string Unit, string? Category, string? SinapiCode, decimal? Price);
+public record ProductPage(List<ProductListItem> Items, int Total, int Page, int PageSize, string? ReferenceMonth);
 public record SinapiView(string Code, string Classification, string Description, string Unit, string ReferenceMonth, string Uf, decimal? Price);
 public record ProjectMaterialView(string Chave, string Descricao, string Unidade, string? Categoria, int Ocorrencias);
 public record ProposalPayload(
@@ -95,6 +97,35 @@ public class CatalogService(ApplicationDbContext db)
             .ToListAsync(ct);
     }
 
+    /// <summary>Listagem paginada dos produtos ativos, com o preço SINAPI mais recente na UF.</summary>
+    public async Task<ProductPage> ListProductsAsync(string? query, string uf, int page, int pageSize, CancellationToken ct)
+    {
+        uf = uf.Trim().ToUpperInvariant();
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var products = db.CatalogProducts.AsNoTracking().Where(p => p.Active);
+        foreach (var term in Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            products = products.Where(p => p.SearchText.Contains(term) || p.SinapiCode == term);
+
+        var total = await products.CountAsync(ct);
+        page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
+        var items = await products.OrderBy(p => p.Description).ThenBy(p => p.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+
+        var month = await db.CatalogSinapiPrices.MaxAsync(p => (string?)p.ReferenceMonth, ct);
+        var codes = items.Where(p => p.SinapiCode != null).Select(p => p.SinapiCode!).ToList();
+        var prices = await db.CatalogSinapiPrices.AsNoTracking()
+            .Where(p => p.ReferenceMonth == month && codes.Contains(p.Code))
+            .ToDictionaryAsync(p => p.Code, p => p.PricesByUfJson, ct);
+
+        return new ProductPage(items.Select(p => new ProductListItem(
+            p.Id, p.Description, p.Unit, p.Category, p.SinapiCode,
+            p.SinapiCode != null && prices.TryGetValue(p.SinapiCode, out var json) ? PriceFor(json, uf) : null)).ToList(),
+            total, page, pageSize, month);
+    }
+
+    private static decimal? PriceFor(string pricesByUfJson, string uf) =>
+        JsonSerializer.Deserialize<Dictionary<string, decimal>>(pricesByUfJson)!.TryGetValue(uf, out var value) ? value : null;
+
     public async Task<List<SinapiView>> SearchSinapiAsync(
         string uf, string? query, string? code, string? month, CancellationToken ct)
     {
@@ -107,7 +138,7 @@ public class CatalogService(ApplicationDbContext db)
             prices = prices.Where(p => p.SearchText.Contains(term));
         var rows = await prices.OrderBy(p => p.Description).Take(30).ToListAsync(ct);
         return rows.Select(p => new SinapiView(p.Code, p.Classification, p.Description, p.Unit, month, uf,
-            JsonSerializer.Deserialize<Dictionary<string, decimal>>(p.PricesByUfJson)!.TryGetValue(uf, out var value) ? value : null)).ToList();
+            PriceFor(p.PricesByUfJson, uf))).ToList();
     }
 
     /// <summary>
