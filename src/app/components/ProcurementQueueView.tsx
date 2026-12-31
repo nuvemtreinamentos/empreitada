@@ -471,7 +471,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           </div>
         </div>
       ) : (
-        <MaterialGroups items={filteredMaterials}>
+        <MaterialGroups items={filteredMaterials} collapsible>
           {(group) => (
           <table className="w-full min-w-[720px] table-fixed text-left text-sm border-collapse">
             <thead>

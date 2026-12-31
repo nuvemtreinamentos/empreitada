@@ -1,5 +1,5 @@
-import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import type { MaterialItem } from './OnboardingWizard';
 import { inferProjectType, PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
 
@@ -88,33 +88,52 @@ export const EditableMaterialTable: React.FC<{
 export const MaterialGroups: React.FC<{
   items: MaterialItem[];
   onAdd?: (type: ProjectType) => void;
+  /** Boxes start closed and are opened one at a time by the user. */
+  collapsible?: boolean;
   children: (items: MaterialItem[]) => React.ReactNode;
-}> = ({ items, onAdd, children }) => (
-  <div className="space-y-5">
-    {PROJECT_TYPE_KEYS.map((type) => {
-      const group = items.filter((item) => materialProjectType(item) === type);
-      if (group.length === 0) return null;
-      const { boxTitle, boxClass, headerClass } = PROJECT_TYPES[type];
+}> = ({ items, onAdd, collapsible = false, children }) => {
+  const [open, setOpen] = useState<ProjectType[]>([]);
+  const toggle = (type: ProjectType) =>
+    setOpen((current) => current.includes(type) ? current.filter((other) => other !== type) : [...current, type]);
 
-      return (
-        <section key={type} aria-label={boxTitle} className={`border-2 rounded-xl overflow-hidden bg-white ${boxClass}`}>
-          <header className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b ${headerClass}`}>
-            <h4 className="text-sm font-bold">
-              {boxTitle} <span className="font-medium text-xs">({group.length} {group.length === 1 ? 'item' : 'itens'})</span>
-            </h4>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="font-mono font-bold">{currency.format(subtotal(group))}</span>
-              {onAdd && (
-                <button type="button" onClick={() => onAdd(type)} className="flex items-center gap-1 font-semibold hover:underline">
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Insumo</span>
-                </button>
-              )}
-            </div>
-          </header>
-          <div className="overflow-x-auto">{children(group)}</div>
-        </section>
-      );
-    })}
-  </div>
-);
+  return (
+    <div className="space-y-5">
+      {PROJECT_TYPE_KEYS.map((type) => {
+        const group = items.filter((item) => materialProjectType(item) === type);
+        if (group.length === 0) return null;
+        const { boxTitle, boxClass, headerClass } = PROJECT_TYPES[type];
+        const expanded = !collapsible || open.includes(type);
+        const title = (
+          <>
+            {boxTitle} <span className="font-medium text-xs">({group.length} {group.length === 1 ? 'item' : 'itens'})</span>
+          </>
+        );
+
+        return (
+          <section key={type} aria-label={boxTitle} className={`border-2 rounded-xl overflow-hidden bg-white ${boxClass}`}>
+            <header className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${expanded ? 'border-b' : ''} ${headerClass}`}>
+              <h4 className="text-sm font-bold">
+                {collapsible ? (
+                  <button type="button" onClick={() => toggle(type)} aria-expanded={expanded} className="flex items-center gap-1.5 text-left">
+                    <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition ${expanded ? '' : '-rotate-90'}`} />
+                    <span>{title}</span>
+                  </button>
+                ) : title}
+              </h4>
+              <div className="flex items-center gap-3 text-xs">
+                <span className="font-mono font-bold">{currency.format(subtotal(group))}</span>
+                {onAdd && (
+                  <button type="button" onClick={() => onAdd(type)} className="flex items-center gap-1 font-semibold hover:underline">
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Insumo</span>
+                  </button>
+                )}
+              </div>
+            </header>
+            {expanded && <div className="overflow-x-auto">{children(group)}</div>}
+          </section>
+        );
+      })}
+    </div>
+  );
+};
