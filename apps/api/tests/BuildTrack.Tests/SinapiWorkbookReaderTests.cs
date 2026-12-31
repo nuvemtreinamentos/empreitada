@@ -1,0 +1,103 @@
+using System.IO.Compression;
+using System.Security;
+using System.Text;
+using BuildTrack.Infrastructure.Services.Sinapi;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace BuildTrack.Tests;
+
+public class SinapiWorkbookReaderTests(ITestOutputHelper output)
+{
+    private static readonly object?[][] Rows =
+    [
+        ["Mês de Referência:", "11/2026"],
+        ["Classificação", "Código do\nInsumo", "Descrição do Insumo", "Unidade", "Origem de\nPreço", "SP", "AC"],
+        ["MATERIAL", 1379, "CIMENTO PORTLAND COMPOSTO CP II-32", "KG", "C", 0.75, null]
+    ];
+
+    [Fact]
+    public void ReadsMonthAndPricesAndLeavesUncollectedStatesOut()
+    {
+        var workbook = SinapiWorkbookReader.ReadZip(Zip("SINAPI_Referência_2026_11.xlsx", Rows));
+
+        Assert.Equal("2026-11", workbook.ReferenceMonth);
+        var input = Assert.Single(workbook.Inputs);
+        Assert.Equal(("1379", "MATERIAL", "KG"), (input.Code, input.Classification, input.Unit));
+        Assert.Equal(new Dictionary<string, decimal> { ["SP"] = 0.75m }, input.PricesByUf);
+    }
+
+    [Fact]
+    public void RejectsZipWithoutReferenceWorkbook() =>
+        Assert.Throws<InvalidDataException>(() => SinapiWorkbookReader.ReadZip(Zip("outro.xlsx", Rows)));
+
+    [Fact]
+    public void RejectsUnknownLayout() =>
+        Assert.Throws<InvalidDataException>(() =>
+            SinapiWorkbookReader.ReadZip(Zip("SINAPI_Referência_2026_11.xlsx", [Rows[0]])));
+
+    // Confere o arquivo real quando SINAPI_ZIP aponta para o ZIP baixado da Caixa.
+    [Fact]
+    public void ReadsOfficialFileWhenProvided()
+    {
+        var path = Environment.GetEnvironmentVariable("SINAPI_ZIP");
+        if (string.IsNullOrEmpty(path)) return;
+
+        using var file = File.OpenRead(path);
+        var workbook = SinapiWorkbookReader.ReadZip(file);
+        var materials = workbook.Inputs.Where(input => input.Classification == "MATERIAL").ToList();
+
+        output.WriteLine($"mes={workbook.ReferenceMonth} insumos={workbook.Inputs.Count} materiais={materials.Count} "
+            + $"materiaisSP={materials.Count(m => m.PricesByUf.ContainsKey("SP"))} "
+            + $"ufs={workbook.Inputs.SelectMany(i => i.PricesByUf.Keys).Distinct().Count()}");
+        foreach (var group in workbook.Inputs.GroupBy(i => i.Classification))
+            output.WriteLine($"{group.Key}: {group.Count()}");
+        Assert.True(materials.Count > 3000);
+        Assert.Equal(27, workbook.Inputs.SelectMany(i => i.PricesByUf.Keys).Distinct().Count());
+    }
+
+    private static MemoryStream Zip(string name, object?[][] rows)
+    {
+        var sheet = new StringBuilder("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        for (var row = 0; row < rows.Length; row++)
+        {
+            sheet.Append($"<row r=\"{row + 1}\">");
+            for (var column = 0; column < rows[row].Length; column++)
+            {
+                var cell = $"{(char)('A' + column)}{row + 1}";
+                if (rows[row][column] is string text)
+                    sheet.Append($"<c r=\"{cell}\" t=\"inlineStr\"><is><t>{SecurityElement.Escape(text)}</t></is></c>");
+                else if (rows[row][column] is { } number)
+                    sheet.Append(FormattableString.Invariant($"<c r=\"{cell}\"><v>{number}</v></c>"));
+            }
+            sheet.Append("</row>");
+        }
+        sheet.Append("</sheetData></worksheet>");
+
+        const string relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        using var xlsx = new MemoryStream();
+        using (var archive = new ZipArchive(xlsx, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            Add(archive, "xl/workbook.xml", "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+                + $"xmlns:r=\"{relationships}\"><sheets><sheet name=\"ISD\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+            Add(archive, "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + $"<Relationship Id=\"rId1\" Type=\"{relationships}/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
+            Add(archive, "xl/worksheets/sheet1.xml", sheet.ToString());
+        }
+
+        var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var content = archive.CreateEntry(name).Open();
+            content.Write(xlsx.ToArray());
+        }
+        zip.Position = 0;
+        return zip;
+    }
+
+    private static void Add(ZipArchive archive, string name, string xml)
+    {
+        using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+        writer.Write(xml);
+    }
+}
