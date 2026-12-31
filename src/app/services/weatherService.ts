@@ -102,6 +102,31 @@ export async function loadWeatherForecast(
   return { timezone: result["timezone"], updatedAt: result["updatedAt"], days: result["days"] };
 }
 
+export const WEATHER_TTL_MS = 24 * 60 * 60 * 1000;
+const CACHE_PREFIX = "empreitada_weather:";
+
+export function readCachedWeather(
+  city: string,
+): { location: WeatherLocation; forecast: WeatherForecast } | null {
+  try {
+    const cached: unknown = JSON.parse(localStorage.getItem(CACHE_PREFIX + city) ?? "null");
+    if (!isRecord(cached) || !isLocation(cached["location"])) return null;
+    const forecast = cached["forecast"] as WeatherForecast;
+    if (!forecast.days.every(isDay) || forecastNeedsRefresh(forecast)) return null;
+    return { location: cached["location"], forecast };
+  } catch {
+    return null;
+  }
+}
+
+export function cacheWeather(city: string, location: WeatherLocation, forecast: WeatherForecast) {
+  try {
+    localStorage.setItem(CACHE_PREFIX + city, JSON.stringify({ location, forecast }));
+  } catch {
+    // Without storage space the forecast is simply fetched again.
+  }
+}
+
 export function forecastNeedsRefresh(forecast: WeatherForecast, now = new Date()): boolean {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: forecast.timezone,
@@ -113,6 +138,6 @@ export function forecastNeedsRefresh(forecast: WeatherForecast, now = new Date()
   const today = `${part("year")}-${part("month")}-${part("day")}`;
   return (
     forecast.days[0]?.date !== today ||
-    now.getTime() - Date.parse(forecast.updatedAt) >= 60 * 60 * 1000
+    now.getTime() - Date.parse(forecast.updatedAt) >= WEATHER_TTL_MS
   );
 }

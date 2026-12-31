@@ -115,6 +115,15 @@ describe("Clima automático no cadastro da obra", () => {
     render(<HomeExplanationView />);
     expect(screen.queryByText("Clima — hoje e amanhã")).not.toBeInTheDocument();
   });
+  it("reaproveita a previsão em cache por até um dia", async () => {
+    const first = render(<ProjectWeatherRow project={project} />);
+    expect(await screen.findByText(/^Hoje/)).toBeVisible();
+    first.unmount();
+    render(<ProjectWeatherRow project={project} />);
+    expect(screen.getByText(/^Hoje/)).toBeVisible();
+    expect(searchWeatherLocations).toHaveBeenCalledTimes(1);
+    expect(loadWeatherForecast).toHaveBeenCalledTimes(1);
+  });
   it("renova automaticamente na virada diária", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-23T23:59:00Z"));

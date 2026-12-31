@@ -10,8 +10,10 @@ import {
   Thermometer,
 } from "lucide-react";
 import {
+  cacheWeather,
   forecastNeedsRefresh,
   loadWeatherForecast,
+  readCachedWeather,
   searchWeatherLocations,
   type WeatherForecast,
   type WeatherLocation,
@@ -102,6 +104,14 @@ export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
     const controller = new AbortController();
     let inFlight = false;
     let resolvedLocation: WeatherLocation | null = null;
+    const cached = readCachedWeather(city);
+    if (cached) {
+      resolvedLocation = cached.location;
+      latestForecast.current = cached.forecast;
+      setLocation(cached.location);
+      setForecast(cached.forecast);
+      setLoading(false);
+    }
     const refresh = async () => {
       if (inFlight || controller.signal.aborted) return;
       inFlight = true;
@@ -126,6 +136,7 @@ export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
         const result = await loadWeatherForecast(resolvedLocation, controller.signal);
         if (forecastNeedsRefresh(result)) throw new Error("Previsão desatualizada no provedor.");
         if (!controller.signal.aborted) {
+          cacheWeather(city, resolvedLocation, result);
           setForecast(result);
           setLocation(resolvedLocation);
           latestForecast.current = result;
@@ -153,7 +164,7 @@ export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
       )
         void refresh();
     };
-    void refresh();
+    if (!cached) void refresh();
     const timer = window.setInterval(check, 60_000);
     document.addEventListener("visibilitychange", check);
     return () => {

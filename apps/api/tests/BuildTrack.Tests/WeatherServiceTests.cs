@@ -3,6 +3,7 @@ using System.Text.Json;
 using BuildTrack.Api.Controllers;
 using BuildTrack.Infrastructure.Services.Weather;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BuildTrack.Tests;
@@ -25,14 +26,14 @@ public class WeatherServiceTests
     public async Task ForecastRejectsMissingMeasurementsAndStaleDates(bool stale)
     {
         using var client = Client(stale, !stale);
-        await Assert.ThrowsAsync<InvalidDataException>(() => new WeatherService(client).ForecastAsync(0, 0, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Service(client).ForecastAsync(0, 0, default));
     }
 
     [Fact]
     public async Task ForecastReturnsTodayAndTomorrowWithRealMeasurements()
     {
         using var client = Client(false, false);
-        var forecast = await new WeatherService(client).ForecastAsync(-23.55, -46.63, default);
+        var forecast = await Service(client).ForecastAsync(-23.55, -46.63, default);
         Assert.Equal(2, forecast.Days.Length);
         Assert.Equal(DateTime.UtcNow.ToString("yyyy-MM-dd"), forecast.Days[0].Date);
         Assert.Equal(5, forecast.Days[0].RainMillimeters);
@@ -44,7 +45,7 @@ public class WeatherServiceTests
     public async Task ControllerRejectsMissingOrOutOfRangeCoordinates()
     {
         using var client = Client(false, false);
-        var controller = new WeatherController(new WeatherService(client), NullLogger<WeatherController>.Instance);
+        var controller = new WeatherController(Service(client), NullLogger<WeatherController>.Instance);
         Assert.IsType<BadRequestObjectResult>(await controller.Forecast(null, 0, default));
         Assert.IsType<BadRequestObjectResult>(await controller.Forecast(91, 0, default));
         Assert.IsType<BadRequestObjectResult>(await controller.Forecast(double.NaN, 0, default));
@@ -54,10 +55,23 @@ public class WeatherServiceTests
     public async Task ControllerReportsProviderFailureInsteadOfInventingForecast()
     {
         using var client = new HttpClient(new ResponseHandler("{}", HttpStatusCode.ServiceUnavailable));
-        var controller = new WeatherController(new WeatherService(client), NullLogger<WeatherController>.Instance);
+        var controller = new WeatherController(Service(client), NullLogger<WeatherController>.Instance);
         var result = Assert.IsType<ObjectResult>(await controller.Forecast(0, 0, default));
         Assert.Equal(502, result.StatusCode);
     }
+
+    [Fact]
+    public async Task RepeatedQueriesAreServedFromCache()
+    {
+        using var client = Client(false, false);
+        var service = Service(client);
+        var first = await service.ForecastAsync(-23.55, -46.63, default);
+        Assert.Same(first, await service.ForecastAsync(-23.55, -46.63, default));
+        Assert.NotSame(first, await service.ForecastAsync(-22.9, -47.06, default));
+    }
+
+    private static WeatherService Service(HttpClient client) =>
+        new(client, new MemoryCache(new MemoryCacheOptions()));
 
     private static HttpClient Client(bool stale, bool missing)
     {
