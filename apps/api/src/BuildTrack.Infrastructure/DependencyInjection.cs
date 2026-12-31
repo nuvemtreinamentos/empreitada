@@ -16,6 +16,7 @@ using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
 using BuildTrack.Infrastructure.Services.Materials;
 using BuildTrack.Infrastructure.Services.Messaging;
+using BuildTrack.Infrastructure.Services.Sinapi;
 using BuildTrack.Infrastructure.Worker;
 using BuildTrack.Infrastructure.Services.Weather;
 using BuildTrack.Infrastructure.Security;
@@ -83,6 +84,10 @@ public static class DependencyInjection
         services.AddScoped<CuratorTools>();
         services.AddHttpClient<ICuratorSession, ClaudeCuratorSession>();
         services.AddSingleton<CuratorRunner>();
+        services.AddHttpClient(SinapiSyncService.HttpClientName, SinapiSyncService.Configure);
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<SinapiSyncService>();
+        services.AddHostedService<SinapiSyncWorker>();
 
         return services;
     }
