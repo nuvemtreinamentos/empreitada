@@ -31,6 +31,26 @@ public class SinapiWorkbookReaderTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task SearchingCimentoRanksDescriptionsStartingWithTheTermFirst()
+    {
+        // Mais de uma página de descrições que só contêm o termo e vêm antes na ordem alfabética.
+        var others = Enumerable.Range(1, 40).Select(i =>
+            new object?[] { "MATERIAL", 9000 + i, $"ADITIVO {i:00} PARA CIMENTO", "L", "C", 1.0, null });
+        using var db = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var catalog = new CatalogService(db);
+        await catalog.ImportSinapiAsync(Zip("SINAPI_Referência_2026_11.xlsx", [.. Rows, .. others]), default);
+
+        var listed = await catalog.ListProductsAsync("Címento", "SP", 1, 20, default);
+        var found = await catalog.SearchProductsAsync("cimento", null, false, 10, default);
+        var sinapi = await catalog.SearchSinapiAsync("SP", "cimento", null, null, default);
+
+        Assert.Equal("1379", listed.Items[0].SinapiCode);
+        Assert.Equal("1379", found[0].SinapiCode);
+        Assert.Equal("1379", sinapi[0].Code);
+    }
+
+    [Fact]
     public void RejectsZipWithoutReferenceWorkbook() =>
         Assert.Throws<InvalidDataException>(() => SinapiWorkbookReader.ReadZip(Zip("outro.xlsx", Rows)));
 
@@ -58,7 +78,7 @@ public class SinapiWorkbookReaderTests(ITestOutputHelper output)
 
     // Confere o arquivo real quando SINAPI_ZIP aponta para o ZIP baixado da Caixa.
     [Fact]
-    public void ReadsOfficialFileWhenProvided()
+    public async Task ReadsOfficialFileWhenProvided()
     {
         var path = Environment.GetEnvironmentVariable("SINAPI_ZIP");
         if (string.IsNullOrEmpty(path)) return;
@@ -74,6 +94,14 @@ public class SinapiWorkbookReaderTests(ITestOutputHelper output)
             output.WriteLine($"{group.Key}: {group.Count()}");
         Assert.True(materials.Count > 3000);
         Assert.Equal(27, workbook.Inputs.SelectMany(i => i.PricesByUf.Keys).Distinct().Count());
+
+        using var db = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var catalog = new CatalogService(db);
+        file.Position = 0;
+        await catalog.ImportSinapiAsync(file, default);
+        var page = await catalog.ListProductsAsync("cimento", "SP", 1, 10, default);
+        Assert.Contains(page.Items, item => item.SinapiCode == "1379");
     }
 
     private static MemoryStream Zip(string name, object?[][] rows)

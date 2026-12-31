@@ -92,7 +92,9 @@ public class CatalogService(ApplicationDbContext db)
         if (!string.IsNullOrWhiteSpace(category)) products = products.Where(p => p.Category == category);
         foreach (var term in Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
             products = products.Where(p => p.SearchText.Contains(term) || p.SinapiCode == term);
-        return await products.OrderBy(p => p.Description).Take(Math.Clamp(limit, 1, 50))
+        var prefix = Normalize(query);
+        return await products.OrderByDescending(p => p.SearchText.StartsWith(prefix)).ThenBy(p => p.Description)
+            .Take(Math.Clamp(limit, 1, 50))
             .Select(p => new ProductView(p.Id, p.Description, p.Unit, p.Category, p.SinapiCode, p.Active))
             .ToListAsync(ct);
     }
@@ -108,7 +110,9 @@ public class CatalogService(ApplicationDbContext db)
 
         var total = await products.CountAsync(ct);
         page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
-        var items = await products.OrderBy(p => p.Description).ThenBy(p => p.Id)
+        var prefix = Normalize(query);
+        var items = await products.OrderByDescending(p => p.SearchText.StartsWith(prefix))
+            .ThenBy(p => p.Description).ThenBy(p => p.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
         var month = await db.CatalogSinapiPrices.MaxAsync(p => (string?)p.ReferenceMonth, ct);
@@ -136,7 +140,9 @@ public class CatalogService(ApplicationDbContext db)
         if (!string.IsNullOrWhiteSpace(code)) prices = prices.Where(p => p.Code == code);
         foreach (var term in Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
             prices = prices.Where(p => p.SearchText.Contains(term));
-        var rows = await prices.OrderBy(p => p.Description).Take(30).ToListAsync(ct);
+        var prefix = Normalize(query);
+        var rows = await prices.OrderByDescending(p => p.SearchText.StartsWith(prefix)).ThenBy(p => p.Description)
+            .Take(30).ToListAsync(ct);
         return rows.Select(p => new SinapiView(p.Code, p.Classification, p.Description, p.Unit, month, uf,
             PriceFor(p.PricesByUfJson, uf))).ToList();
     }
