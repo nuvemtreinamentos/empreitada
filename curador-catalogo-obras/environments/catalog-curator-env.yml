@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://platform.claude.com/schemas/ant/beta/environment.json
+# Ambiente exclusivo do curador: não compartilhar com outros agentes.
+name: catalog-curator-env
+metadata: {}
+scope: organization
+config:
+  type: cloud
+  packages:
+    pip: []
+    npm: []
+    apt: []
+    cargo: []
+    gem: []
+    go: []
+  networking:
+    type: limited
+    allow_mcp_servers: false
+    allow_package_managers: false
+    allowed_hosts: []
