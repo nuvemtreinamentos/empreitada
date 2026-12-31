@@ -23,8 +23,8 @@ public class CatalogController(
     [HttpGet("products")]
     public async Task<ActionResult<ProductPage>> Products(
         [FromQuery] string? query, [FromQuery] string uf = "SP", [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 25, CancellationToken ct = default) =>
-        await catalog.ListProductsAsync(query, uf, page, pageSize, ct);
+        [FromQuery] int pageSize = 25, [FromQuery] string? sort = null, CancellationToken ct = default) =>
+        await catalog.ListProductsAsync(query, uf, page, pageSize, ct, sort);
 
     [HttpGet("sinapi")]
     public async Task<ActionResult<List<SinapiView>>> Sinapi(

@@ -43,6 +43,32 @@ public class CatalogTests
     }
 
     [Fact]
+    public async Task ListingRanksExactMatchesFirstAndSortsByNameOrPrice()
+    {
+        using var db = Context();
+        foreach (var (code, name) in new[] { ("1", "CALCARIO"), ("2", "ARGAMASSA DE CAL"), ("3", "CAL HIDRATADA"), ("4", "CAL") })
+            db.CatalogProducts.Add(new CatalogProduct { SinapiCode = code, Description = name, SearchText = name, Unit = "KG" });
+        foreach (var (code, price) in new[] { ("1", "5"), ("2", "9"), ("3", "2") })
+            db.CatalogSinapiPrices.Add(new CatalogSinapiPrice
+            {
+                ReferenceMonth = "2026-11", Code = code, PricesByUfJson = $$"""{"SP":{{price}}}"""
+            });
+        await db.SaveChangesAsync();
+        var catalog = new CatalogService(db);
+
+        async Task<string[]> Codes(string? sort, int page = 1, int size = 10) =>
+            (await catalog.ListProductsAsync("cal", "SP", page, size, default, sort))
+                .Items.Select(i => i.SinapiCode!).ToArray();
+
+        Assert.Equal(["4", "3", "2", "1"], await Codes(null));
+        Assert.Equal(["2", "4", "3", "1"], await Codes("nome"));
+        Assert.Equal(["1", "3", "4", "2"], await Codes("nome_desc"));
+        Assert.Equal(["3", "1", "2", "4"], await Codes("preco"));
+        Assert.Equal(["2", "1", "3", "4"], await Codes("preco_desc"));
+        Assert.Equal(["2", "4"], await Codes("preco", 2, 2));
+    }
+
+    [Fact]
     public async Task SearchIgnoresAccentsAndSkipsInactiveProducts()
     {
         using var db = Context();

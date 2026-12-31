@@ -23,7 +23,7 @@ const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "
 
 export function CatalogView() {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState({ query: "", uf: "SP", page: 1 });
+  const [filter, setFilter] = useState({ query: "", uf: "SP", page: 1, sort: "relevancia" });
   const [data, setData] = useState<CatalogPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -44,6 +44,7 @@ export function CatalogView() {
       query: filter.query,
       uf: filter.uf,
       page: String(filter.page),
+      sort: filter.sort,
     });
     setLoading(true);
     setFailed(false);
@@ -82,6 +83,22 @@ export function CatalogView() {
             onChange={(event) => setSearch(event.target.value)}
             className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
           />
+        </label>
+        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+          Ordenar por
+          <select
+            value={filter.sort}
+            onChange={(event) =>
+              setFilter((current) => ({ ...current, sort: event.target.value, page: 1 }))
+            }
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="relevancia">Relevância</option>
+            <option value="nome">Nome (A–Z)</option>
+            <option value="nome_desc">Nome (Z–A)</option>
+            <option value="preco">Menor preço</option>
+            <option value="preco_desc">Maior preço</option>
+          </select>
         </label>
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
           Estado
