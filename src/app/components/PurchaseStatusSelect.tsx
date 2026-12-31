@@ -11,6 +11,7 @@ const colors: Record<PurchaseStatus, string> = {
   pending_purchase: "border-slate-300 bg-slate-50 text-slate-700",
   awaiting_delivery: "border-amber-300 bg-amber-50 text-amber-900",
   received: "border-emerald-300 bg-emerald-50 text-emerald-900",
+  used: "border-sky-300 bg-sky-50 text-sky-900",
   returned: "border-rose-300 bg-rose-50 text-rose-900",
 };
 

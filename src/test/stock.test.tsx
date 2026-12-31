@@ -50,6 +50,15 @@ describe("Estoque da obra", () => {
     expect(screen.getByText("Nenhum material no estoque")).toBeVisible();
   });
 
+  it("ao marcar como utilizado, consome tudo o que estava disponível", () => {
+    render(<Stock initial={[item("Cimento", { purchaseStatus: "received", usedQuantity: 4 })]} />);
+    fireEvent.change(screen.getByLabelText("Situação de Cimento"), { target: { value: "used" } });
+
+    expect(screen.getByLabelText("Quantidade utilizada de Cimento")).toHaveValue(10);
+    expect(screen.getByLabelText("Quantidade disponível de Cimento")).toHaveValue(0);
+    expect(setPurchaseStatus(item("Aço"), "used").usedQuantity).toBe(10);
+  });
+
   it("só considera disponível o material recebido", () => {
     const waiting = setPurchaseStatus(item("Aço"), "awaiting_delivery");
     expect(availableQuantity(waiting)).toBe(0);
