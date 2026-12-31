@@ -30,6 +30,7 @@ import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './service
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
 import { LoadingModal } from './components/LoadingModal';
 import { StockView } from './components/StockView';
+import { CatalogView } from './components/CatalogView';
 import {
   Building2,
   Users,
@@ -73,7 +74,7 @@ const DashboardContent: React.FC = () => {
   // By default, selectedProject starts as null so initial load shows home/explanation view
   const [selectedProjectState, setSelectedProject] = useState<ProjectSummary | null>(null);
   const selectedProject = authenticated ? selectedProjectState : null;
-  const [requestedView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing'>('home');
+  const [requestedView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing' | 'catalog'>('home');
   const currentView = authenticated ? (requestedView === 'home' ? 'projects' : requestedView) : 'home';
   const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'stock' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [wizardRequested, setShowWizard] = useState(false);
@@ -166,6 +167,15 @@ const DashboardContent: React.FC = () => {
     void loadPageKeys([
       'buildtrack_contractor_pricing_settings',
     ]).then(() => setCurrentView('pricing'));
+  };
+
+  const handleGoCatalog = () => {
+    if (!authenticated) setShowAuthModal(true);
+    if (!authenticated) return;
+    setSelectedProject(null);
+    setShowWizard(false);
+    setShowReport(false);
+    setCurrentView('catalog');
   };
 
   const handleSelectProject = (project: ProjectSummary) => {
@@ -470,6 +480,8 @@ const DashboardContent: React.FC = () => {
       ? 'Fornecedores e cotações'
       : currentView === 'pricing'
         ? 'Precificação & Pagamento'
+        : currentView === 'catalog'
+        ? 'Catálogo de Produtos'
         : selectedProject
           ? tabs.find((tab) => tab.id === activeTab)?.label || selectedProject.name
           : 'Obras e projetos';
@@ -479,6 +491,8 @@ const DashboardContent: React.FC = () => {
       ? 'Gerencie fornecedores e cotações das suas obras.'
       : currentView === 'pricing'
         ? 'Configure a precificação padrão do empreiteiro e condições de pagamento.'
+        : currentView === 'catalog'
+        ? 'Consulte produtos, materiais e preços de referência.'
         : selectedProject
           ? selectedProject.name
           : 'Acompanhe e gerencie suas obras.';
@@ -507,9 +521,9 @@ const DashboardContent: React.FC = () => {
             <button
               type="button"
               onClick={handleGoProjects}
-              aria-current={(currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' ? 'page' : undefined}
+              aria-current={(currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog' ? 'page' : undefined}
               className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
-                (currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing'
+                (currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog'
                   ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
                   : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
               }`}
@@ -539,6 +553,18 @@ const DashboardContent: React.FC = () => {
               }`}
             >
               Precificação &amp; Pagamento
+            </button>
+            <button
+              type="button"
+              onClick={handleGoCatalog}
+              aria-current={currentView === 'catalog' ? 'page' : undefined}
+              className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
+                currentView === 'catalog'
+                  ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                  : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
+              }`}
+            >
+              Catálogo de Produtos
             </button>
           </nav>
           <div className="flex items-center justify-end gap-2">
@@ -575,7 +601,7 @@ const DashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {selectedProject && !showWizard && currentView !== 'suppliers' && currentView !== 'pricing' && (
+        {selectedProject && !showWizard && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog' && (
           <div className="max-w-[1440px] mx-auto px-6 flex gap-7 overflow-x-auto text-[15px] font-medium">
             {tabs.map((tab) => (
               <button
@@ -621,6 +647,8 @@ const DashboardContent: React.FC = () => {
             onComplete={handleCreateProject}
             onCancel={() => setShowWizard(false)}
           />
+        ) : currentView === 'catalog' ? (
+          <CatalogView />
         ) : currentView === 'suppliers' ? (
           <SuppliersManagementView
             projects={projects}

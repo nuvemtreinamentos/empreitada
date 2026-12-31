@@ -46,7 +46,7 @@ describe("Navegação principal", () => {
     authState.signIn.mockResolvedValue({ error: null });
   });
 
-  it("exibe o botão Entrar no cabeçalho, as 3 opções na barra de navegação e a explicação na página inicial com botão Começar", () => {
+  it("exibe o botão Entrar no cabeçalho, as 4 opções na barra de navegação e a explicação na página inicial com botão Começar", () => {
     authState.authenticated = false;
     render(<App />);
     const header = screen.getByRole("banner");
@@ -56,9 +56,10 @@ describe("Navegação principal", () => {
     // Botão de login no cabeçalho
     expect(within(header).getByRole("button", { name: /entrar/i })).toBeVisible();
 
-    // Barra de navegação principal tem 3 botões (Início é acionado pelo logo)
+    // Barra de navegação principal tem 4 botões (Início é acionado pelo logo)
     const navButtons = within(nav).getAllByRole("button");
-    expect(navButtons).toHaveLength(3);
+    expect(navButtons).toHaveLength(4);
+    expect(within(nav).getByRole("button", { name: /catálogo de produtos/i })).toBeVisible();
     expect(within(nav).queryByRole("button", { name: /^início$/i })).not.toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: /obras & projetos/i })).toBeVisible();
     expect(within(nav).getByRole("button", { name: /fornecedores/i })).toBeVisible();
@@ -216,7 +217,7 @@ describe("Navegação principal", () => {
     );
   });
 
-  it.each(["obras & projetos", "fornecedores", "precificação & pagamento"])(
+  it.each(["obras & projetos", "fornecedores", "precificação & pagamento", "catálogo de produtos"])(
     "bloqueia a navegação deslogada para %s",
     (name) => {
       authState.authenticated = false;

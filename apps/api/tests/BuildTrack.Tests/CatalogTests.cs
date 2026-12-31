@@ -23,6 +23,26 @@ public class CatalogTests
         new(null, description, "UN", "eletrica", "media", "Usado em obra", null);
 
     [Fact]
+    public async Task ListingPaginatesAndShowsLatestPriceForState()
+    {
+        using var db = Context();
+        db.CatalogProducts.AddRange(
+            new CatalogProduct { Description = "Areia", Unit = "M3", SinapiCode = "1" },
+            new CatalogProduct { Description = "Brita", Unit = "M3", SinapiCode = "2" },
+            new CatalogProduct { Description = "Cal", Unit = "KG", Active = false });
+        db.CatalogSinapiPrices.AddRange(
+            new CatalogSinapiPrice { ReferenceMonth = "2026-10", Code = "2", PricesByUfJson = """{"SP":1}""" },
+            new CatalogSinapiPrice { ReferenceMonth = "2026-11", Code = "2", PricesByUfJson = """{"SP":2}""" });
+        await db.SaveChangesAsync();
+
+        var page = await new CatalogService(db).ListProductsAsync(null, "sp", 9, 1, default);
+
+        Assert.Equal((2, 2, "2026-11"), (page.Total, page.Page, page.ReferenceMonth));
+        var item = Assert.Single(page.Items);
+        Assert.Equal(("Brita", 2m), (item.Description, item.Price));
+    }
+
+    [Fact]
     public async Task SearchIgnoresAccentsAndSkipsInactiveProducts()
     {
         using var db = Context();

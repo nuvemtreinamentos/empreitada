@@ -19,9 +19,10 @@ public class CatalogController(
         Problem("Apenas o administrador do catálogo pode fazer isso.", statusCode: 403);
 
     [HttpGet("products")]
-    public async Task<ActionResult<List<ProductView>>> Products(
-        [FromQuery] string? query, [FromQuery] string? category, [FromQuery] int limit = 20, CancellationToken ct = default) =>
-        await catalog.SearchProductsAsync(query, category, false, limit, ct);
+    public async Task<ActionResult<ProductPage>> Products(
+        [FromQuery] string? query, [FromQuery] string uf = "SP", [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 25, CancellationToken ct = default) =>
+        await catalog.ListProductsAsync(query, uf, page, pageSize, ct);
 
     [HttpGet("sinapi")]
     public async Task<ActionResult<List<SinapiView>>> Sinapi(
