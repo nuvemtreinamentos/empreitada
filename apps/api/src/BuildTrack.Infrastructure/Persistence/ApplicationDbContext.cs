@@ -41,6 +41,39 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<MaterialExtractionJob> MaterialExtractionJobs => Set<MaterialExtractionJob>();
     public DbSet<MaterialExtractionUnit> MaterialExtractionUnits => Set<MaterialExtractionUnit>();
 
+    public DbSet<CatalogSinapiPrice> CatalogSinapiPrices => Set<CatalogSinapiPrice>();
+    public DbSet<CatalogProduct> CatalogProducts => Set<CatalogProduct>();
+    public DbSet<CatalogProposal> CatalogProposals => Set<CatalogProposal>();
+    public DbSet<CatalogMaterialLink> CatalogMaterialLinks => Set<CatalogMaterialLink>();
+    public DbSet<CatalogPending> CatalogPendings => Set<CatalogPending>();
+
+    private void MapCatalog(ModelBuilder builder)
+    {
+        builder.Entity<CatalogSinapiPrice>().ToTable("catalog_sinapi_prices");
+        builder.Entity<CatalogSinapiPrice>().HasIndex(p => new { p.ReferenceMonth, p.Code }).IsUnique();
+        builder.Entity<CatalogProduct>().ToTable("catalog_products");
+        builder.Entity<CatalogProduct>().HasIndex(p => p.SinapiCode).IsUnique();
+        builder.Entity<CatalogProposal>().ToTable("catalog_proposals");
+        builder.Entity<CatalogProposal>().HasIndex(p => p.DedupeKey).IsUnique();
+        builder.Entity<CatalogMaterialLink>().ToTable("catalog_material_links");
+        builder.Entity<CatalogMaterialLink>().HasIndex(p => p.MaterialKey).IsUnique();
+        builder.Entity<CatalogPending>().ToTable("catalog_pendings");
+        builder.Entity<CatalogPending>().HasIndex(p => p.DedupeKey).IsUnique();
+        MapJson<CatalogSinapiPrice>(builder, nameof(CatalogSinapiPrice.PricesByUfJson), "prices_by_uf");
+        MapJson<CatalogProposal>(builder, nameof(CatalogProposal.PayloadJson), "payload");
+        MapJson<CatalogPending>(builder, nameof(CatalogPending.ContextJson), "context");
+
+        foreach (var entity in builder.Model.GetEntityTypes().Where(e => typeof(CatalogEntity).IsAssignableFrom(e.ClrType)))
+        {
+            foreach (var property in entity.GetProperties())
+                if (property.GetColumnName() == property.Name)
+                    property.SetColumnName(ToSnakeCase(property.Name));
+            builder.Entity(entity.ClrType).Property(nameof(CatalogEntity.Id)).HasDefaultValueSql("gen_random_uuid()");
+            builder.Entity(entity.ClrType).Property(nameof(CatalogEntity.CreatedAt)).HasDefaultValueSql("now()");
+            builder.Entity(entity.ClrType).Property(nameof(CatalogEntity.UpdatedAt)).HasDefaultValueSql("now()");
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -132,6 +165,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.QualityIssuesJson), "quality_issues");
         MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.RecommendedActionsJson), "recommended_actions");
         MapJson<MessageDraft>(modelBuilder, nameof(MessageDraft.TemplateParamsJson), "template_params");
+        MapCatalog(modelBuilder);
 
         foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(entity => typeof(BaseEntity).IsAssignableFrom(entity.ClrType)))
         {
@@ -186,6 +220,10 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
     private async Task EnforceOwnershipAsync(CancellationToken cancellationToken)
     {
+        // O catálogo não tem dono; quem pode alterá-lo é decidido pela API.
+        if (ChangeTracker.Entries<CatalogEntity>().Any() && !ChangeTracker.Entries<BaseEntity>()
+                .Any(entry => entry.State is not (EntityState.Unchanged or EntityState.Detached)))
+            return;
         var user = CurrentUserId ?? throw new SecurityException("Authenticated owner required.");
         var entries = ChangeTracker.Entries<BaseEntity>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).ToArray();

@@ -11,6 +11,7 @@ using BuildTrack.Application.Snapshots;
 using BuildTrack.Application.UserData;
 using BuildTrack.Infrastructure.Services.Storage;
 using BuildTrack.Infrastructure.Persistence;
+using BuildTrack.Infrastructure.Services.Catalog;
 using BuildTrack.Infrastructure.Services.Detector;
 using BuildTrack.Infrastructure.Services.Llm;
 using BuildTrack.Infrastructure.Services.Materials;
@@ -76,6 +77,12 @@ public static class DependencyInjection
         services.AddScoped<IWeeklyReportGenerator, WeeklyReportGenerator>();
         services.AddScoped<ISnapshotService, SnapshotService>();
         services.AddScoped<IContractService, ContractService>();
+
+        // Catálogo único e agente curador (isolado do extrator de materiais)
+        services.AddScoped<CatalogService>();
+        services.AddScoped<CuratorTools>();
+        services.AddHttpClient<ICuratorSession, ClaudeCuratorSession>();
+        services.AddSingleton<CuratorRunner>();
 
         return services;
     }

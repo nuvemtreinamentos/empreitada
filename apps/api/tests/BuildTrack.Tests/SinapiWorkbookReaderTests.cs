@@ -1,7 +1,10 @@
 using System.IO.Compression;
 using System.Security;
 using System.Text;
+using BuildTrack.Infrastructure.Persistence;
+using BuildTrack.Infrastructure.Services.Catalog;
 using BuildTrack.Infrastructure.Services.Sinapi;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -35,6 +38,23 @@ public class SinapiWorkbookReaderTests(ITestOutputHelper output)
     public void RejectsUnknownLayout() =>
         Assert.Throws<InvalidDataException>(() =>
             SinapiWorkbookReader.ReadZip(Zip("SINAPI_Referência_2026_11.xlsx", [Rows[0]])));
+
+    // Confere o arquivo real quando SINAPI_ZIP aponta para o ZIP baixado da Caixa.
+    [Fact]
+    public async Task ImportingTwiceDoesNotDuplicate()
+    {
+        using var db = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var catalog = new CatalogService(db);
+
+        var first = await catalog.ImportSinapiAsync(Zip("SINAPI_Referência_2026_11.xlsx", Rows), default);
+        var second = await catalog.ImportSinapiAsync(Zip("SINAPI_Referência_2026_11.xlsx", Rows), default);
+
+        Assert.Equal((1, 0), (first.NewProducts, second.NewProducts));
+        Assert.Equal(1, await db.CatalogSinapiPrices.CountAsync());
+        Assert.Equal(0.75m, Assert.Single(await catalog.SearchSinapiAsync("sp", "cimento", null, null, default)).Price);
+        Assert.Null(Assert.Single(await catalog.SearchSinapiAsync("AC", null, "1379", null, default)).Price);
+    }
 
     // Confere o arquivo real quando SINAPI_ZIP aponta para o ZIP baixado da Caixa.
     [Fact]

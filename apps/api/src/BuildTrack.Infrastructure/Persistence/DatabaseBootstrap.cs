@@ -68,6 +68,11 @@ public static class DatabaseBootstrap
         {
             foreach (var key in table.ForeignKeyConstraints.OrderBy(key => key.Name))
                 AddForeignKey(sql, table, key.Name, key.Columns, key.PrincipalTable, key.PrincipalColumns, key.OnDeleteAction.ToString());
+            if (table.Name.StartsWith("catalog_", StringComparison.Ordinal))
+            {
+                AddCatalogAccess(sql, table);
+                continue;
+            }
             sql.AppendLine($$"""
                 DO $owner$
                 BEGIN
@@ -156,6 +161,34 @@ public static class DatabaseBootstrap
             """);
         sql.AppendLine("COMMIT;");
         return sql.ToString().Replace("\r\n", "\n");
+    }
+
+    // Catálogo compartilhado: sem dono. Só a API escreve; produtos e SINAPI são legíveis por usuários autenticados.
+    private static void AddCatalogAccess(StringBuilder sql, ITable table)
+    {
+        foreach (var index in table.Indexes.OrderBy(index => index.Name))
+            sql.AppendLine($"CREATE {(index.IsUnique ? "UNIQUE " : "")}INDEX IF NOT EXISTS {Quote(index.Name)} ON {Name(table)} ({Columns(index.Columns)});");
+        sql.AppendLine($"ALTER TABLE {Name(table)} ENABLE ROW LEVEL SECURITY;");
+        sql.AppendLine($"ALTER TABLE {Name(table)} FORCE ROW LEVEL SECURITY;");
+        sql.AppendLine($$"""
+            DO $catalog$
+            BEGIN
+              IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                REVOKE ALL ON {{Name(table)}} FROM anon;
+              END IF;
+            END $catalog$;
+            REVOKE ALL ON {{Name(table)}} FROM public, authenticated;
+            """);
+        if (table.Name is not ("catalog_products" or "catalog_sinapi_prices")) return;
+        sql.AppendLine($$"""
+            DO $policy$
+            BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = {{Literal(table.Schema!)}} AND tablename = {{Literal(table.Name)}} AND policyname = 'catalog_read') THEN
+                CREATE POLICY catalog_read ON {{Name(table)}} FOR SELECT TO authenticated USING (true);
+              END IF;
+            END $policy$;
+            GRANT SELECT ON {{Name(table)}} TO authenticated;
+            """);
     }
 
     private static void AddForeignKey(StringBuilder sql, ITable table, string name, IEnumerable<IColumn> columns,
