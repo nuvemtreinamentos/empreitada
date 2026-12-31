@@ -24,6 +24,9 @@ import { isInStock, keepStock } from '../services/stock';
 import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
 import type { MaterialReport } from '../services/materialExtraction';
 
+const byName = (a: MaterialItem, b: MaterialItem) =>
+  a.name.localeCompare(b.name, 'pt-BR', { numeric: true });
+
 interface ProcurementQueueViewProps {
   project?: ProjectSummary | null;
   onUpdateMaterials?: (materials: MaterialItem[], report?: MaterialReport) => void;
@@ -491,7 +494,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {group.map((mat, idx) => {
+              {[...group].sort(byName).map((mat, idx) => {
                 const info = calculateLeadTimeInfo(mat, idx);
 
                 return (
