@@ -28,6 +28,7 @@ import { ExtractionJobList } from './components/ExtractionJobList';
 import { calculateExecutedProgress } from './utils/projectProgress';
 import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
+import { LoadingModal } from './components/LoadingModal';
 import {
   Building2,
   Users,
@@ -594,7 +595,7 @@ const DashboardContent: React.FC = () => {
       {/* Main Content Area */}
       <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
         {dataError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{dataError}</p>}
-        {loadingPageKeys && <p role="status" className="mb-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">Carregando dados desta página…</p>}
+        {loadingPageKeys && <LoadingModal message="Carregando dados desta página…" />}
         {currentView === 'pricing' ? (
           <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />
         ) : (
