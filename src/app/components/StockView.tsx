@@ -58,7 +58,7 @@ export function StockView({
       <div className="border-b pb-4">
         <h2 className="text-xl font-bold text-slate-800">Estoque da obra</h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Materiais comprados, recebidos ou devolvidos. Atualize a quantidade utilizada e a
+          Materiais comprados, recebidos, utilizados ou devolvidos. Atualize a quantidade utilizada e a
           disponível de cada item.
         </p>
       </div>
@@ -68,7 +68,7 @@ export function StockView({
           <Warehouse className="mx-auto h-8 w-8 text-amber-500" />
           <p className="text-sm font-bold text-slate-800">Nenhum material no estoque</p>
           <p className="text-xs text-slate-500">
-            Marque um item como comprado, recebido ou devolvido na aba Materiais &amp; Suprimentos.
+            Marque um item como comprado, recebido, utilizado ou devolvido na aba Materiais &amp; Suprimentos.
           </p>
         </div>
       ) : (

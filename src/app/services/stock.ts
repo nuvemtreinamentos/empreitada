@@ -4,6 +4,7 @@ export const PURCHASE_STATUSES = {
   pending_purchase: "Pendente de compra",
   awaiting_delivery: "Comprado - Pendente Recebimento",
   received: "Comprado e Recebido",
+  used: "Utilizado",
   returned: "Devolvido",
 } as const;
 
@@ -27,7 +28,14 @@ export const availableQuantity = (item: MaterialItem) =>
 
 export function setPurchaseStatus(item: MaterialItem, status: PurchaseStatus): MaterialItem {
   const { availableQuantity: _correction, ...rest } = item;
-  return { ...rest, purchaseStatus: status };
+  if (status !== "used") return { ...rest, purchaseStatus: status };
+
+  // Everything that was on hand is consumed; without a delivery recorded, the listed quantity.
+  const total =
+    purchaseStatus(item) === "received"
+      ? usedQuantity(item) + availableQuantity(item)
+      : Number(item.quantity) || 0;
+  return { ...rest, purchaseStatus: status, usedQuantity: round(total) };
 }
 
 export function setUsedQuantity(item: MaterialItem, value: number): MaterialItem {
