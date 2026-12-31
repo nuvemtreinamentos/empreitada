@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace BuildTrack.Infrastructure.Services.Weather;
 
@@ -9,9 +10,36 @@ public record WeatherDay(string Date, string Description, double MinimumTemperat
     double RainProbability, double RainMillimeters, double WindSpeed, double WindGusts, string[] Impacts);
 public record WeatherForecast(string Timezone, DateTimeOffset UpdatedAt, WeatherDay[] Days);
 
-public class WeatherService(HttpClient http)
+public class WeatherService(HttpClient http, IMemoryCache cache)
 {
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromDays(1);
+
     public async Task<WeatherLocation[]> SearchAsync(string city, CancellationToken cancellationToken)
+    {
+        var key = $"weather:locations:{city.Trim().ToLowerInvariant()}";
+        if (cache.TryGetValue(key, out WeatherLocation[]? cached)) return cached!;
+        var locations = await FetchLocationsAsync(city, cancellationToken);
+        return cache.Set(key, locations, CacheTtl);
+    }
+
+    public async Task<WeatherForecast> ForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        var key = FormattableString.Invariant($"weather:forecast:{latitude}:{longitude}");
+        // "Today" changes at midnight on the site, which can happen before the TTL ends.
+        if (cache.TryGetValue(key, out WeatherForecast? cached) && cached!.Days[0].Date == Today(cached.Timezone))
+            return cached;
+        var forecast = await FetchForecastAsync(latitude, longitude, cancellationToken);
+        return cache.Set(key, forecast, CacheTtl);
+    }
+
+    private static string Today(string timezone)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(timezone);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).DateTime)
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    private async Task<WeatherLocation[]> FetchLocationsAsync(string city, CancellationToken cancellationToken)
     {
         var result = await http.GetFromJsonAsync<GeocodingResponse>(
             $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(city)}&count=10&language=pt&format=json&countryCode=BR",
@@ -26,7 +54,7 @@ public class WeatherService(HttpClient http)
         }).ToArray();
     }
 
-    public async Task<WeatherForecast> ForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    private async Task<WeatherForecast> FetchForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         var coordinates = FormattableString.Invariant($"latitude={latitude}&longitude={longitude}");
         var result = await http.GetFromJsonAsync<ForecastResponse>(

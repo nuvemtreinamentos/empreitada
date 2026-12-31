@@ -19,6 +19,8 @@ import { ProjectSummary } from './ProjectListView';
 import { MaterialAiExtractionModal } from './MaterialAiExtractionModal';
 import { MaterialReportView } from './MaterialReportView';
 import { MaterialGroups, materialProjectType } from './MaterialGroups';
+import { PurchaseStatusSelect } from './PurchaseStatusSelect';
+import { isInStock, keepStock } from '../services/stock';
 import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/projectTypes';
 import type { MaterialReport } from '../services/materialExtraction';
 
@@ -247,9 +249,13 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
 
   // Clear all materials
   const handleClearAllMaterials = () => {
-    if (window.confirm(`Tem certeza que deseja apagar todos os ${materials.length} materiais desta obra? Você poderá extrair novamente a partir dos PDFs executivos.`)) {
-      onUpdateMaterials?.([]);
-      setDraftSuccess('Todos os materiais foram removidos com sucesso.');
+    const stockCount = materials.filter(isInStock).length;
+    const question = stockCount
+      ? `Apagar os ${materials.length - stockCount} materiais pendentes de compra? Os ${stockCount} itens do estoque serão mantidos.`
+      : `Tem certeza que deseja apagar todos os ${materials.length} materiais desta obra? Você poderá extrair novamente a partir dos PDFs executivos.`;
+    if (window.confirm(question)) {
+      onUpdateMaterials?.(keepStock(materials, []));
+      setDraftSuccess(stockCount ? 'Materiais pendentes removidos. O estoque foi mantido.' : 'Todos os materiais foram removidos com sucesso.');
       setTimeout(() => setDraftSuccess(null), 3500);
     }
   };
@@ -309,7 +315,7 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
     report?: MaterialReport
   ) => {
     if (mode === 'replace') {
-      onUpdateMaterials?.(newMaterials, report);
+      onUpdateMaterials?.(keepStock(materials, newMaterials), report);
       setDraftSuccess(`Lista recriada com sucesso: ${newMaterials.length} insumos extraídos via Claude.`);
     } else {
       const combined = [...materials, ...newMaterials];
@@ -471,12 +477,13 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
           </div>
         </div>
       ) : (
-        <MaterialGroups items={filteredMaterials}>
+        <MaterialGroups items={filteredMaterials} collapsible>
           {(group) => (
-          <table className="w-full min-w-[720px] table-fixed text-left text-sm border-collapse">
+          <table className="w-full min-w-[944px] table-fixed text-left text-sm border-collapse">
             <thead>
               <tr className="border-b text-xs text-slate-500 bg-slate-50">
                 <th className="p-3 font-semibold">Material / Especificação</th>
+                <th className="p-3 font-semibold w-56">Situação</th>
                 <th className="p-3 font-semibold w-36">Qtd + Perda</th>
                 <th className="p-3 font-semibold w-32">Custo Unit. (R$)</th>
                 <th className="p-3 font-semibold w-48">Fornecedor Sugerido</th>
@@ -494,6 +501,14 @@ export const ProcurementQueueView: React.FC<ProcurementQueueViewProps> = ({
                       <span className="text-[10px] text-slate-400 block">
                         {[mat.category || 'Geral', mat.sourceProject].filter(Boolean).join(' · ')}
                       </span>
+                    </td>
+                    <td className="p-3">
+                      <PurchaseStatusSelect
+                        item={mat}
+                        onChange={(changed) =>
+                          onUpdateMaterials?.(materials.map((m) => (m.id === changed.id ? changed : m)))
+                        }
+                      />
                     </td>
                     <td className="p-3 font-mono">
                       <div>

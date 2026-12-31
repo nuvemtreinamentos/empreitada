@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MaterialGroups } from '../app/components/MaterialGroups';
 import type { MaterialItem } from '../app/components/OnboardingWizard';
@@ -33,5 +33,20 @@ describe('MaterialGroups', () => {
       ['Projeto Elétrico', ['Cabo']],
       ['Outros Projetos', ['Porcelanato']],
     ]);
+  });
+
+  it('keeps collapsible boxes closed until the user opens each one', () => {
+    render(
+      <MaterialGroups collapsible items={[item('Porta', { projectType: 'executive' }), item('Cabo', { category: 'Elétrico' })]}>
+        {(group) => <ul>{group.map((material) => <li key={material.id}>{material.name}</li>)}</ul>}
+      </MaterialGroups>,
+    );
+    expect(screen.queryByRole('listitem')).toBeNull();
+
+    const toggle = screen.getByRole('button', { name: /Projeto Elétrico/ });
+    fireEvent.click(toggle);
+    expect(screen.getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Cabo']);
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('listitem')).toBeNull();
   });
 });

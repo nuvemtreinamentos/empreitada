@@ -36,7 +36,7 @@ export function UserDataSyncStatus() {
           </button>
         </div>
       ) : status.pending ? (
-        <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3">
+        <div role="status" className="fixed bottom-4 right-4 z-50 max-w-sm rounded-lg border border-amber-300 bg-amber-50 p-3 shadow-lg">
           Sincronizando {status.pending} alteração(ões) no Supabase. Não feche a página até a confirmação.
         </div>
       ) : null}

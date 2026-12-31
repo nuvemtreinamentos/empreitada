@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<AsyncMaterialExtractionService>();
         services.AddHostedService<MaterialExtractionWorker>();
         services.AddHttpClient<IDetector, YoloDetectorService>();
+        services.AddMemoryCache();
         services.AddHttpClient<WeatherService>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient("HousingScraper")
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler

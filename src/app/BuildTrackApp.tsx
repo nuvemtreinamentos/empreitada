@@ -28,6 +28,8 @@ import { ExtractionJobList } from './components/ExtractionJobList';
 import { calculateExecutedProgress } from './utils/projectProgress';
 import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
+import { LoadingModal } from './components/LoadingModal';
+import { StockView } from './components/StockView';
 import {
   Building2,
   Users,
@@ -73,7 +75,7 @@ const DashboardContent: React.FC = () => {
   const selectedProject = authenticated ? selectedProjectState : null;
   const [requestedView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing'>('home');
   const currentView = authenticated ? (requestedView === 'home' ? 'projects' : requestedView) : 'home';
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'stock' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [wizardRequested, setShowWizard] = useState(false);
   const [reportRequested, setShowReport] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -454,6 +456,7 @@ const DashboardContent: React.FC = () => {
     { id: 'dashboard', label: t.nav.dashboard },
     { id: 'gantt', label: t.nav.gantt },
     { id: 'procurement', label: t.nav.procurement },
+    { id: 'stock', label: t.nav.stock },
     { id: 'crews', label: t.nav.crews },
     { id: 'photos', label: t.nav.photos },
     { id: 'approvals', label: t.nav.approvals },
@@ -594,7 +597,7 @@ const DashboardContent: React.FC = () => {
       {/* Main Content Area */}
       <main className="w-[90%] min-w-0 mx-auto flex-1 py-6 sm:py-8">
         {dataError && <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-900">{dataError}</p>}
-        {loadingPageKeys && <p role="status" className="mb-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">Carregando dados desta página…</p>}
+        {loadingPageKeys && <LoadingModal message="Carregando dados desta página…" />}
         {currentView === 'pricing' ? (
           <ContractorPricingSettingsModal isOpen onClose={() => setCurrentView('projects')} displayMode="page" />
         ) : (
@@ -846,6 +849,12 @@ const DashboardContent: React.FC = () => {
                   onUpdateMaterials={(mats, report) => handleUpdateProjectMaterials(selectedProject.id, mats, report)}
                 />
               </>
+            )}
+            {activeTab === 'stock' && (
+              <StockView
+                materials={selectedProject.materials ?? []}
+                onUpdateMaterials={(mats) => handleUpdateProjectMaterials(selectedProject.id, mats)}
+              />
             )}
             {activeTab === 'crews' && (
               <CrewCapacityView
