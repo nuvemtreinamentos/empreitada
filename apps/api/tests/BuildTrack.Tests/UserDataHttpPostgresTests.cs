@@ -170,6 +170,7 @@ public class UserDataHttpPostgresTests
             ["SUPABASE_URL"] = SupabaseUrl,
             ["SUPABASE_JWKS_URL"] = JwksUrl,
             ["SUPABASE_PUBLISHABLE_KEY"] = "publishable-test-only",
+            ["Catalog:SinapiSync:Enabled"] = "false",
             ["ConnectionStrings:DefaultConnection"] = "Host=database-http-test.invalid;Database=postgres;Username=postgres"
         };
 

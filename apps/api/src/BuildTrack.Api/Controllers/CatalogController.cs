@@ -1,5 +1,6 @@
 using BuildTrack.Application.Common.Interfaces;
 using BuildTrack.Infrastructure.Services.Catalog;
+using BuildTrack.Infrastructure.Services.Sinapi;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BuildTrack.Api.Controllers;
@@ -7,7 +8,8 @@ namespace BuildTrack.Api.Controllers;
 [ApiController]
 [Route("api/catalog")]
 public class CatalogController(
-    CatalogService catalog, CuratorRunner curator, ICurrentUser currentUser, IConfiguration configuration) : ControllerBase
+    CatalogService catalog, CuratorRunner curator, SinapiSyncService sinapiSync, ICurrentUser currentUser,
+    IConfiguration configuration) : ControllerBase
 {
     // Sem administrador configurado, ninguém altera o catálogo.
     private bool IsAdmin => currentUser.UserId is Guid id
@@ -29,6 +31,9 @@ public class CatalogController(
         [FromQuery] string uf, [FromQuery] string? query, [FromQuery] string? code, [FromQuery] string? month,
         CancellationToken ct) =>
         await catalog.SearchSinapiAsync(uf, query, code, month, ct);
+
+    [HttpGet("sinapi/sync")]
+    public ActionResult SinapiSync() => IsAdmin ? Ok(sinapiSync.Status) : AdminOnly();
 
     [HttpPost("sinapi/import")]
     [RequestSizeLimit(100_000_000)]
