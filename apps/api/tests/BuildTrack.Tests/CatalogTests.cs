@@ -1,0 +1,128 @@
+using System.Text.Json;
+using BuildTrack.Domain.Entities;
+using BuildTrack.Infrastructure.Persistence;
+using BuildTrack.Infrastructure.Services.Catalog;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace BuildTrack.Tests;
+
+public class CatalogTests
+{
+    private readonly string _database = Guid.NewGuid().ToString();
+
+    private ApplicationDbContext Context(bool authenticated = false) => new(
+        new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(_database).Options,
+        authenticated ? new AuthenticatedTestUser() : null);
+
+    private static JsonElement Input(object value) => JsonSerializer.SerializeToElement(value);
+
+    private static ProposalPayload Inclusion(string description) =>
+        new(null, description, "UN", "eletrica", "media", "Usado em obra", null);
+
+    [Fact]
+    public async Task SearchIgnoresAccentsAndSkipsInactiveProducts()
+    {
+        using var db = Context();
+        db.CatalogProducts.AddRange(
+            new CatalogProduct { Description = "ACO CA-50", SearchText = "ACO CA-50", Unit = "KG" },
+            new CatalogProduct { Description = "ACO CA-60", SearchText = "ACO CA-60", Unit = "KG", Active = false });
+        await db.SaveChangesAsync();
+
+        var found = await new CatalogService(db).SearchProductsAsync("aço", null, false, 10, default);
+
+        Assert.Equal("ACO CA-50", Assert.Single(found).Description);
+    }
+
+    [Fact]
+    public async Task ProjectMaterialsAreAnonymousAndLeaveTheQueueOnceHandled()
+    {
+        foreach (var _ in new[] { 1, 2 })
+        {
+            using var owner = Context(authenticated: true);
+            owner.UserDataDocuments.Add(new UserDataDocument
+            {
+                Key = "buildtrack_projects",
+                Value = """[{"name":"Casa do João","materials":[{"name":"Tubo PVC 100 mm","unit":"m"},{"name":"Vergalhão","unit":"kg"}]}]"""
+            });
+            await owner.SaveChangesAsync();
+        }
+        using var db = Context();
+        var catalog = new CatalogService(db);
+
+        var queue = await catalog.ListProjectMaterialsAsync(true, default);
+        Assert.Equal([2, 2], queue.Select(m => m.Ocorrencias));
+        Assert.DoesNotContain("João", JsonSerializer.Serialize(queue));
+        Assert.Empty(await db.CatalogProducts.ToListAsync());
+
+        var product = new CatalogProduct { Description = "BARRA DE ACO", SearchText = "BARRA DE ACO", Unit = "KG" };
+        db.CatalogProducts.Add(product);
+        await db.SaveChangesAsync();
+        await catalog.LinkMaterialAsync(queue.Single(m => m.Descricao == "Vergalhão").Chave, product.Id, default);
+        await catalog.ProposeAsync("inclusao", Inclusion("Tubo PVC 100 mm"), queue.Single(m => m.Descricao != "Vergalhão").Chave, default);
+
+        Assert.Empty(await catalog.ListProjectMaterialsAsync(true, default));
+    }
+
+    [Fact]
+    public async Task ProposalIsNotDuplicatedAndOnlyChangesCatalogWhenApproved()
+    {
+        using var db = Context();
+        var catalog = new CatalogService(db);
+
+        var first = await catalog.ProposeAsync("inclusao", Inclusion("Disjuntor 20 A"), "chave", default);
+        var repeated = await catalog.ProposeAsync("inclusao", Inclusion("DISJUNTOR 20 A"), "chave", default);
+        Assert.True(repeated.AlreadyExisted);
+        Assert.Empty(await db.CatalogProducts.ToListAsync());
+
+        Assert.True(await catalog.DecideAsync(first.Id, true, Guid.NewGuid(), default));
+        Assert.False(await catalog.DecideAsync(first.Id, true, Guid.NewGuid(), default));
+        var product = Assert.Single(await db.CatalogProducts.ToListAsync());
+        Assert.Equal(product.Id, (await db.CatalogMaterialLinks.SingleAsync()).ProductId);
+    }
+
+    [Fact]
+    public async Task RunnerAnswersEachToolCallOnceAndReportsUnavailableTools()
+    {
+        var session = new FakeSession(
+            new CuratorToolCall("1", "registrar_pendencia", Input(new { tipo = "outro", descricao = "x" })),
+            new CuratorToolCall("2", "criar_rascunho_cotacao", Input(new { })));
+        var services = new ServiceCollection()
+            .AddScoped(_ => Context())
+            .AddScoped<CatalogService>()
+            .AddScoped<CuratorTools>()
+            .AddSingleton<ICuratorSession>(session)
+            .BuildServiceProvider();
+        var runner = new CuratorRunner(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<CuratorRunner>.Instance)
+        {
+            PollInterval = TimeSpan.Zero
+        };
+
+        Assert.True(runner.TryStart());
+        await runner.Completion;
+
+        Assert.Equal("concluido", runner.Current!.Status);
+        Assert.Equal([false, true], session.Sent.Select(r => r.IsError));
+        using var db = Context();
+        Assert.Single(await db.CatalogPendings.ToListAsync());
+    }
+
+    private sealed class FakeSession(params CuratorToolCall[] calls) : ICuratorSession
+    {
+        private int _reads;
+        public List<CuratorToolResult> Sent { get; } = [];
+        public void EnsureConfigured() { }
+        public Task<string> StartAsync(string instruction, CancellationToken ct) => Task.FromResult("sesn");
+
+        public Task<CuratorTurn> ReadAsync(string sessionId, CancellationToken ct) => Task.FromResult(
+            ++_reads < 3 ? new CuratorTurn(false, null, null, calls) : new CuratorTurn(true, null, "ok", []));
+
+        public Task SendAsync(string sessionId, IReadOnlyList<CuratorToolResult> results, CancellationToken ct)
+        {
+            Sent.AddRange(results);
+            return Task.CompletedTask;
+        }
+    }
+}

@@ -36,6 +36,62 @@ CREATE TABLE IF NOT EXISTS "public"."baseline_price_lists" (
     "version" text NOT NULL,
     CONSTRAINT "PK_baseline_price_lists" PRIMARY KEY ("id")
 );
+CREATE TABLE IF NOT EXISTS "public"."catalog_material_links" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "material_key" text NOT NULL,
+    "product_id" uuid NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_catalog_material_links" PRIMARY KEY ("id")
+);
+CREATE TABLE IF NOT EXISTS "public"."catalog_pendings" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "context" jsonb,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "dedupe_key" text NOT NULL,
+    "description" text NOT NULL,
+    "type" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_catalog_pendings" PRIMARY KEY ("id")
+);
+CREATE TABLE IF NOT EXISTS "public"."catalog_products" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "active" boolean NOT NULL,
+    "category" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "description" text NOT NULL,
+    "search_text" text NOT NULL,
+    "sinapi_code" text,
+    "unit" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_catalog_products" PRIMARY KEY ("id")
+);
+CREATE TABLE IF NOT EXISTS "public"."catalog_proposals" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "decided_by" uuid,
+    "dedupe_key" text NOT NULL,
+    "material_key" text,
+    "payload" jsonb NOT NULL,
+    "status" text NOT NULL,
+    "type" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_catalog_proposals" PRIMARY KEY ("id")
+);
+CREATE TABLE IF NOT EXISTS "public"."catalog_sinapi_prices" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "classification" text NOT NULL,
+    "code" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "description" text NOT NULL,
+    "price_origin" text NOT NULL,
+    "prices_by_uf" jsonb NOT NULL,
+    "reference_month" text NOT NULL,
+    "search_text" text NOT NULL,
+    "unit" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "PK_catalog_sinapi_prices" PRIMARY KEY ("id")
+);
 CREATE TABLE IF NOT EXISTS "public"."crew_allocations" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "allocated_date" date NOT NULL,
@@ -421,6 +477,193 @@ DO $key$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."baseline_price_lists"'::regclass AND contype = 'p') THEN
     ALTER TABLE "public"."baseline_price_lists" ADD CONSTRAINT "PK_baseline_price_lists" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."catalog_material_links" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."catalog_material_links" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."catalog_material_links" ADD COLUMN IF NOT EXISTS "material_key" text;
+ALTER TABLE "public"."catalog_material_links" ADD COLUMN IF NOT EXISTS "product_id" uuid;
+ALTER TABLE "public"."catalog_material_links" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('material_key', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('product_id', ARRAY['uuid']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'catalog_material_links'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'catalog_material_links', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."catalog_material_links"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."catalog_material_links" ADD CONSTRAINT "PK_catalog_material_links" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."catalog_pendings" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."catalog_pendings" ADD COLUMN IF NOT EXISTS "context" jsonb;
+ALTER TABLE "public"."catalog_pendings" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."catalog_pendings" ADD COLUMN IF NOT EXISTS "dedupe_key" text;
+ALTER TABLE "public"."catalog_pendings" ADD COLUMN IF NOT EXISTS "description" text;
+ALTER TABLE "public"."catalog_pendings" ADD COLUMN IF NOT EXISTS "type" text;
+ALTER TABLE "public"."catalog_pendings" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('context', ARRAY['jsonb']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('dedupe_key', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('description', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('type', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'catalog_pendings'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'catalog_pendings', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."catalog_pendings"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."catalog_pendings" ADD CONSTRAINT "PK_catalog_pendings" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "active" boolean;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "category" text;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "description" text;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "search_text" text;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "sinapi_code" text;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "unit" text;
+ALTER TABLE "public"."catalog_products" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('active', ARRAY['bool']::text[]),
+      ('category', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('description', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('search_text', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('sinapi_code', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('unit', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'catalog_products'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'catalog_products', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."catalog_products"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."catalog_products" ADD CONSTRAINT "PK_catalog_products" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "decided_by" uuid;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "dedupe_key" text;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "material_key" text;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "payload" jsonb;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "status" text;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "type" text;
+ALTER TABLE "public"."catalog_proposals" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('decided_by', ARRAY['uuid']::text[]),
+      ('dedupe_key', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('material_key', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('payload', ARRAY['jsonb']::text[]),
+      ('status', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('type', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'catalog_proposals'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'catalog_proposals', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."catalog_proposals"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."catalog_proposals" ADD CONSTRAINT "PK_catalog_proposals" PRIMARY KEY ("id");
+  END IF;
+END $key$;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "classification" text;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "code" text;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "description" text;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "price_origin" text;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "prices_by_uf" jsonb;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "reference_month" text;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "search_text" text;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "unit" text;
+ALTER TABLE "public"."catalog_sinapi_prices" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+DO $check$
+DECLARE mismatch record;
+BEGIN
+  FOR mismatch IN
+    SELECT actual.column_name, actual.udt_name
+    FROM (VALUES
+      ('id', ARRAY['uuid']::text[]),
+      ('classification', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('code', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('created_at', ARRAY['timestamptz']::text[]),
+      ('description', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('price_origin', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('prices_by_uf', ARRAY['jsonb']::text[]),
+      ('reference_month', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('search_text', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('unit', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('updated_at', ARRAY['timestamptz']::text[])
+    ) AS expected(column_name, allowed_types)
+    JOIN information_schema.columns actual ON actual.column_name = expected.column_name
+    WHERE actual.table_schema = 'public' AND actual.table_name = 'catalog_sinapi_prices'
+      AND actual.udt_name <> ALL(expected.allowed_types)
+  LOOP
+    RAISE EXCEPTION 'Incompatible column %.%: type %. No data was changed; administrator must review conversion.',
+      'catalog_sinapi_prices', mismatch.column_name, mismatch.udt_name;
+  END LOOP;
+END $check$;
+DO $key$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '"public"."catalog_sinapi_prices"'::regclass AND contype = 'p') THEN
+    ALTER TABLE "public"."catalog_sinapi_prices" ADD CONSTRAINT "PK_catalog_sinapi_prices" PRIMARY KEY ("id");
   END IF;
 END $key$;
 ALTER TABLE "public"."crew_allocations" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
@@ -1383,6 +1626,70 @@ BEGIN
   END IF;
 END $policy$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "public"."baseline_price_lists" TO authenticated;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_catalog_material_links_material_key" ON "public"."catalog_material_links" ("material_key");
+ALTER TABLE "public"."catalog_material_links" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."catalog_material_links" FORCE ROW LEVEL SECURITY;
+DO $catalog$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON "public"."catalog_material_links" FROM anon;
+  END IF;
+END $catalog$;
+REVOKE ALL ON "public"."catalog_material_links" FROM public, authenticated;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_catalog_pendings_dedupe_key" ON "public"."catalog_pendings" ("dedupe_key");
+ALTER TABLE "public"."catalog_pendings" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."catalog_pendings" FORCE ROW LEVEL SECURITY;
+DO $catalog$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON "public"."catalog_pendings" FROM anon;
+  END IF;
+END $catalog$;
+REVOKE ALL ON "public"."catalog_pendings" FROM public, authenticated;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_catalog_products_sinapi_code" ON "public"."catalog_products" ("sinapi_code");
+ALTER TABLE "public"."catalog_products" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."catalog_products" FORCE ROW LEVEL SECURITY;
+DO $catalog$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON "public"."catalog_products" FROM anon;
+  END IF;
+END $catalog$;
+REVOKE ALL ON "public"."catalog_products" FROM public, authenticated;
+DO $policy$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'catalog_products' AND policyname = 'catalog_read') THEN
+    CREATE POLICY catalog_read ON "public"."catalog_products" FOR SELECT TO authenticated USING (true);
+  END IF;
+END $policy$;
+GRANT SELECT ON "public"."catalog_products" TO authenticated;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_catalog_proposals_dedupe_key" ON "public"."catalog_proposals" ("dedupe_key");
+ALTER TABLE "public"."catalog_proposals" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."catalog_proposals" FORCE ROW LEVEL SECURITY;
+DO $catalog$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON "public"."catalog_proposals" FROM anon;
+  END IF;
+END $catalog$;
+REVOKE ALL ON "public"."catalog_proposals" FROM public, authenticated;
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_catalog_sinapi_prices_reference_month_code" ON "public"."catalog_sinapi_prices" ("reference_month", "code");
+ALTER TABLE "public"."catalog_sinapi_prices" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."catalog_sinapi_prices" FORCE ROW LEVEL SECURITY;
+DO $catalog$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON "public"."catalog_sinapi_prices" FROM anon;
+  END IF;
+END $catalog$;
+REVOKE ALL ON "public"."catalog_sinapi_prices" FROM public, authenticated;
+DO $policy$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'catalog_sinapi_prices' AND policyname = 'catalog_read') THEN
+    CREATE POLICY catalog_read ON "public"."catalog_sinapi_prices" FOR SELECT TO authenticated USING (true);
+  END IF;
+END $policy$;
+GRANT SELECT ON "public"."catalog_sinapi_prices" TO authenticated;
 DO $fk$
 BEGIN
   IF NOT EXISTS (

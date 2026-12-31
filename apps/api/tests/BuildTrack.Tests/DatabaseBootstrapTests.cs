@@ -448,6 +448,28 @@ public class DatabaseBootstrapTests
             reference == "stored-file" ? Task.FromResult<byte[]>([1]) : throw new InvalidOperationException(reference);
     }
 
+    [PostgresFact]
+    public async Task CatalogIsSharedAndReadOnlyForAuthenticatedUsers()
+    {
+        await using var metadata = Context("Host=127.0.0.1;Database=metadata");
+        await InDatabase(async connectionString =>
+        {
+            await Execute(connectionString, DatabaseBootstrap.Generate(metadata));
+            const string asUser = "SET ROLE authenticated; ";
+            await Execute(connectionString, asUser + "SELECT * FROM public.catalog_products; SELECT * FROM public.catalog_sinapi_prices;");
+            foreach (var sql in new[]
+                     {
+                         "DELETE FROM public.catalog_products",
+                         "DELETE FROM public.catalog_sinapi_prices",
+                         "SELECT * FROM public.catalog_proposals"
+                     })
+            {
+                var error = await Assert.ThrowsAsync<PostgresException>(() => Execute(connectionString, asUser + sql));
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+            }
+        });
+    }
+
     private sealed class CompletedReader : IMaterialReader
     {
         public Task<MaterialReport> ReadAsync(AgentInputFile file, CancellationToken ct) =>
