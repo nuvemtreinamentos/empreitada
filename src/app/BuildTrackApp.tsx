@@ -29,6 +29,7 @@ import { calculateExecutedProgress } from './utils/projectProgress';
 import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
 import { LoadingModal } from './components/LoadingModal';
+import { StockView } from './components/StockView';
 import {
   Building2,
   Users,
@@ -74,7 +75,7 @@ const DashboardContent: React.FC = () => {
   const selectedProject = authenticated ? selectedProjectState : null;
   const [requestedView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing'>('home');
   const currentView = authenticated ? (requestedView === 'home' ? 'projects' : requestedView) : 'home';
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'stock' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [wizardRequested, setShowWizard] = useState(false);
   const [reportRequested, setShowReport] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -455,6 +456,7 @@ const DashboardContent: React.FC = () => {
     { id: 'dashboard', label: t.nav.dashboard },
     { id: 'gantt', label: t.nav.gantt },
     { id: 'procurement', label: t.nav.procurement },
+    { id: 'stock', label: t.nav.stock },
     { id: 'crews', label: t.nav.crews },
     { id: 'photos', label: t.nav.photos },
     { id: 'approvals', label: t.nav.approvals },
@@ -847,6 +849,12 @@ const DashboardContent: React.FC = () => {
                   onUpdateMaterials={(mats, report) => handleUpdateProjectMaterials(selectedProject.id, mats, report)}
                 />
               </>
+            )}
+            {activeTab === 'stock' && (
+              <StockView
+                materials={selectedProject.materials ?? []}
+                onUpdateMaterials={(mats) => handleUpdateProjectMaterials(selectedProject.id, mats)}
+              />
             )}
             {activeTab === 'crews' && (
               <CrewCapacityView

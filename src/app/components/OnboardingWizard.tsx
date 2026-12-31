@@ -44,6 +44,7 @@ import { PROJECT_TYPE_KEYS, PROJECT_TYPES, ProjectType } from '../services/proje
 import { EditableMaterialTable, MaterialGroups } from './MaterialGroups';
 import { OtherProjectsCard } from './OtherProjectsCard';
 import { MaterialReportView } from './MaterialReportView';
+import type { PurchaseStatus } from '../services/stock';
 import { ExtractionJobList } from './ExtractionJobList';
 import { rebalanceWeights } from '../utils/projectProgress';
 import { formatBRL, maskCnpj, maskCpf, maskPhone, parseCurrencyInput } from '../utils/masks';
@@ -124,6 +125,9 @@ export interface MaterialItem {
   wasteFactorPercent: number;
   sourceProject?: string;
   projectType?: ProjectType;
+  purchaseStatus?: PurchaseStatus;
+  usedQuantity?: number;
+  availableQuantity?: number;
 }
 
 export interface CrewItem {
