@@ -41,7 +41,15 @@ describe("Catálogo de produtos", () => {
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "cimento" } });
     expect(await screen.findByText("Produto da página 1", {}, { timeout: 2000 })).toBeVisible();
-    expect(fetch.mock.calls.at(-1)?.[0]).toContain("query=cimento&uf=SP&page=1");
+    expect(fetch.mock.calls.at(-1)?.[0]).toContain("query=cimento&uf=SP&page=1&sort=relevancia");
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByText("Produto da página 2")).toBeVisible();
+    fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), {
+      target: { value: "preco" },
+    });
+    expect(await screen.findByText("Produto da página 1")).toBeVisible();
+    expect(fetch.mock.calls.at(-1)?.[0]).toContain("page=1&sort=preco");
   });
 
   it("mostra o erro e permite tentar novamente", async () => {

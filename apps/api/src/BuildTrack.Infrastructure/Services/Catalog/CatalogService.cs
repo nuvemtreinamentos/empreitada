@@ -92,15 +92,24 @@ public class CatalogService(ApplicationDbContext db)
         if (!string.IsNullOrWhiteSpace(category)) products = products.Where(p => p.Category == category);
         foreach (var term in Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
             products = products.Where(p => p.SearchText.Contains(term) || p.SinapiCode == term);
-        var prefix = Normalize(query);
-        return await products.OrderByDescending(p => p.SearchText.StartsWith(prefix)).ThenBy(p => p.Description)
+        return await ByRelevance(products, Normalize(query)).ThenBy(p => p.Description)
             .Take(Math.Clamp(limit, 1, 50))
             .Select(p => new ProductView(p.Id, p.Description, p.Unit, p.Category, p.SinapiCode, p.Active))
             .ToListAsync(ct);
     }
 
+    // Exata, começa com a palavra, contém a palavra inteira, começa com o trecho e, por fim, apenas contém.
+    private static IOrderedQueryable<CatalogProduct> ByRelevance(IQueryable<CatalogProduct> products, string search) =>
+        products.OrderBy(p =>
+            p.SearchText == search || p.SinapiCode == search ? 0
+            : p.SearchText.StartsWith(search + " ") ? 1
+            : (" " + p.SearchText + " ").Contains(" " + search + " ") ? 2
+            : p.SearchText.StartsWith(search) ? 3 : 4);
+
     /// <summary>Listagem paginada dos produtos ativos, com o preço SINAPI mais recente na UF.</summary>
-    public async Task<ProductPage> ListProductsAsync(string? query, string uf, int page, int pageSize, CancellationToken ct)
+    /// <param name="sort">relevancia (padrão), nome, nome_desc, preco ou preco_desc.</param>
+    public async Task<ProductPage> ListProductsAsync(
+        string? query, string uf, int page, int pageSize, CancellationToken ct, string? sort = null)
     {
         uf = uf.Trim().ToUpperInvariant();
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -110,21 +119,36 @@ public class CatalogService(ApplicationDbContext db)
 
         var total = await products.CountAsync(ct);
         page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
-        var prefix = Normalize(query);
-        var items = await products.OrderByDescending(p => p.SearchText.StartsWith(prefix))
-            .ThenBy(p => p.Description).ThenBy(p => p.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-
         var month = await db.CatalogSinapiPrices.MaxAsync(p => (string?)p.ReferenceMonth, ct);
+        var byPrice = sort is "preco" or "preco_desc";
+        var ordered = sort switch
+        {
+            "nome" => products.OrderBy(p => p.Description),
+            "nome_desc" => products.OrderByDescending(p => p.Description),
+            _ => ByRelevance(products, Normalize(query)).ThenBy(p => p.Description)
+        };
+        var sorted = ordered.ThenBy(p => p.Id);
+        // O preço está no JSON de outra tabela: ordenar por ele exige carregar o resultado inteiro.
+        var items = byPrice
+            ? await sorted.ToListAsync(ct)
+            : await sorted.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+
         var codes = items.Where(p => p.SinapiCode != null).Select(p => p.SinapiCode!).ToList();
         var prices = await db.CatalogSinapiPrices.AsNoTracking()
             .Where(p => p.ReferenceMonth == month && codes.Contains(p.Code))
             .ToDictionaryAsync(p => p.Code, p => p.PricesByUfJson, ct);
 
-        return new ProductPage(items.Select(p => new ProductListItem(
+        var rows = items.Select(p => new ProductListItem(
             p.Id, p.Description, p.Unit, p.Category, p.SinapiCode,
-            p.SinapiCode != null && prices.TryGetValue(p.SinapiCode, out var json) ? PriceFor(json, uf) : null)).ToList(),
-            total, page, pageSize, month);
+            p.SinapiCode != null && prices.TryGetValue(p.SinapiCode, out var json) ? PriceFor(json, uf) : null));
+        if (byPrice)
+        {
+            var priced = rows.OrderBy(r => r.Price is null);
+            rows = (sort == "preco" ? priced.ThenBy(r => r.Price) : priced.ThenByDescending(r => r.Price))
+                .Skip((page - 1) * pageSize).Take(pageSize);
+        }
+
+        return new ProductPage(rows.ToList(), total, page, pageSize, month);
     }
 
     private static decimal? PriceFor(string pricesByUfJson, string uf) =>
@@ -140,9 +164,13 @@ public class CatalogService(ApplicationDbContext db)
         if (!string.IsNullOrWhiteSpace(code)) prices = prices.Where(p => p.Code == code);
         foreach (var term in Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
             prices = prices.Where(p => p.SearchText.Contains(term));
-        var prefix = Normalize(query);
-        var rows = await prices.OrderByDescending(p => p.SearchText.StartsWith(prefix)).ThenBy(p => p.Description)
-            .Take(30).ToListAsync(ct);
+        var search = Normalize(query);
+        var rows = await prices.OrderBy(p =>
+                p.SearchText == search ? 0
+                : p.SearchText.StartsWith(search + " ") ? 1
+                : (" " + p.SearchText + " ").Contains(" " + search + " ") ? 2
+                : p.SearchText.StartsWith(search) ? 3 : 4)
+            .ThenBy(p => p.Description).Take(30).ToListAsync(ct);
         return rows.Select(p => new SinapiView(p.Code, p.Classification, p.Description, p.Unit, month, uf,
             PriceFor(p.PricesByUfJson, uf))).ToList();
     }
