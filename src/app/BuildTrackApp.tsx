@@ -601,22 +601,6 @@ const DashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {selectedProject && !showWizard && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog' && (
-          <div className="max-w-[1440px] mx-auto px-6 flex gap-7 overflow-x-auto text-[15px] font-medium">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => handleOpenTab(tab.id)}
-                className={`py-3 border-b-2 whitespace-nowrap flex items-center gap-1.5 transition ${
-                  activeTab === tab.id ? 'border-slate-900 text-slate-900 font-bold' : 'border-transparent text-slate-500 hover:text-slate-900'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.badge && <span className="text-[10px] font-bold uppercase text-amber-600">{tab.badge}</span>}
-              </button>
-            ))}
-          </div>
-        )}
       </header>
       {authenticated && <UserDataSyncStatus />}
 
@@ -673,7 +657,35 @@ const DashboardContent: React.FC = () => {
           />
         ) : (
           /* Project Selected: Detailed Operational Dashboard */
-          <>
+          <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4 lg:gap-6">
+            <aside
+              className="lg:sticky lg:top-6 self-start rounded-xl border border-slate-200 bg-slate-50 p-2"
+              aria-label="Navegação da obra"
+            >
+              <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible" aria-label="Abas da obra">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleOpenTab(tab.id)}
+                    aria-current={activeTab === tab.id ? 'page' : undefined}
+                    className={`shrink-0 lg:w-full rounded-lg px-3 py-2.5 text-left text-sm transition flex items-center justify-between gap-2 ${
+                      activeTab === tab.id
+                        ? 'bg-slate-900 text-white font-bold shadow-sm'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.badge && (
+                      <span className={`text-[9px] font-bold uppercase ${activeTab === tab.id ? 'text-amber-300' : 'text-amber-600'}`}>
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </nav>
+            </aside>
+            <div className="min-w-0">
             {activeTab === 'dashboard' && (
               <div className="space-y-6">
                 {/* Active Project Breadcrumb Header */}
@@ -902,7 +914,8 @@ const DashboardContent: React.FC = () => {
                 Fluxo de contratos indisponível: as integrações de assinatura e envio ainda não estão configuradas.
               </div>
             )}
-          </>
+            </div>
+          </div>
         )}
             </div>
           </section>
