@@ -277,82 +277,6 @@ const DashboardContent: React.FC = () => {
           </div>
         </div>
 
-        {/* Navigation Tabs - Only shown when inside a project */}
-        {selectedProject && (
-          <div className="max-w-7xl mx-auto px-4 flex space-x-1 overflow-x-auto text-xs font-medium border-t border-slate-800 pt-1">
-            <button
-              onClick={() => setActiveTab('dashboard')}
-              className={`px-4 py-2 border-b-2 transition ${
-                activeTab === 'dashboard' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t.nav.dashboard}
-            </button>
-            <button
-              onClick={() => setActiveTab('gantt')}
-              className={`px-4 py-2 border-b-2 transition ${
-                activeTab === 'gantt' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t.nav.gantt}
-            </button>
-            <button
-              onClick={() => setActiveTab('procurement')}
-              className={`px-4 py-2 border-b-2 transition ${
-                activeTab === 'procurement' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t.nav.procurement}
-            </button>
-            <button
-              onClick={() => setActiveTab('crews')}
-              className={`px-4 py-2 border-b-2 transition ${
-                activeTab === 'crews' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t.nav.crews}
-            </button>
-            <button
-              onClick={() => setActiveTab('photos')}
-              className={`px-4 py-2 border-b-2 transition ${
-                activeTab === 'photos' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {t.nav.photos}
-            </button>
-            <button
-              onClick={() => setActiveTab('approvals')}
-              className={`px-4 py-2 border-b-2 transition flex items-center space-x-1 ${
-                activeTab === 'approvals' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>{t.nav.approvals}</span>
-              <span className="w-2 h-2 rounded-full bg-amber-400" />
-            </button>
-            <button
-              onClick={() => setActiveTab('contract')}
-              className={`px-4 py-2 border-b-2 transition flex items-center space-x-1.5 ${
-                activeTab === 'contract' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>{t.nav.contract}</span>
-              <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.2 rounded font-mono font-bold">
-                WhatsApp
-              </span>
-            </button>
-            <button
-              onClick={() => setActiveTab('housing')}
-              className={`px-4 py-2 border-b-2 transition flex items-center space-x-1.5 ${
-                activeTab === 'housing' ? 'border-amber-500 text-amber-400 font-bold' : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>{t.nav.housing || 'Alojamento da Equipe'}</span>
-              <span className="text-[9px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-1.5 py-0.2 rounded font-mono font-bold">
-                MCP
-              </span>
-            </button>
-          </div>
-        )}
       </header>
 
       {/* Main Content Area */}
@@ -380,7 +304,39 @@ const DashboardContent: React.FC = () => {
           />
         ) : (
           /* Project Selected: Detailed Operational Dashboard */
-          <>
+          <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4 lg:gap-6">
+            <aside
+              className="lg:sticky lg:top-6 self-start rounded-xl border border-slate-200 bg-slate-50 p-2"
+              aria-label="Navegação da obra"
+            >
+              <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible" aria-label="Abas da obra">
+                {[
+                  { id: 'dashboard' as const, label: t.nav.dashboard },
+                  { id: 'gantt' as const, label: t.nav.gantt },
+                  { id: 'procurement' as const, label: t.nav.procurement },
+                  { id: 'crews' as const, label: t.nav.crews },
+                  { id: 'photos' as const, label: t.nav.photos },
+                  { id: 'approvals' as const, label: t.nav.approvals },
+                  { id: 'contract' as const, label: t.nav.contract },
+                  { id: 'housing' as const, label: t.nav.housing || 'Alojamento da Equipe' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    aria-current={activeTab === tab.id ? 'page' : undefined}
+                    className={`shrink-0 lg:w-full rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                      activeTab === tab.id
+                        ? 'bg-slate-900 text-white font-bold shadow-sm'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </nav>
+            </aside>
+            <div className="min-w-0">
             {activeTab === 'dashboard' && (
               <div className="space-y-6">
                 {/* Active Project Breadcrumb Header */}
@@ -578,7 +534,8 @@ const DashboardContent: React.FC = () => {
             {activeTab === 'photos' && <PhotoAnalysisTimelineView project={selectedProject} />}
             {activeTab === 'approvals' && <MessageApprovalsView project={selectedProject} />}
             {activeTab === 'contract' && <ContractWorkflowView project={selectedProject} />}
-          </>
+            </div>
+          </div>
         )}
       </main>
 
