@@ -94,6 +94,10 @@ public class CuratorRunner(
             CROSS JOIN (SELECT DISTINCT grupo FROM curador_fornecedores.categorias) g
             WHERE c.ativa ON CONFLICT DO NOTHING
             """, ct, ("e", execution));
+        // Um novo pedido manual libera mais três tentativas aos lotes que falharam.
+        await db.ExecuteAsync(
+            "UPDATE curador_fornecedores.lotes SET tentativas = 0 WHERE execucao_id = @e AND status = 'falhou'",
+            ct, ("e", execution));
         // Sem cidades ou categorias, a execução aguarda a configuração.
         return await db.ExecuteAsync(
             """
@@ -121,14 +125,23 @@ public class CuratorRunner(
                 SELECT COALESCE(SUM(l.custo_centavos), 0)::int AS total FROM curador_fornecedores.lotes l
                 JOIN curador_fornecedores.execucoes e ON e.id = l.execucao_id WHERE e.competencia = @m
                 """, ct, ("m", Month));
-            var budget = Math.Min(options.BatchLimitCents, options.MonthlyLimitCents - (int)spent[0]["total"]!);
-            if (budget <= 0)
+            var monthly = options.MonthlyLimitCents - (int)spent[0]["total"]!;
+            if (monthly <= 0)
             {
                 await db.ExecuteAsync(
                     "UPDATE curador_fornecedores.execucoes SET status = 'pausada_orcamento', atualizado_em = now() WHERE id = @e",
                     ct, ("e", execution));
                 logger.LogWarning("Teto mensal atingido. agente={Agent} competencia={Month}", CuratorOptions.Agent, Month);
                 return false;
+            }
+            // O teto do lote vale para a soma de todas as tentativas.
+            var budget = Math.Min(options.BatchLimitCents - (int)row["custo_centavos"]!, monthly);
+            if (budget <= 0)
+            {
+                await db.ExecuteAsync(
+                    "UPDATE curador_fornecedores.lotes SET status = 'orcamento', atualizado_em = now() WHERE id = @id",
+                    ct, ("id", batch));
+                return true;
             }
             try
             {

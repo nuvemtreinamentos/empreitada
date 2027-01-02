@@ -8,6 +8,7 @@
     <Project Path="src/BuildTrack.SupplierCurator/BuildTrack.SupplierCurator.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/BuildTrack.SupplierCurator.Tests/BuildTrack.SupplierCurator.Tests.csproj" />
     <Project Path="tests/BuildTrack.Tests/BuildTrack.Tests.csproj" />
   </Folder>
 </Solution>

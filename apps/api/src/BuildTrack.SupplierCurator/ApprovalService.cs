@@ -165,5 +165,5 @@ public class ApprovalService(Db db)
     }
 
     // Parâmetros nulos usados em COALESCE precisam de tipo.
-    private static object Typed(string? value) => new Npgsql.NpgsqlParameter<string?> { TypedValue = value };
+    private static TextValue Typed(string? value) => new(value);
 }

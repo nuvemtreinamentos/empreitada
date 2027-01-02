@@ -8,6 +8,9 @@ namespace BuildTrack.SupplierCurator;
 /// <summary>Marca um parâmetro como jsonb.</summary>
 public record Jsonb(string Value);
 
+/// <summary>Texto que pode ser nulo e precisa ter o tipo declarado.</summary>
+public record TextValue(string? Value);
+
 /// <summary>SQL parametrizado sobre o banco, com a conexão do papel informado.</summary>
 public sealed class Db(string connectionString) : IAsyncDisposable
 {
@@ -21,6 +24,7 @@ public sealed class Db(string connectionString) : IAsyncDisposable
         foreach (var (name, value) in args)
         {
             if (value is Jsonb json) command.Parameters.AddWithValue(name, NpgsqlDbType.Jsonb, json.Value);
+            else if (value is TextValue text) command.Parameters.AddWithValue(name, NpgsqlDbType.Text, (object?)text.Value ?? DBNull.Value);
             else command.Parameters.AddWithValue(name, value ?? DBNull.Value);
         }
         return command;
