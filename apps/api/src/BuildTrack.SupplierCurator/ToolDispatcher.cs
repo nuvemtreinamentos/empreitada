@@ -198,6 +198,10 @@ public partial class ToolDispatcher(Db db, ILogger<ToolDispatcher> logger)
         var payload = (JsonObject)data.DeepClone();
         payload["cidades_atendidas"] = served;
         payload["fontes"] = sources.DeepClone();
+        // Contato de MEI pode ser dado pessoal: a tela de aprovação destaca para revisão (LGPD).
+        var mei = await db.QueryAsync(
+            "SELECT 1 AS ok FROM curador_fornecedores.estabelecimentos WHERE cnpj = @c AND mei", ct, ("c", value));
+        payload["mei"] = identifierType == "cnpj" && mei.Count > 0;
 
         var existing = await db.QueryAsync(
             "SELECT status FROM curador_fornecedores.propostas WHERE chave = @k", ct, ("k", key));

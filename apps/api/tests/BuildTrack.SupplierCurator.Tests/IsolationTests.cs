@@ -234,6 +234,11 @@ public class IsolationTests : IAsyncLifetime
     public async Task MonthlyRunResumesAfterRestartAndOnlyApprovalWritesSuppliers()
     {
         var proposal = Call("propor_alteracao_fornecedor", Proposal());
+        await _admin.ExecuteAsync(
+            $"""
+            INSERT INTO curador_fornecedores.estabelecimentos (cnpj, codigo_ibge, cnae_principal, mei)
+            VALUES ('11222333000181', '{City}', '4744099', true)
+            """, default);
         var first = new FakeSessions();
         first.States.Enqueue(Waiting(proposal));
         // Sem outro estado na fila, a leitura seguinte falha como uma queda do worker.
@@ -249,6 +254,7 @@ public class IsolationTests : IAsyncLifetime
         Assert.Empty(second.Budgets);
         Assert.Equal(first.Replies[0], second.Replies[0]);
         Assert.Equal(1, await Count("curador_fornecedores.propostas"));
+        Assert.Equal(1, await Count("curador_fornecedores.propostas WHERE dados->>'mei' = 'true'"));
         Assert.Equal(0, await Count("public.platform_suppliers"));
 
         var approval = new ApprovalService(_approval);
