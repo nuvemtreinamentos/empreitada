@@ -155,6 +155,7 @@ const DashboardContent: React.FC = () => {
     setShowReport(false);
     void loadPageKeys([
       'buildtrack_suppliers_catalog',
+      'buildtrack_suppliers_migrated',
       'buildtrack_project_quotations',
     ]).then(() => setCurrentView('suppliers'));
   };

@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using BuildTrack.Infrastructure.Services.Suppliers;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BuildTrack.Api.Controllers;
@@ -37,8 +39,32 @@ public class DiscoveredSupplierDto
 
 [ApiController]
 [Route("api/[controller]")]
-public class SuppliersController : ControllerBase
+public class SuppliersController(SupplierDirectory directory) : ControllerBase
 {
+    [HttpGet]
+    public async Task<SupplierList> List(CancellationToken ct) => await directory.ListAsync(ct);
+
+    [HttpPut("{key}")]
+    public async Task<ActionResult<JsonObject>> Save(string key, [FromBody] JsonObject supplier, CancellationToken ct)
+    {
+        try { return await directory.SaveAsync(key, supplier, ct); }
+        catch (ArgumentException ex) { return Problem(ex.Message, statusCode: 400); }
+    }
+
+    [HttpPost("import")]
+    public async Task<ActionResult<int>> Import([FromBody] List<JsonObject> suppliers, CancellationToken ct)
+    {
+        if (suppliers.Count > 2000) return Problem("Importe no máximo 2000 fornecedores.", statusCode: 400);
+        try { return await directory.ImportAsync(suppliers, ct); }
+        catch (ArgumentException ex) { return Problem(ex.Message, statusCode: 400); }
+    }
+
+    [HttpDelete("{key}")]
+    public async Task<ActionResult> Delete(string key, CancellationToken ct) =>
+        await directory.DeleteAsync(key, ct)
+            ? NoContent()
+            : Problem("O fornecedor tem cotações registradas e não pode ser excluído.", statusCode: 409);
+
     [HttpPost("discover")]
     public ActionResult<List<DiscoveredSupplierDto>> DiscoverSuppliers([FromBody] SupplierDiscoveryRequest request)
     {

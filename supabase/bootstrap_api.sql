@@ -351,13 +351,15 @@ CREATE TABLE IF NOT EXISTS "public"."suppliers" (
     "id" uuid DEFAULT gen_random_uuid() NOT NULL,
     "category" text NOT NULL,
     "city" text,
+    "client_key" text,
     "contact_name" text,
     "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "details" jsonb,
     "document_cnpj" text,
     "email" text,
     "name" text NOT NULL,
     "notes" text,
-    "organization_id" uuid NOT NULL,
+    "organization_id" uuid,
     "owner_user_id" uuid DEFAULT auth.uid(),
     "phone" text,
     "rating" numeric NOT NULL,
@@ -1404,8 +1406,10 @@ END $key$;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid();
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "category" text;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "city" text;
+ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "client_key" text;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "contact_name" text;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "created_at" timestamp with time zone;
+ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "details" jsonb;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "document_cnpj" text;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "email" text;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "name" text;
@@ -1416,6 +1420,7 @@ ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "phone" text;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "rating" numeric;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "state" text;
 ALTER TABLE "public"."suppliers" ADD COLUMN IF NOT EXISTS "updated_at" timestamp with time zone;
+ALTER TABLE "public"."suppliers" ALTER COLUMN organization_id DROP NOT NULL;
 DO $check$
 DECLARE mismatch record;
 BEGIN
@@ -1425,8 +1430,10 @@ BEGIN
       ('id', ARRAY['uuid']::text[]),
       ('category', ARRAY['text', 'varchar', 'bpchar']::text[]),
       ('city', ARRAY['text', 'varchar', 'bpchar']::text[]),
+      ('client_key', ARRAY['text', 'varchar', 'bpchar']::text[]),
       ('contact_name', ARRAY['text', 'varchar', 'bpchar']::text[]),
       ('created_at', ARRAY['timestamptz']::text[]),
+      ('details', ARRAY['jsonb']::text[]),
       ('document_cnpj', ARRAY['text', 'varchar', 'bpchar']::text[]),
       ('email', ARRAY['text', 'varchar', 'bpchar']::text[]),
       ('name', ARRAY['text', 'varchar', 'bpchar']::text[]),
@@ -2572,6 +2579,7 @@ BEGIN
   END IF;
 END $owner$;
 CREATE INDEX IF NOT EXISTS "IX_suppliers_organization_id" ON "public"."suppliers" ("organization_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "IX_suppliers_owner_user_id_client_key" ON "public"."suppliers" ("owner_user_id", "client_key");
 CREATE INDEX IF NOT EXISTS "suppliers_owner_idx" ON "public"."suppliers" (owner_user_id);
 ALTER TABLE "public"."suppliers" ALTER COLUMN owner_user_id SET DEFAULT auth.uid();
 ALTER TABLE "public"."suppliers" ENABLE ROW LEVEL SECURITY;

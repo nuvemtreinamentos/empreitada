@@ -166,6 +166,10 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         MapJson<PhotoAnalysis>(modelBuilder, nameof(PhotoAnalysis.RecommendedActionsJson), "recommended_actions");
         MapJson<MessageDraft>(modelBuilder, nameof(MessageDraft.TemplateParamsJson), "template_params");
         MapCatalog(modelBuilder);
+        MapJson<Supplier>(modelBuilder, nameof(Supplier.DetailsJson), "details");
+        modelBuilder.Entity<Supplier>().HasIndex(supplier => new { supplier.OwnerUserId, supplier.ClientKey }).IsUnique();
+        modelBuilder.Entity<Supplier>().HasOne(supplier => supplier.Organization).WithMany(organization => organization.Suppliers)
+            .HasForeignKey(supplier => supplier.OrganizationId).OnDelete(DeleteBehavior.Cascade);
 
         foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(entity => typeof(BaseEntity).IsAssignableFrom(entity.ClrType)))
         {

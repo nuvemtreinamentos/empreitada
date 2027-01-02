@@ -92,7 +92,7 @@ public class BackendRealDataTests
         serviceCollection.AddLogging();
         serviceCollection.AddControllers();
         using var services = serviceCollection.BuildServiceProvider();
-        var controller = new SuppliersController
+        var controller = new SuppliersController(null!)
         {
             ControllerContext = new ControllerContext
             {

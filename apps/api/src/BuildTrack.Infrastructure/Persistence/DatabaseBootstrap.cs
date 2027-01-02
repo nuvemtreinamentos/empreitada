@@ -35,6 +35,9 @@ public static class DatabaseBootstrap
                 // Existing unowned rows must not acquire fabricated required values.
                 sql.AppendLine($"ALTER TABLE {Name(table)} ADD COLUMN IF NOT EXISTS {Quote(column.Name)} {column.StoreType}{(column.Name == "id" ? Default(column) : "")};");
             }
+            // Fornecedores de usuários não pertencem necessariamente a uma organização.
+            if (table.Name == "suppliers")
+                sql.AppendLine($"ALTER TABLE {Name(table)} ALTER COLUMN organization_id DROP NOT NULL;");
             sql.AppendLine($$"""
                 DO $check$
                 DECLARE mismatch record;

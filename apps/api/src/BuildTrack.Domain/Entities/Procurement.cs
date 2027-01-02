@@ -27,8 +27,12 @@ public class MaterialItem : BaseEntity
 
 public class Supplier : BaseEntity
 {
-    public Guid OrganizationId { get; set; }
+    public Guid? OrganizationId { get; set; }
     public Organization? Organization { get; set; }
+    /// <summary>Identificador usado pela tela e pelas cotações (ex.: "sup-123").</summary>
+    public string? ClientKey { get; set; }
+    /// <summary>Objeto completo editado na tela, incluindo campos sem coluna própria.</summary>
+    public string? DetailsJson { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? DocumentCnpj { get; set; }
     public string? ContactName { get; set; }
