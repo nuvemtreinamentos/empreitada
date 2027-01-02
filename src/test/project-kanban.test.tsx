@@ -27,7 +27,7 @@ const project = {
 } as ProjectSummary;
 
 describe("Quadro Kanban de obras", () => {
-  it("move a obra arrastando e abre os detalhes pelo nome", () => {
+  it("move a obra arrastando e abre os detalhes em toda a área do cartão", () => {
     const onChangeStage = vi.fn();
     const onSelectProject = vi.fn();
     render(
@@ -54,6 +54,14 @@ describe("Quadro Kanban de obras", () => {
 
     expect(within(card).queryByRole("combobox")).not.toBeInTheDocument();
     fireEvent.click(within(card).getByRole("button", { name: "Obra A" }));
+    expect(onSelectProject).toHaveBeenCalledWith(project);
+
+    onSelectProject.mockClear();
+    fireEvent.click(within(card).getByText("0.0%"));
+    expect(onSelectProject).toHaveBeenCalledWith(project);
+
+    onSelectProject.mockClear();
+    fireEvent.click(card);
     expect(onSelectProject).toHaveBeenCalledWith(project);
   });
 
