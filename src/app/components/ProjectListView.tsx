@@ -219,8 +219,16 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                 role="article"
                 aria-label={`Obra — ${project.name}`}
                 draggable
+                tabIndex={0}
                 onDragStart={(e) => e.dataTransfer.setData('text/plain', project.id)}
-                className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl shadow-xs transition overflow-hidden cursor-grab"
+                onClick={() => onSelectProject(project)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectProject(project);
+                  }
+                }}
+                className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl shadow-xs transition overflow-hidden cursor-pointer"
               >
                 <div className="p-3 flex flex-col gap-3">
                   {/* Informações básicas: Código, Nome, Tipologia e Localização */}
@@ -232,7 +240,6 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       <div className="flex items-center gap-2 flex-wrap">
                         <button
                           type="button"
-                          onClick={() => onSelectProject(project)}
                           className="text-base font-bold text-slate-900 hover:text-slate-600 transition text-left break-words cursor-pointer"
                           title="Clique para abrir a obra"
                         >
@@ -255,7 +262,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                     {onDeleteProject && (
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           if (window.confirm(`Tem certeza que deseja excluir a obra "${project.name}"?`)) {
                             onDeleteProject(project.id);
                           }
