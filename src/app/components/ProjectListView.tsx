@@ -27,6 +27,7 @@ import { MaterialItem, MilestoneItem, CrewItem, SupplierItem, ProjectParticipant
 import type { MaterialReport } from '../services/materialExtraction';
 import { calculateExecutedProgress } from '../utils/projectProgress';
 import { ProjectWeatherRow } from './ProjectWeatherRow';
+import { PROJECT_STAGES, ProjectStage, getProjectStage } from '../utils/projectStage';
 
 export interface ProjectSummary {
   id: string;
@@ -37,6 +38,7 @@ export interface ProjectSummary {
   city?: string;
   state: string;
   status: 'in_progress' | 'planning' | 'completed' | 'at_risk';
+  stage?: ProjectStage;
   progress: number;
   budgetTotal: number;
   budgetSpent: number;
@@ -77,6 +79,7 @@ interface ProjectListViewProps {
   onNewProject: () => void;
   projects?: ProjectSummary[];
   onDeleteProject?: (projectId: string) => void;
+  onChangeStage?: (projectId: string, stage: ProjectStage) => void;
 }
 
 export const INITIAL_PROJECTS: ProjectSummary[] = [];
@@ -85,7 +88,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   onSelectProject,
   onNewProject,
   projects = [],
-  onDeleteProject
+  onDeleteProject,
+  onChangeStage
 }) => {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
@@ -115,37 +119,6 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(val);
   };
 
-  const getStatusBadge = (status: ProjectSummary['status'], slackDays: number) => {
-    switch (status) {
-      case 'in_progress':
-        return (
-          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            <CheckCircle2 className="h-3 w-3" />
-            <span>{t.onTrack}</span>
-          </span>
-        );
-      case 'at_risk':
-        return (
-          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-            <AlertTriangle className="h-3 w-3" />
-            <span>{t.atRisk} ({slackDays}d)</span>
-          </span>
-        );
-      case 'planning':
-        return (
-          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-            <Clock className="h-3 w-3" />
-            <span>{t.projects.planning}</span>
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-            <span>{t.projects.completed}</span>
-          </span>
-        );
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -225,7 +198,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
         </div>
       </div>
 
-      {/* Projects Vertical List or Empty State */}
+      {/* Quadro Kanban ou estado vazio */}
       {filteredProjects.length === 0 ? (
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-6 sm:p-16 text-center space-y-4">
           <div className="inline-flex p-4 bg-slate-100 rounded-full text-slate-700">
@@ -243,8 +216,30 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
-          {filteredProjects.map((project) => {
+        <div className="flex items-start gap-3 overflow-x-auto pb-3 w-full min-w-0">
+          {PROJECT_STAGES.map((stage) => {
+            const stageProjects = filteredProjects.filter((project) => getProjectStage(project) === stage.id);
+
+            return (
+              <section
+                key={stage.id}
+                aria-label={stage.label}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData('text/plain');
+                  const dragged = projects.find((item) => item.id === id);
+                  if (dragged && getProjectStage(dragged) !== stage.id) onChangeStage?.(id, stage.id);
+                }}
+                className="w-80 shrink-0 self-stretch min-h-40 rounded-xl bg-slate-100 border border-slate-200 p-2 flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between px-1 py-1">
+                  <h2 className="text-sm font-bold text-slate-900">{stage.label}</h2>
+                  <span className="text-xs font-semibold text-slate-600 bg-white rounded-full px-2 py-0.5">
+                    {stageProjects.length}
+                  </span>
+                </div>
+          {stageProjects.map((project) => {
             const executedProgress = calculateExecutedProgress(project.milestones, project.progress);
             const isExpanded = !!expandedIds[project.id];
 
@@ -253,15 +248,17 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                 key={project.id}
                 role="article"
                 aria-label={`Obra — ${project.name}`}
-                className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl shadow-xs transition overflow-hidden"
+                draggable
+                onDragStart={(e) => e.dataTransfer.setData('text/plain', project.id)}
+                className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl shadow-xs transition overflow-hidden cursor-grab"
               >
                 {/* Linha / Cabeçalho simplificado da obra */}
                 <div
                   onClick={() => toggleExpand(project.id)}
-                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 transition"
+                  className="p-3 flex flex-col gap-3 hover:bg-slate-50 transition"
                 >
                   {/* Informações básicas: Código, Nome, Tipologia e Localização */}
-                  <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                  <div className="flex items-start gap-2 min-w-0">
                     <span className="text-[11px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-1 rounded shrink-0">
                       {project.code || 'OBR'}
                     </span>
@@ -273,7 +270,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                             e.stopPropagation();
                             onSelectProject(project);
                           }}
-                          className="text-base sm:text-lg font-bold text-slate-900 hover:text-slate-600 transition text-left truncate"
+                          className="text-base font-bold text-slate-900 hover:text-slate-600 transition text-left break-words cursor-pointer"
                           title="Clique para abrir a obra"
                         >
                           {project.name}
@@ -294,12 +291,16 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Badges, Barra compacta de progresso e Chevron */}
-                  <div className="flex items-center gap-3 sm:gap-4 shrink-0 justify-between md:justify-end">
-                    <div>{getStatusBadge(project.status, project.criticalPathSlackDays)}</div>
+                  {project.status === 'at_risk' && (
+                    <span className="self-start inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                      <AlertTriangle className="h-3 w-3" />
+                      <span>{t.atRisk} ({project.criticalPathSlackDays}d)</span>
+                    </span>
+                  )}
 
+                  <div className="flex items-center gap-3">
                     {/* Barra Compacta de Progresso */}
-                    <div className="w-28 sm:w-36 flex flex-col gap-1">
+                    <div className="flex-1 flex flex-col gap-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-[10px] text-slate-400 font-medium">Progresso</span>
                         <span className="font-bold text-slate-900 text-xs">{executedProgress.toFixed(1)}%</span>
@@ -328,14 +329,26 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       {isExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
                     </button>
                   </div>
+
+                  <select
+                    aria-label={`Etapa da obra ${project.name}`}
+                    value={stage.id}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => onChangeStage?.(project.id, e.target.value as ProjectStage)}
+                    className="w-full h-9 px-2 text-xs border border-slate-300 rounded-lg bg-white text-slate-900 cursor-pointer"
+                  >
+                    {PROJECT_STAGES.map((option) => (
+                      <option key={option.id} value={option.id}>{option.label}</option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* Detalhes completos expandidos */}
-                <ProjectWeatherRow project={project} />
+                <ProjectWeatherRow project={project} compact />
                 {isExpanded && (
-                  <div className="px-4 pb-5 pt-3 sm:px-6 sm:pb-6 border-t border-slate-100 bg-slate-50/60 space-y-4">
+                  <div className="px-3 pb-4 pt-3 border-t border-slate-100 bg-slate-50/60 space-y-4">
                     {/* Marco atual e Localização detalhada */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs py-2 border-b border-slate-200/60">
+                    <div className="grid grid-cols-1 gap-2 text-xs py-2 border-b border-slate-200/60">
                       <div className="flex items-center space-x-1.5 text-slate-700">
                         <MapPin className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                         <span className="font-medium truncate">{project.location || 'Localização não especificada'}</span>
@@ -346,33 +359,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Barra de Progresso Completa */}
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-slate-700 flex items-center space-x-1">
-                          <TrendingUp className="h-3.5 w-3.5 text-slate-900" />
-                          <span>{t.projects.progress}</span>
-                        </span>
-                        <span className="font-black text-slate-900 text-sm">
-                          {executedProgress.toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            project.status === 'at_risk'
-                              ? 'bg-rose-500'
-                              : executedProgress > 70
-                              ? 'bg-emerald-500'
-                              : 'bg-slate-900'
-                          }`}
-                          style={{ width: `${executedProgress}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Painel de Métricas em 3 Colunas */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-4 rounded-xl border border-slate-200 text-xs">
+                    {/* Painel de Métricas */}
+                    <div className="grid grid-cols-1 gap-3 bg-white p-4 rounded-xl border border-slate-200 text-xs">
                       <div>
                         <span className="text-[10px] text-slate-400 block font-medium uppercase tracking-wider">{t.projects.budget}</span>
                         <span className="font-bold text-slate-900 text-sm block truncate mt-0.5">
@@ -407,7 +395,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                     </div>
 
                     {/* Rodapé de Ações do Card Expandido */}
-                    <div className="pt-2 flex items-center justify-between gap-3">
+                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                       <span className="text-xs text-slate-400">
                         {project.indexReference ? `Referência: ${project.indexReference}` : ''}
                       </span>
@@ -445,6 +433,9 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                   </div>
                 )}
               </div>
+            );
+          })}
+              </section>
             );
           })}
         </div>

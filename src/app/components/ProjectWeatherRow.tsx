@@ -83,7 +83,13 @@ export function WeatherIcon({ description }: { description: string }) {
   return <Cloud {...props} className={`${props.className} text-sky-600`} />;
 }
 
-export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
+export function ProjectWeatherRow({
+  project,
+  compact = false,
+}: {
+  project: WeatherProject;
+  compact?: boolean;
+}) {
   const city = projectWeatherCity(project);
   const [forecast, setForecast] = useState<WeatherForecast | null>(null);
   const [location, setLocation] = useState<WeatherLocation | null>(null);
@@ -177,7 +183,7 @@ export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
   return (
     <article
       aria-label={`Clima — ${project.name}`}
-      className="border-t border-slate-200 bg-slate-50/50 px-4 py-3 sm:px-5 space-y-3"
+      className={`border-t border-slate-200 bg-slate-50/50 py-3 space-y-3 ${compact ? "px-3" : "px-4 sm:px-5"}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-slate-900">Clima — hoje e amanhã</h3>
@@ -204,7 +210,7 @@ export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
       )}
       {forecast && (
         <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className={`grid grid-cols-1 gap-3 ${compact ? "" : "lg:grid-cols-2"}`}>
             {forecast.days.map((day, index) => (
               <section
                 key={day.date}
