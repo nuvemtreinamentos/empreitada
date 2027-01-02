@@ -26,7 +26,7 @@ import {
 } from './services/materialExtraction';
 import { ExtractionJobList } from './components/ExtractionJobList';
 import { calculateExecutedProgress } from './utils/projectProgress';
-import { ProjectStage, stageAfterProgress } from './utils/projectStage';
+import { PROJECT_STAGES, ProjectStage, getProjectStage, stageAfterProgress } from './utils/projectStage';
 import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
 import { LoadingModal } from './components/LoadingModal';
@@ -671,6 +671,18 @@ const DashboardContent: React.FC = () => {
               className="lg:sticky lg:top-6 self-start rounded-xl border border-slate-200 bg-slate-50 p-2"
               aria-label="Navegação da obra"
             >
+              <label className="block px-1 pb-2 mb-2 border-b border-slate-200 text-[10px] font-medium uppercase tracking-wider text-slate-500">
+                Etapa da obra
+                <select
+                  value={getProjectStage(selectedProject)}
+                  onChange={(e) => handleChangeProjectStage(selectedProject.id, e.target.value as ProjectStage)}
+                  className="mt-1 w-full h-9 px-2 text-xs normal-case tracking-normal border border-slate-300 rounded-lg bg-white text-slate-900 cursor-pointer"
+                >
+                  {PROJECT_STAGES.map((stage) => (
+                    <option key={stage.id} value={stage.id}>{stage.label}</option>
+                  ))}
+                </select>
+              </label>
               <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible" aria-label="Abas da obra">
                 {tabs.map((tab) => (
                   <button

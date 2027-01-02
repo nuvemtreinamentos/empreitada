@@ -69,7 +69,7 @@ export function projectWeatherCity(project: WeatherProject): string {
 }
 
 export function WeatherIcon({ description }: { description: string }) {
-  const props = { "aria-hidden": true as const, className: "h-12 w-12 shrink-0" };
+  const props = { "aria-hidden": true as const, className: "h-6 w-6 shrink-0" };
   if (/trovoada/i.test(description))
     return <CloudLightning {...props} className={`${props.className} text-violet-600`} />;
   if (/chuva|garoa/i.test(description))
@@ -83,13 +83,7 @@ export function WeatherIcon({ description }: { description: string }) {
   return <Cloud {...props} className={`${props.className} text-sky-600`} />;
 }
 
-export function ProjectWeatherRow({
-  project,
-  compact = false,
-}: {
-  project: WeatherProject;
-  compact?: boolean;
-}) {
+export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
   const city = projectWeatherCity(project);
   const [forecast, setForecast] = useState<WeatherForecast | null>(null);
   const [location, setLocation] = useState<WeatherLocation | null>(null);
@@ -183,7 +177,7 @@ export function ProjectWeatherRow({
   return (
     <article
       aria-label={`Clima — ${project.name}`}
-      className={`border-t border-slate-200 bg-slate-50/50 py-3 space-y-3 ${compact ? "px-3" : "px-4 sm:px-5"}`}
+      className="border-t border-slate-200 bg-slate-50/50 px-3 py-3 space-y-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-slate-900">Clima — hoje e amanhã</h3>
@@ -210,46 +204,36 @@ export function ProjectWeatherRow({
       )}
       {forecast && (
         <>
-          <div className={`grid grid-cols-1 gap-3 ${compact ? "" : "lg:grid-cols-2"}`}>
+          <div className="grid grid-cols-2 gap-2">
             {forecast.days.map((day, index) => (
               <section
                 key={day.date}
-                className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
+                className="min-w-0 rounded-xl border border-slate-200 bg-white p-2 space-y-1.5"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-1.5">
                   <WeatherIcon description={day.description} />
-                  <div>
-                    <h4 className="text-base font-bold">
-                      {index === 0 ? "Hoje" : "Amanhã"}{" "}
-                      <span className="text-xs font-medium">
-                        {day.date.split("-").reverse().join("/")}
-                      </span>
-                    </h4>
-                    <p className="text-sm">{day.description}</p>
-                  </div>
+                  <h4 className="text-sm font-bold">
+                    {index === 0 ? "Hoje" : "Amanhã"}{" "}
+                    <span className="block text-[10px] font-medium">
+                      {day.date.split("-").reverse().join("/")}
+                    </span>
+                  </h4>
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                  <p className="flex items-center gap-1">
-                    <Thermometer aria-hidden="true" className="h-4 w-4" />
+                <p className="text-xs">{day.description}</p>
+                <div className="space-y-1 text-[11px]">
+                  <p className="flex items-start gap-1">
+                    <Thermometer aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     {day.minimumTemperature} a {day.maximumTemperature} °C
                   </p>
-                  <p className="flex items-center gap-1">
-                    <CloudRain aria-hidden="true" className="h-4 w-4 text-blue-600" />
+                  <p className="flex items-start gap-1">
+                    <CloudRain aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-blue-600" />
                     Chuva: {day.rainProbability}% · {day.rainMillimeters} mm
                   </p>
-                  <p className="flex items-center gap-1">
-                    <Wind aria-hidden="true" className="h-4 w-4" />
+                  <p className="flex items-start gap-1">
+                    <Wind aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     Vento: {day.windSpeed} km/h · rajadas: {day.windGusts} km/h
                   </p>
                 </div>
-                <details className="text-xs">
-                  <summary className="font-semibold cursor-pointer">Impacto na obra</summary>
-                  <ul className="mt-1 list-disc pl-5 space-y-1">
-                    {day.impacts.map((impact) => (
-                      <li key={impact}>{impact}</li>
-                    ))}
-                  </ul>
-                </details>
               </section>
             ))}
           </div>

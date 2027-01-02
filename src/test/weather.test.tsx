@@ -58,6 +58,7 @@ describe("Clima automático no cadastro da obra", () => {
     expect(screen.getByText(/^Amanhã/)).toBeVisible();
     expect(screen.queryByText(/Atualizada em/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Fonte:.*Open-Meteo/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Impacto na obra")).not.toBeInTheDocument();
     expect(searchWeatherLocations).toHaveBeenCalledWith(
       "Campinas, São Paulo",
       expect.any(AbortSignal),
@@ -111,8 +112,8 @@ describe("Clima automático no cadastro da obra", () => {
     const article = screen.getByRole("article", { name: "Obra — Obra A" });
     expect(await within(article).findByText(/^Hoje/)).toBeVisible();
     expect(
-      within(article).getByRole("button", { name: "Expandir detalhes da obra" }),
-    ).toBeVisible();
+      within(article).queryByRole("button", { name: "Expandir detalhes da obra" }),
+    ).not.toBeInTheDocument();
     unmount();
     render(<HomeExplanationView />);
     expect(screen.queryByText("Clima — hoje e amanhã")).not.toBeInTheDocument();
@@ -160,6 +161,6 @@ describe("Clima automático no cadastro da obra", () => {
     ["Nublado", "lucide-cloud", "text-sky-600"],
   ])("destaca ícone de %s", (description, icon, color) => {
     const { container } = render(<WeatherIcon description={description} />);
-    expect(container.querySelector("svg")).toHaveClass(icon, color, "h-12", "w-12");
+    expect(container.querySelector("svg")).toHaveClass(icon, color, "h-6", "w-6");
   });
 });

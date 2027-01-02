@@ -3,24 +3,10 @@ import { useTranslation } from '../i18n/LanguageContext';
 import {
   Building2,
   MapPin,
-  Calendar,
-  Users,
-  TrendingUp,
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  ArrowRight,
   Search,
-  SlidersHorizontal,
   Home,
-  Layers,
   Trash2,
-  ChevronDown,
-  ChevronUp,
-  Camera,
-  PlusCircle,
-  Truck,
-  DollarSign
+  PlusCircle
 } from 'lucide-react';
 
 import { MaterialItem, MilestoneItem, CrewItem, SupplierItem, ProjectParticipant } from './OnboardingWizard';
@@ -94,16 +80,6 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'planning' | 'at_risk'>('all');
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-
-  const toggleExpand = (id: string, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setExpandedIds((prev) => ({
-      ...prev,
-      [id]: !prev[id]
-    }));
-  };
-
   const filteredProjects = projects.filter((proj) => {
     const matchesSearch =
       proj.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -114,11 +90,6 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
     if (statusFilter === 'all') return matchesSearch;
     return matchesSearch && proj.status === statusFilter;
   });
-
-  const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(val);
-  };
-
 
   return (
     <div className="space-y-6">
@@ -241,7 +212,6 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                 </div>
           {stageProjects.map((project) => {
             const executedProgress = calculateExecutedProgress(project.milestones, project.progress);
-            const isExpanded = !!expandedIds[project.id];
 
             return (
               <div
@@ -252,11 +222,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                 onDragStart={(e) => e.dataTransfer.setData('text/plain', project.id)}
                 className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl shadow-xs transition overflow-hidden cursor-grab"
               >
-                {/* Linha / Cabeçalho simplificado da obra */}
-                <div
-                  onClick={() => toggleExpand(project.id)}
-                  className="p-3 flex flex-col gap-3 hover:bg-slate-50 transition"
-                >
+                <div className="p-3 flex flex-col gap-3">
                   {/* Informações básicas: Código, Nome, Tipologia e Localização */}
                   <div className="flex items-start gap-2 min-w-0">
                     <span className="text-[11px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-1 rounded shrink-0">
@@ -266,10 +232,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                       <div className="flex items-center gap-2 flex-wrap">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectProject(project);
-                          }}
+                          onClick={() => onSelectProject(project)}
                           className="text-base font-bold text-slate-900 hover:text-slate-600 transition text-left break-words cursor-pointer"
                           title="Clique para abrir a obra"
                         >
@@ -289,18 +252,25 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                         </p>
                       )}
                     </div>
+                    {onDeleteProject && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Tem certeza que deseja excluir a obra "${project.name}"?`)) {
+                            onDeleteProject(project.id);
+                          }
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-full transition cursor-pointer shrink-0"
+                        aria-label={`Excluir obra ${project.name}`}
+                        title="Excluir projeto"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
 
-                  {project.status === 'at_risk' && (
-                    <span className="self-start inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                      <AlertTriangle className="h-3 w-3" />
-                      <span>{t.atRisk} ({project.criticalPathSlackDays}d)</span>
-                    </span>
-                  )}
-
-                  <div className="flex items-center gap-3">
                     {/* Barra Compacta de Progresso */}
-                    <div className="flex-1 flex flex-col gap-1">
+                    <div className="flex flex-col gap-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-[10px] text-slate-400 font-medium">Progresso</span>
                         <span className="font-bold text-slate-900 text-xs">{executedProgress.toFixed(1)}%</span>
@@ -318,120 +288,9 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                         />
                       </div>
                     </div>
-
-                    {/* Botão Chevron Expansível */}
-                    <button
-                      type="button"
-                      onClick={(e) => toggleExpand(project.id, e)}
-                      className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-full transition"
-                      aria-label={isExpanded ? 'Recolher detalhes da obra' : 'Expandir detalhes da obra'}
-                    >
-                      {isExpanded ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-                    </button>
-                  </div>
-
-                  <select
-                    aria-label={`Etapa da obra ${project.name}`}
-                    value={stage.id}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => onChangeStage?.(project.id, e.target.value as ProjectStage)}
-                    className="w-full h-9 px-2 text-xs border border-slate-300 rounded-lg bg-white text-slate-900 cursor-pointer"
-                  >
-                    {PROJECT_STAGES.map((option) => (
-                      <option key={option.id} value={option.id}>{option.label}</option>
-                    ))}
-                  </select>
                 </div>
 
-                {/* Detalhes completos expandidos */}
-                <ProjectWeatherRow project={project} compact />
-                {isExpanded && (
-                  <div className="px-3 pb-4 pt-3 border-t border-slate-100 bg-slate-50/60 space-y-4">
-                    {/* Marco atual e Localização detalhada */}
-                    <div className="grid grid-cols-1 gap-2 text-xs py-2 border-b border-slate-200/60">
-                      <div className="flex items-center space-x-1.5 text-slate-700">
-                        <MapPin className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                        <span className="font-medium truncate">{project.location || 'Localização não especificada'}</span>
-                      </div>
-                      <div className="flex items-center space-x-1.5 text-slate-700">
-                        <Layers className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                        <span className="truncate">Marco atual: <strong className="font-semibold text-slate-900">{project.currentMilestone || 'Inicialização'}</strong></span>
-                      </div>
-                    </div>
-
-                    {/* Painel de Métricas */}
-                    <div className="grid grid-cols-1 gap-3 bg-white p-4 rounded-xl border border-slate-200 text-xs">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block font-medium uppercase tracking-wider">{t.projects.budget}</span>
-                        <span className="font-bold text-slate-900 text-sm block truncate mt-0.5">
-                          {formatCurrency(project.budgetTotal)}
-                        </span>
-                        <span className="text-[10px] text-slate-500 block truncate mt-0.5">
-                          Executado: {formatCurrency(project.budgetSpent)}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] text-slate-400 block font-medium uppercase tracking-wider">{t.projects.activeWorkers}</span>
-                        <span className="font-bold text-slate-900 text-sm flex items-center space-x-1 mt-0.5">
-                          <Users className="h-3.5 w-3.5 text-slate-600" />
-                          <span>{project.activeWorkers} operários</span>
-                        </span>
-                        <span className="text-[10px] text-slate-500 block mt-0.5">
-                          Área: {project.areaSqm} m²
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] text-slate-400 block font-medium uppercase tracking-wider">{t.projects.forecastEnd}</span>
-                        <span className="font-bold text-slate-900 text-sm flex items-center space-x-1 mt-0.5">
-                          <Calendar className="h-3.5 w-3.5 text-slate-600" />
-                          <span className="truncate">{project.expectedEndDate || 'A definir'}</span>
-                        </span>
-                        <span className="text-[10px] text-slate-500 block mt-0.5">
-                          Início: {project.startDate || 'Não informado'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Rodapé de Ações do Card Expandido */}
-                    <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-xs text-slate-400">
-                        {project.indexReference ? `Referência: ${project.indexReference}` : ''}
-                      </span>
-
-                      <div className="flex items-center space-x-2">
-                        {onDeleteProject && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (window.confirm(`Tem certeza que deseja excluir a obra "${project.name}"?`)) {
-                                onDeleteProject(project.id);
-                              }
-                            }}
-                            className="p-2 border border-slate-300 bg-white text-slate-700 hover:text-rose-600 hover:border-rose-400 rounded-full transition cursor-pointer"
-                            title="Excluir projeto"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectProject(project);
-                          }}
-                          className="flex items-center space-x-1.5 px-5 py-2 border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900 rounded-full text-sm font-medium transition shadow-xs cursor-pointer"
-                        >
-                          <span>{t.projects.openProject}</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <ProjectWeatherRow project={project} />
               </div>
             );
           })}
