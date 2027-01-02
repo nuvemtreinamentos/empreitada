@@ -56,6 +56,8 @@ describe("Clima automático no cadastro da obra", () => {
     render(<ProjectWeatherRow project={project} />);
     expect(await screen.findByText(/^Hoje/)).toBeVisible();
     expect(screen.getByText(/^Amanhã/)).toBeVisible();
+    expect(screen.queryByText(/Atualizada em/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Fonte:.*Open-Meteo/i)).not.toBeInTheDocument();
     expect(searchWeatherLocations).toHaveBeenCalledWith(
       "Campinas, São Paulo",
       expect.any(AbortSignal),
