@@ -71,8 +71,8 @@ public class IsolationTests : IAsyncLifetime
             INSERT INTO curador_fornecedores.cidades (codigo_ibge, nome, uf) VALUES ('{City}', 'Cidade Teste', 'SP');
             INSERT INTO curador_fornecedores.categorias (nome, grupo, tipo) VALUES ('Cimento', 'Materiais', 'material');
             """, default);
-        _agent = new Db(Connection("curador_agente"));
-        _approval = new Db(Connection("curador_aprovacao"));
+        _agent = new Db(Connection("postgres"), CuratorOptions.AgentRole);
+        _approval = new Db(Connection("postgres"), CuratorOptions.ApprovalRole);
     }
 
     public async Task DisposeAsync()

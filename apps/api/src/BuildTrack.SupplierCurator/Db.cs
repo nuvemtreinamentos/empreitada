@@ -11,12 +11,28 @@ public record Jsonb(string Value);
 /// <summary>Texto que pode ser nulo e precisa ter o tipo declarado.</summary>
 public record TextValue(string? Value);
 
-/// <summary>SQL parametrizado sobre o banco, com a conexão do papel informado.</summary>
-public sealed class Db(string connectionString) : IAsyncDisposable
+/// <summary>SQL parametrizado sobre o banco, restrito ao papel informado.</summary>
+public sealed class Db(string connectionString, string? role = null) : IAsyncDisposable
 {
     private readonly NpgsqlDataSource _source = NpgsqlDataSource.Create(connectionString);
 
-    public ValueTask<NpgsqlConnection> OpenAsync(CancellationToken ct) => _source.OpenConnectionAsync(ct);
+    /// <summary>Assume o papel a cada abertura, pois o pool desfaz o SET ROLE ao devolver a conexão.</summary>
+    public async ValueTask<NpgsqlConnection> OpenAsync(CancellationToken ct)
+    {
+        var connection = await _source.OpenConnectionAsync(ct);
+        if (role is null) return connection;
+        try
+        {
+            await using var command = new NpgsqlCommand($"SET ROLE \"{role}\"", connection);
+            await command.ExecuteNonQueryAsync(ct);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
 
     public static NpgsqlCommand Command(NpgsqlConnection connection, string sql, params (string Name, object? Value)[] args)
     {
