@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 
 namespace BuildTrack.SupplierCurator;
 
@@ -12,10 +13,11 @@ public class CuratorOptions
     public string ApiKey { get; init; } = "";
     public string AgentId { get; init; } = "";
     public string EnvironmentId { get; init; } = "";
-    /// <summary>Conexão do papel curador_agente (worker).</summary>
-    public string AgentDatabase { get; init; } = "";
-    /// <summary>Conexão do papel curador_aprovacao (API e importador).</summary>
-    public string ApprovalDatabase { get; init; } = "";
+    public const string AgentRole = "curador_agente";
+    public const string ApprovalRole = "curador_aprovacao";
+
+    /// <summary>A mesma conexão do sistema; o acesso é limitado pelo papel assumido em <see cref="Db"/>.</summary>
+    public string Database { get; init; } = "";
     public int BatchLimitCents { get; init; } = 100;
     public int MonthlyLimitCents { get; init; } = 500;
     public int PollSeconds { get; init; } = 5;
@@ -32,8 +34,7 @@ public class CuratorOptions
             ApiKey = Value("API_KEY"),
             AgentId = Value("AGENT_ID"),
             EnvironmentId = Value("ENVIRONMENT_ID"),
-            AgentDatabase = Value("DB"),
-            ApprovalDatabase = Value("DB_APROVACAO"),
+            Database = SystemDatabase(configuration),
             BatchLimitCents = Number("LIMITE_LOTE_CENTAVOS", 100),
             MonthlyLimitCents = Number("LIMITE_MENSAL_CENTAVOS", 500),
             PollSeconds = Number("POLL_SEGUNDOS", 5),
@@ -45,9 +46,26 @@ public class CuratorOptions
         };
     }
 
+    // Mesma regra da API, repetida aqui para o módulo não depender de outros projetos.
+    private static string SystemDatabase(IConfiguration configuration)
+    {
+        var configured = configuration.GetConnectionString("DefaultConnection");
+        if (!string.IsNullOrWhiteSpace(configured)) return configured;
+
+        var password = configuration["DB_PASSWORD"];
+        if (string.IsNullOrWhiteSpace(password)
+            || !Uri.TryCreate(configuration["SUPABASE_URL"], UriKind.Absolute, out var url)) return "";
+        return new NpgsqlConnectionStringBuilder
+        {
+            Host = $"db.{url.Host}", Port = 5432, Database = "postgres",
+            Username = "postgres", Password = password, SslMode = SslMode.Require
+        }.ConnectionString;
+    }
+
     /// <summary>Nomes das variáveis que faltam para o worker executar.</summary>
     public IReadOnlyList<string> MissingForWorker() => new[]
     {
-        ("API_KEY", ApiKey), ("AGENT_ID", AgentId), ("ENVIRONMENT_ID", EnvironmentId), ("DB", AgentDatabase)
-    }.Where(item => item.Item2.Length == 0).Select(item => "CURADOR_FORNECEDORES_" + item.Item1).ToList();
+        ("CURADOR_FORNECEDORES_API_KEY", ApiKey), ("CURADOR_FORNECEDORES_AGENT_ID", AgentId),
+        ("CURADOR_FORNECEDORES_ENVIRONMENT_ID", EnvironmentId), ("DB_PASSWORD e SUPABASE_URL", Database)
+    }.Where(item => item.Item2.Length == 0).Select(item => item.Item1).ToList();
 }

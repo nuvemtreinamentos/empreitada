@@ -28,7 +28,7 @@ public class CuratorRunner(
             FROM pg_roles r WHERE r.rolname = current_user
             """, ct);
         if ((bool)rows[0]["excessivo"]!)
-            throw new InvalidOperationException("CURADOR_FORNECEDORES_DB deve usar o papel curador_agente, não um usuário com mais privilégios.");
+            throw new InvalidOperationException("O worker deve executar com o papel curador_agente, não com um usuário de mais privilégios.");
     }
 
     /// <returns>Verdadeiro se um lote foi processado.</returns>

@@ -46,11 +46,13 @@ public class SupplierCuratorController(
     {
         if (!options.Enabled) return Problem("O curador de fornecedores está desligado.", statusCode: 404);
         if (!IsAdmin) return Problem("Apenas o administrador do curador pode fazer isso.", statusCode: 403);
-        if (options.ApprovalDatabase.Length == 0)
-            return Problem("Defina CURADOR_FORNECEDORES_DB_APROVACAO.", statusCode: 503);
+        if (options.Database.Length == 0)
+            return Problem("Defina DB_PASSWORD e SUPABASE_URL.", statusCode: 503);
         try { return await action(services.GetRequiredService<ApprovalService>()); }
         catch (ArgumentException ex) { return Problem(ex.Message, statusCode: 400); }
-        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName
+            // SET ROLE falha assim quando o papel não existe ou não foi concedido.
+            or PostgresErrorCodes.InvalidParameterValue or PostgresErrorCodes.InsufficientPrivilege)
         {
             return Problem("Execute supabase/curador_fornecedores.sql no SQL Editor do Supabase.", statusCode: 503);
         }

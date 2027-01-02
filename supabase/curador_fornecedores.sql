@@ -5,14 +5,16 @@ BEGIN;
 DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'curador_agente') THEN
-    CREATE ROLE curador_agente LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+    CREATE ROLE curador_agente NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'curador_aprovacao') THEN
-    CREATE ROLE curador_aprovacao LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+    CREATE ROLE curador_aprovacao NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
   END IF;
 END $roles$;
--- Defina as senhas à parte, sem versioná-las:
---   ALTER ROLE curador_agente PASSWORD '...';  ALTER ROLE curador_aprovacao PASSWORD '...';
+-- Sem login nem senha: o sistema conecta com o usuário de sempre e assume o papel (SET ROLE).
+ALTER ROLE curador_agente NOLOGIN;
+ALTER ROLE curador_aprovacao NOLOGIN;
+GRANT curador_agente, curador_aprovacao TO CURRENT_USER;
 
 CREATE SCHEMA IF NOT EXISTS curador_fornecedores;
 

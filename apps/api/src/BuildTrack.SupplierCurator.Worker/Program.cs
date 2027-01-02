@@ -13,8 +13,11 @@ for (var folder = new DirectoryInfo(Directory.GetCurrentDirectory()); folder != 
     foreach (var line in File.ReadAllLines(path))
     {
         var at = line.IndexOf('=');
-        if (at > 0 && line.StartsWith("CURADOR_FORNECEDORES_", StringComparison.Ordinal))
-            file[line[..at].Trim()] = line[(at + 1)..].Trim().Trim('"', '\'');
+        if (at <= 0) continue;
+        var name = line[..at].Trim();
+        if (name.StartsWith("CURADOR_FORNECEDORES_", StringComparison.Ordinal)
+            || name is "DB_PASSWORD" or "SUPABASE_URL" or "ConnectionStrings__DefaultConnection")
+            file[name.Replace("__", ":")] = line[(at + 1)..].Trim().Trim('"', '\'');
     }
     break;
 }
@@ -31,8 +34,8 @@ if (!options.Enabled)
 
 if (args is ["import-cnpj", var source])
 {
-    if (options.ApprovalDatabase.Length == 0) throw new InvalidOperationException("Defina CURADOR_FORNECEDORES_DB_APROVACAO.");
-    await using var database = new Db(options.ApprovalDatabase);
+    if (options.Database.Length == 0) throw new InvalidOperationException("Defina DB_PASSWORD e SUPABASE_URL.");
+    await using var database = new Db(options.Database, CuratorOptions.ApprovalRole);
     var result = await new CnpjImporter(database).ImportAsync(source, CancellationToken.None);
     Console.WriteLine($"CNAEs: {result.Cnaes}. Estabelecimentos: {result.Establishments}.");
     if (result.CitiesNotFound.Count > 0)
@@ -46,7 +49,7 @@ if (missing.Count > 0) throw new InvalidOperationException("Defina: " + string.J
 builder.Logging.ClearProviders().AddSimpleConsole(console => console.IncludeScopes = true);
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(_ => new Db(options.AgentDatabase));
+builder.Services.AddSingleton(_ => new Db(options.Database, CuratorOptions.AgentRole));
 builder.Services.AddSingleton(_ => new HttpClient { Timeout = TimeSpan.FromSeconds(100) });
 builder.Services.AddSingleton<IAgentSessions, ClaudeSessions>();
 builder.Services.AddSingleton<ToolDispatcher>();
