@@ -56,7 +56,13 @@ public class ClaudeCuratorSession : ICuratorSession
     {
         var session = await Client.Beta.Sessions.Create(new SessionCreateParams
         {
-            Agent = _options.AgentId,
+            // O modelo do agente publicado é substituído: o sistema só usa Haiku.
+            Agent = new BetaManagedAgentsAgentWithOverridesParams
+            {
+                ID = _options.AgentId,
+                Type = System.Text.Json.JsonSerializer.SerializeToElement("agent_with_overrides"),
+                Model = new Anthropic.Models.Beta.Agents.BetaManagedAgentsModelConfigParams { ID = ClaudeOptions.RequiredModel }
+            },
             EnvironmentID = _options.EnvironmentId,
             Title = "Curadoria do catálogo",
             InitialEvents =

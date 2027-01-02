@@ -49,7 +49,7 @@ public class ClaudeLlmProviderTests
         id = "msg_test",
         type = "message",
         role = "assistant",
-        model = "claude-opus-5-5",
+        model = "claude-haiku-5-5",
         content = new object[] { new { type = "text", text } },
         stop_reason = stopReason,
         stop_sequence = (string?)null,
@@ -71,7 +71,7 @@ public class ClaudeLlmProviderTests
         Assert.Equal(15, result.TotalTokens);
         Assert.Equal("Bearer test-key", transport.Authorization);
         var request = Assert.Single(transport.Requests);
-        Assert.Contains("\"claude-opus-5-5\"", request);
+        Assert.Contains("\"claude-haiku-5-5\"", request);
         Assert.Contains("image/png", request);
     }
 

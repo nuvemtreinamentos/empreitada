@@ -37,7 +37,7 @@ public class ClaudeMaterialModel : IMaterialModel
         _httpClient = httpClient;
         _logger = logger;
         configuration.GetSection("Claude").Bind(_claude);
-        _model = configuration["Claude:MaterialExtractor:Model"] ?? "claude-haiku-5-5";
+        _model = ClaudeOptions.RequiredModel;
         _apiKey = configuration["ANTHROPIC_API_KEY"];
         // Long bills of materials do not fit in the general Claude limit.
         _maxTokens = configuration.GetValue<int?>("Claude:MaterialExtractor:MaxTokens") ?? 32000;

@@ -29,7 +29,8 @@ enviados para análise **saem do servidor e são processados pela Anthropic**.
 Se a chamada falhar, nada é inventado: a interface mostra o erro.
 
 Configuração (`appsettings.json`, seção `Claude`, ou variáveis `Claude__*`):
-`Model` (padrão `claude-opus-5-5`), `MaxTokens`, `TimeoutSeconds`, `MaxRetries`.
+`MaxTokens`, `TimeoutSeconds`, `MaxRetries`. O modelo é fixo em
+`claude-haiku-5-5` para todos os agentes e chamadas; a configuração não o altera.
 
 ### Credencial
 
