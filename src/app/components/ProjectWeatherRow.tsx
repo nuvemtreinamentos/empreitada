@@ -247,20 +247,8 @@ export function ProjectWeatherRow({ project }: { project: WeatherProject }) {
               </section>
             ))}
           </div>
-          <p className="text-xs text-slate-500">
-            Atualizada em{" "}
-            {new Date(forecast.updatedAt).toLocaleString("pt-BR", { timeZone: forecast.timezone })}{" "}
-            · fuso {forecast.timezone}. Atualização automática diária e horária.
-          </p>
         </>
       )}
-      <p className="text-xs text-slate-500">
-        Fonte:{" "}
-        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">
-          Open-Meteo
-        </a>{" "}
-        (CC BY 4.0). Previsão orientativa; confirme condições locais com o responsável técnico.
-      </p>
     </article>
   );
 }
