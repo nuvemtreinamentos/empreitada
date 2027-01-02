@@ -27,13 +27,14 @@ const project = {
 } as ProjectSummary;
 
 describe("Quadro Kanban de obras", () => {
-  it("move a obra arrastando ou pelo seletor de etapa", () => {
+  it("move a obra arrastando e abre os detalhes pelo nome", () => {
     const onChangeStage = vi.fn();
+    const onSelectProject = vi.fn();
     render(
       <LanguageProvider>
         <ProjectListView
           projects={[project]}
-          onSelectProject={vi.fn()}
+          onSelectProject={onSelectProject}
           onNewProject={vi.fn()}
           onChangeStage={onChangeStage}
         />
@@ -51,10 +52,9 @@ describe("Quadro Kanban de obras", () => {
     fireEvent.drop(column("Contrato"), { dataTransfer });
     expect(onChangeStage).toHaveBeenLastCalledWith("obra", "contrato");
 
-    fireEvent.change(within(card).getByRole("combobox", { name: "Etapa da obra Obra A" }), {
-      target: { value: "viabilidade" },
-    });
-    expect(onChangeStage).toHaveBeenLastCalledWith("obra", "viabilidade");
+    expect(within(card).queryByRole("combobox")).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Obra A" }));
+    expect(onSelectProject).toHaveBeenCalledWith(project);
   });
 
   it("posiciona obras antigas conforme o status", () => {
