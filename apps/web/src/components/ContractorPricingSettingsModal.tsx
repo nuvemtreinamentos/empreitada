@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   DollarSign,
   Sliders,
-  ShieldCheck,
   Check,
   X,
   Calendar,
@@ -215,33 +214,6 @@ export const ContractorPricingSettingsModal: React.FC<ContractorPricingSettingsM
               </div>
             </div>
 
-            {/* MANDATORY RULE CALLOUT FOR "SOMENTE MÃO DE OBRA" */}
-            {formData.contractingRegime === 'labor_only' && (
-              <div className="p-4 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-blue-900 uppercase">
-                  <ShieldCheck className="w-4 h-4 text-blue-700" />
-                  Regra Obrigatória para Venda de Somente Mão de Obra
-                </div>
-                <p className="text-xs text-blue-800 leading-relaxed">
-                  Para dar segurança jurídica e clareza ao cliente, mesmo vendendo <strong>apenas a mão de obra</strong>,
-                  o seu contrato e cronograma financeiro apresentarão obrigatoriamente:
-                </p>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1 text-xs font-semibold">
-                  <div className="p-2.5 bg-white rounded-lg border border-blue-200 text-blue-950">
-                    <span className="text-[10px] text-blue-500 block">1. Valor Contratado</span>
-                    Mão de Obra da Execução
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-blue-200 text-blue-950">
-                    <span className="text-[10px] text-blue-500 block">2. Estimativa ao Cliente</span>
-                    Previsão de Custo dos Materiais
-                  </div>
-                  <div className="p-2.5 bg-white rounded-lg border border-blue-200 text-emerald-900 font-bold">
-                    <span className="text-[10px] text-emerald-600 block">3. Custo Total Estimado</span>
-                    Mão de Obra + Materiais da Obra
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* SECTION 2: BASE DE CÁLCULO DA MÃO DE OBRA */}
