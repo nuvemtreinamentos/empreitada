@@ -97,7 +97,7 @@ export interface ProjectParticipant {
 
 interface WizardProps {
   /** `appliedJobIds` are the extractions whose results are already part of the data. */
-  onSave: (projectData: WizardFormData, appliedJobIds: string[]) => void;
+  onSave: (projectData: WizardFormData, appliedJobIds: string[]) => void | Promise<void>;
   onComplete: (projectData: WizardFormData, appliedJobIds: string[]) => void;
   onExtractionStarted: (projectId: string, jobIds: string[], error?: string) => void;
   onCancel: () => void;
@@ -462,7 +462,14 @@ export const OnboardingWizard: React.FC<WizardProps> = ({ onSave, onComplete, on
   };
 
   const save = () => {
-    if (formData.name.trim()) onSave(formData, [...appliedJobIds.current]);
+    if (formData.name.trim()) {
+      const result = onSave(formData, [...appliedJobIds.current]);
+      if (result instanceof Promise) {
+        void result.catch((error) => {
+          console.error("Falha ao salvar a obra parcialmente:", error);
+        });
+      }
+    }
   };
 
   const goToStep = (step: number) => {

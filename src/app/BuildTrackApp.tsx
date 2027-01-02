@@ -300,7 +300,7 @@ const DashboardContent: React.FC = () => {
   }, [authenticated, showWizard, pendingJobIds]);
 
   /** Creates the project on the first call and updates it on the following ones. */
-  const saveWizardProject = (formData: WizardFormData, appliedJobIds: string[]) => {
+  const saveWizardProject = async (formData: WizardFormData, appliedJobIds: string[]) => {
     const totalWorkers = formData.crewTeam.length;
     const firstMilestone = formData.milestones[0]?.name || '';
     const locationStr = [formData.neighborhood, formData.city, formData.state].filter(Boolean).join(', ');
@@ -357,25 +357,30 @@ const DashboardContent: React.FC = () => {
       preferredSuppliers: formData.preferredSuppliers || []
     };
 
-    storeProjects(existing
+    const merged = existing
       ? stored.map((item) => (item.id === projectId ? newProject : item))
-      : [newProject, ...stored]);
+      : [newProject, ...stored.filter((item) => item.id !== projectId)];
+    storeProjects(merged);
+    try {
+      await flushUserStorage(['buildtrack_projects']);
+    } catch (error) {
+      throw error;
+    }
     return newProject;
   };
 
   const handleCreateProject = async (formData: WizardFormData, appliedJobIds: string[]) => {
-    const newProject = saveWizardProject(formData, appliedJobIds);
     try {
+      const newProject = await saveWizardProject(formData, appliedJobIds);
       await flushUserStorage(['buildtrack_projects']);
+      setShowWizard(false);
+      setSelectedProject(newProject);
+      setActiveTab('dashboard');
     } catch (e) {
       console.error('Failed to confirm project in Supabase:', e);
       alert(`A gravação no Supabase não foi confirmada. ${e instanceof Error ? e.message : ''}`);
       return;
     }
-
-    setShowWizard(false);
-    setSelectedProject(newProject);
-    setActiveTab('dashboard');
   };
 
   const handleChangeProjectStage = (projectId: string, stage: ProjectStage) => {

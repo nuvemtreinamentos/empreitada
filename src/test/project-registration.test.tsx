@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within, waitFor } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../app/BuildTrackApp";
 import { rebalanceWeights } from "../app/utils/projectProgress";
-import { setStorageUser, getUserStorage, hydrateUserStorage, getStorageSyncStatus } from "../app/services/userStorage";
+import { setStorageUser, getUserStorage, hydrateUserStorage, getStorageSyncStatus, flushUserStorage } from "../app/services/userStorage";
 import { installRemoteDataFixture } from "./remote-data-fixture";
 import * as api from "../app/services/apiClient";
 
@@ -125,6 +125,48 @@ describe("Cadastro de projeto", () => {
         /Arquiteta: Beatriz.*contato real/,
       ),
     ).toBeVisible();
+  });
+
+  it("preserva obras existentes ao criar uma obra parcial na etapa 1", async () => {
+    getUserStorage().setItem("buildtrack_projects", JSON.stringify([{
+      id: "existente",
+      name: "Obra anterior",
+      code: "OBR-ANTIGA",
+      typology: "",
+      location: "",
+      state: "SP",
+      status: "planning",
+      progress: 0,
+      budgetTotal: 0,
+      budgetSpent: 0,
+      areaSqm: 0,
+      startDate: "",
+      expectedEndDate: "",
+      activeWorkers: 0,
+      currentMilestone: "",
+      criticalPathSlackDays: 0,
+      indexReference: "",
+      milestones: [],
+    }]));
+    await flushUserStorage(["buildtrack_projects"]);
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
+    fireEvent.click(screen.getByRole("button", { name: /novo projeto/i }));
+    fireEvent.change(await screen.findByLabelText(/nome do empreendimento/i), {
+      target: { value: "Obra nova" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /próximo/i }));
+
+    await waitFor(() => {
+      expect(getStorageSyncStatus().pending).toBe(0);
+      expect(JSON.parse(getUserStorage().getItem("buildtrack_projects") || "[]")).toHaveLength(2);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /fechar cadastro/i }));
+    fireEvent.click(screen.getByRole("button", { name: /obras & projetos/i }));
+
+    expect(screen.getByRole("article", { name: "Obra — Obra nova" })).toBeVisible();
+    expect(screen.getByRole("article", { name: "Obra — Obra anterior" })).toBeVisible();
   });
 
   it("cria a obra na etapa 1 e extrai em segundo plano ao avançar da lista de materiais", async () => {
