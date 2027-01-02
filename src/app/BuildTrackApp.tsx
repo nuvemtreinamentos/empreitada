@@ -26,6 +26,7 @@ import {
 } from './services/materialExtraction';
 import { ExtractionJobList } from './components/ExtractionJobList';
 import { calculateExecutedProgress } from './utils/projectProgress';
+import { ProjectStage, stageAfterProgress } from './utils/projectStage';
 import { getUserStorage, flushUserStorage, loadUserStorageKeys } from './services/userStorage';
 import { UserDataSyncStatus } from './components/UserDataSyncStatus';
 import { LoadingModal } from './components/LoadingModal';
@@ -335,6 +336,7 @@ const DashboardContent: React.FC = () => {
       city: formData.city,
       state: formData.state,
       status: 'planning',
+      stage: existing ? existing.stage : 'prospeccao',
       progress: 0.0,
       budgetTotal: Number(formData.budget) || 0,
       budgetSpent: 0,
@@ -374,6 +376,10 @@ const DashboardContent: React.FC = () => {
     setShowWizard(false);
     setSelectedProject(newProject);
     setActiveTab('dashboard');
+  };
+
+  const handleChangeProjectStage = (projectId: string, stage: ProjectStage) => {
+    updateProject(projectId, (project) => ({ ...project, stage }));
   };
 
   const handleDeleteProject = (projectId: string) => {
@@ -436,6 +442,7 @@ const DashboardContent: React.FC = () => {
           milestones: updatedMilestones,
           progress: Number(newProgress.toFixed(1)),
           currentMilestone,
+          stage: stageAfterProgress(p, Number(newProgress.toFixed(1))),
           status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : p.status) as ProjectSummary['status']
         };
       }
@@ -450,6 +457,7 @@ const DashboardContent: React.FC = () => {
               milestones: updatedMilestones,
               progress: Number(newProgress.toFixed(1)),
               currentMilestone,
+              stage: stageAfterProgress(prev, Number(newProgress.toFixed(1))),
               status: (newProgress >= 100 ? 'completed' : newProgress > 0 ? 'in_progress' : prev.status) as ProjectSummary['status']
             }
           : null
@@ -654,6 +662,7 @@ const DashboardContent: React.FC = () => {
             onSelectProject={handleSelectProject}
             onNewProject={handleOpenWizard}
             onDeleteProject={handleDeleteProject}
+            onChangeStage={handleChangeProjectStage}
           />
         ) : (
           /* Project Selected: Detailed Operational Dashboard */
