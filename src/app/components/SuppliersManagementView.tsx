@@ -39,8 +39,8 @@ interface SuppliersManagementViewProps {
 const SUPPLIERS_STORAGE_KEY = 'buildtrack_suppliers_catalog';
 const QUOTATIONS_STORAGE_KEY = 'buildtrack_project_quotations';
 
-// Initial supplier list is completely empty - no mocks!
-const DEFAULT_SUPPLIERS: Supplier[] = [];
+const SUPPLIERS_MIGRATED_KEY = 'buildtrack_suppliers_migrated';
+const LEGACY_MOCK_IDS = ['sup-1', 'sup-2', 'sup-3', 'sup-4', 'sup-5', 'sup-6'];
 
 const SUPPLIER_CATEGORIES = [
   'Todos',
@@ -55,6 +55,7 @@ const SUPPLIER_CATEGORIES = [
 ];
 
 import { getUserStorage } from '../services/userStorage';
+import { deleteSupplier, importSuppliers, listSuppliers, saveSupplier } from '../services/supplierApi';
 
 export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = ({
   projects,
@@ -66,36 +67,56 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
   const [activeTab, setActiveTab] = useState<'catalog' | 'request' | 'comparison'>('catalog');
 
   const userStorage = getUserStorage();
-  // Persistence: Suppliers Catalog (Zero mocks by default, filtering legacy static IDs)
-  const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
-    try {
-      const saved = userStorage.getItem(SUPPLIERS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          // Purge legacy mock IDs (sup-1 to sup-6)
-          const nonMocks = parsed.filter(
-            (s: any) => !['sup-1', 'sup-2', 'sup-3', 'sup-4', 'sup-5', 'sup-6'].includes(s?.id)
-          );
-          return nonMocks;
+  // Fornecedores: os do usuário e os da plataforma vêm das tabelas do banco.
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+
+  const reportSupplierError = (error: unknown) =>
+    alert(error instanceof Error ? error.message : 'Não foi possível acessar os fornecedores.');
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      // Cópia única do documento antigo; o documento é preservado.
+      if (!userStorage.getItem(SUPPLIERS_MIGRATED_KEY)) {
+        let legacy: Supplier[] = [];
+        try {
+          const parsed = JSON.parse(userStorage.getItem(SUPPLIERS_STORAGE_KEY) || '[]');
+          if (Array.isArray(parsed)) legacy = parsed.filter((s) => !LEGACY_MOCK_IDS.includes(s?.id));
+        } catch (e) {
+          console.warn('Failed to parse legacy suppliers:', e);
         }
+        if (legacy.length) await importSuppliers(legacy);
+        userStorage.setItem(SUPPLIERS_MIGRATED_KEY, 'true');
       }
-    } catch (e) {
-      console.warn('Failed to parse suppliers from Supabase:', e);
-    }
-    return DEFAULT_SUPPLIERS;
-  });
+      const loaded = await listSuppliers();
+      if (active) setSuppliers(loaded);
+    };
+    load().catch(reportSupplierError);
+    return () => { active = false; };
+  }, []);
+
+  const persistSupplier = async (supplier: Supplier) => {
+    const saved = await saveSupplier(supplier);
+    setSuppliers((current) =>
+      current.some((s) => s.id === saved.id)
+        ? current.map((s) => (s.id === saved.id ? saved : s))
+        : [saved, ...current]
+    );
+  };
 
   // State: Automatic Supplier Discovery Modal
   const [discoveryModalOpen, setDiscoveryModalOpen] = useState(false);
 
-  const handleImportDiscoveredSuppliers = (newSuppliers: Supplier[]) => {
+  const handleImportDiscoveredSuppliers = async (newSuppliers: Supplier[]) => {
     // Avoid duplicate names
     const existingNames = new Set(suppliers.map(s => s.name.trim().toLowerCase()));
     const toAdd = newSuppliers.filter(ns => !existingNames.has(ns.name.trim().toLowerCase()));
-    const updated = [...toAdd, ...suppliers];
-    saveSuppliers(updated);
-    alert(`${toAdd.length} fornecedor(es) importado(s) com sucesso para o catálogo!`);
+    try {
+      for (const supplier of toAdd) await persistSupplier(supplier);
+      alert(`${toAdd.length} fornecedor(es) importado(s) com sucesso para o catálogo!`);
+    } catch (error) {
+      reportSupplierError(error);
+    }
   };
 
   // Persistence: Project Quotations
@@ -111,15 +132,6 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
     }
     return [];
   });
-
-  const saveSuppliers = (newSuppliers: Supplier[]) => {
-    setSuppliers(newSuppliers);
-    try {
-      userStorage.setItem(SUPPLIERS_STORAGE_KEY, JSON.stringify(newSuppliers));
-    } catch (e) {
-      console.error('Failed to save suppliers:', e);
-    }
-  };
 
   const saveQuotations = (newQuotations: ProjectQuotation[]) => {
     setQuotations(newQuotations);
@@ -216,10 +228,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
     }
 
     if (editingSupplier) {
-      const updated = suppliers.map((s) =>
-        s.id === editingSupplier.id ? ({ ...s, ...supplierFormData } as Supplier) : s
-      );
-      saveSuppliers(updated);
+      persistSupplier({ ...editingSupplier, ...supplierFormData } as Supplier).catch(reportSupplierError);
     } else {
       const newSup: Supplier = {
         id: `sup-${Date.now()}`,
@@ -237,15 +246,16 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
         notes: supplierFormData.notes,
         rating: Number(supplierFormData.rating) || 0
       };
-      saveSuppliers([newSup, ...suppliers]);
+      persistSupplier(newSup).catch(reportSupplierError);
     }
     setSupplierModalOpen(false);
   };
 
   const handleDeleteSupplier = (id: string, name: string) => {
     if (window.confirm(`Tem certeza que deseja remover o fornecedor "${name}" do catálogo?`)) {
-      const updated = suppliers.filter((s) => s.id !== id);
-      saveSuppliers(updated);
+      deleteSupplier(id)
+        .then(() => setSuppliers((current) => current.filter((s) => s.id !== id)))
+        .catch(reportSupplierError);
     }
   };
 
@@ -698,6 +708,11 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                         )}
                       </div>
 
+                      {supplier.origin === 'platform' ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0">
+                          Da plataforma
+                        </span>
+                      ) : (
                       <div className="flex items-center space-x-1">
                         <button
                           onClick={() => handleOpenEditSupplier(supplier)}
@@ -714,6 +729,7 @@ export const SuppliersManagementView: React.FC<SuppliersManagementViewProps> = (
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                      )}
                     </div>
 
                     {/* Quick Specs */}

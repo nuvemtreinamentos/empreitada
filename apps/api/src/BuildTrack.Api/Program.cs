@@ -17,6 +17,11 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. Add Infrastructure (DbContext, Repositories, HTTP clients, Services)
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// Curador de fornecedores: módulo isolado, com conexão própria criada somente quando usada.
+builder.Services.AddSingleton(provider => BuildTrack.SupplierCurator.CuratorOptions.From(provider.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton(provider => new BuildTrack.SupplierCurator.ApprovalService(new BuildTrack.SupplierCurator.Db(
+    provider.GetRequiredService<BuildTrack.SupplierCurator.CuratorOptions>().ApprovalDatabase)));
+
 // 2. Add Controllers
 builder.Services.AddControllers()
     .AddJsonOptions(options =>

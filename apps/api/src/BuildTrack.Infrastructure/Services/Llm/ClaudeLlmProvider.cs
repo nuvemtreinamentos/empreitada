@@ -10,7 +10,10 @@ namespace BuildTrack.Infrastructure.Services.Llm;
 
 public class ClaudeOptions
 {
-    public string Model { get; set; } = "claude-opus-5-5";
+    /// <summary>Único modelo permitido no sistema; a configuração não o altera.</summary>
+    public const string RequiredModel = "claude-haiku-5-5";
+
+    public string Model { get; set; } = RequiredModel;
     public int MaxTokens { get; set; } = 16000;
     public int TimeoutSeconds { get; set; } = 300;
     public int MaxRetries { get; set; } = 1;
@@ -36,6 +39,7 @@ public class ClaudeLlmProvider : ILlmProvider
         _httpClient = httpClient;
         _logger = logger;
         configuration.GetSection("Claude").Bind(_options);
+        _options.Model = ClaudeOptions.RequiredModel;
         _apiKey = configuration["ANTHROPIC_API_KEY"];
         // The SDK applies its own per-request timeout.
         _httpClient.Timeout = Timeout.InfiniteTimeSpan;

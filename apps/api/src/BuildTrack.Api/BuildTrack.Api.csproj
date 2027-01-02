@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <ProjectReference Include="..\BuildTrack.SupplierCurator\BuildTrack.SupplierCurator.csproj" />
     <ProjectReference Include="..\BuildTrack.Infrastructure\BuildTrack.Infrastructure.csproj" />
     <ProjectReference Include="..\BuildTrack.Application\BuildTrack.Application.csproj" />
   </ItemGroup>

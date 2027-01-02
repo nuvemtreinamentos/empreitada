@@ -79,6 +79,8 @@ public static class DependencyInjection
         services.AddScoped<ISnapshotService, SnapshotService>();
         services.AddScoped<IContractService, ContractService>();
 
+        services.AddScoped<Services.Suppliers.SupplierDirectory>();
+
         // Catálogo único e agente curador (isolado do extrator de materiais)
         services.AddScoped<CatalogService>();
         services.AddScoped<CuratorTools>();

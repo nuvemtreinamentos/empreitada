@@ -19,6 +19,8 @@ export interface Supplier {
   specialties?: string[];
   notes?: string;
   rating?: number;
+  /** "platform" são somente leitura; os demais pertencem ao usuário logado. */
+  origin?: 'user' | 'platform';
 }
 
 export interface DiscoveredSupplier extends Supplier {

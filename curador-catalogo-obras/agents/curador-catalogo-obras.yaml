@@ -1,7 +1,7 @@
 name: curador-catalogo-obras
 description: "Curador do catálogo de materiais de construção civil: propõe alterações no catálogo, pesquisa preços por região, prepara cotações com fornecedores e executa o fechamento mensal de preços."
 model:
-  id: claude-opus-5-5
+  id: claude-haiku-5-5
   effort: low
 system: |-
   Você é o curador do catálogo de materiais de uma plataforma brasileira de construção civil. Responda sempre em português.

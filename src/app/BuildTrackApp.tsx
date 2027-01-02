@@ -10,6 +10,8 @@ import { CrewCapacityView } from './components/CrewCapacityView';
 import { ProcurementQueueView } from './components/ProcurementQueueView';
 import { PhotoAnalysisTimelineView } from './components/PhotoAnalysisTimelineView';
 import { SuppliersManagementView } from './components/SuppliersManagementView';
+import { SupplierCuratorView } from './components/SupplierCuratorView';
+import { curatorEnabled } from './services/supplierCuratorApi';
 import { WorkerHousingView } from './components/WorkerHousingView';
 import { WeeklyReportModal } from './components/WeeklyReportModal';
 import { ContractorPricingSettingsModal } from './components/ContractorPricingSettingsModal';
@@ -75,7 +77,17 @@ const DashboardContent: React.FC = () => {
   // By default, selectedProject starts as null so initial load shows home/explanation view
   const [selectedProjectState, setSelectedProject] = useState<ProjectSummary | null>(null);
   const selectedProject = authenticated ? selectedProjectState : null;
-  const [requestedView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing' | 'catalog'>('home');
+  const [requestedView, setCurrentView] = useState<'home' | 'projects' | 'suppliers' | 'pricing' | 'catalog' | 'curator'>('home');
+  const [curatorAvailable, setCuratorAvailable] = useState(false);
+  useEffect(() => {
+    if (!authenticated) {
+      setCuratorAvailable(false);
+      return;
+    }
+    let active = true;
+    curatorEnabled().then((enabled) => { if (active) setCuratorAvailable(enabled); });
+    return () => { active = false; };
+  }, [authenticated]);
   const currentView = authenticated ? (requestedView === 'home' ? 'projects' : requestedView) : 'home';
   const [activeTab, setActiveTab] = useState<'dashboard' | 'gantt' | 'procurement' | 'stock' | 'crews' | 'housing' | 'photos' | 'approvals' | 'contract'>('dashboard');
   const [wizardRequested, setShowWizard] = useState(false);
@@ -155,6 +167,7 @@ const DashboardContent: React.FC = () => {
     setShowReport(false);
     void loadPageKeys([
       'buildtrack_suppliers_catalog',
+      'buildtrack_suppliers_migrated',
       'buildtrack_project_quotations',
     ]).then(() => setCurrentView('suppliers'));
   };
@@ -495,6 +508,8 @@ const DashboardContent: React.FC = () => {
         ? 'Precificação & Pagamento'
         : currentView === 'catalog'
         ? 'Catálogo de Produtos'
+        : currentView === 'curator'
+        ? 'Curador de fornecedores'
         : selectedProject
           ? tabs.find((tab) => tab.id === activeTab)?.label || selectedProject.name
           : 'Obras e projetos';
@@ -506,6 +521,8 @@ const DashboardContent: React.FC = () => {
         ? 'Configure a precificação padrão do empreiteiro e condições de pagamento.'
         : currentView === 'catalog'
         ? 'Consulte produtos, materiais e preços de referência.'
+        : currentView === 'curator'
+        ? 'Aprove propostas e configure cidades e categorias.'
         : selectedProject
           ? selectedProject.name
           : 'Acompanhe e gerencie suas obras.';
@@ -534,9 +551,9 @@ const DashboardContent: React.FC = () => {
             <button
               type="button"
               onClick={handleGoProjects}
-              aria-current={(currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog' ? 'page' : undefined}
+              aria-current={(currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog' && currentView !== 'curator' ? 'page' : undefined}
               className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
-                (currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog'
+                (currentView === 'projects' || selectedProject) && currentView !== 'home' && currentView !== 'suppliers' && currentView !== 'pricing' && currentView !== 'catalog' && currentView !== 'curator'
                   ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
                   : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
               }`}
@@ -579,6 +596,20 @@ const DashboardContent: React.FC = () => {
             >
               Catálogo de Produtos
             </button>
+            {curatorAvailable && (
+              <button
+                type="button"
+                onClick={() => { setShowWizard(false); setShowReport(false); setSelectedProject(null); setCurrentView('curator'); }}
+                aria-current={currentView === 'curator' ? 'page' : undefined}
+                className={`px-3 sm:px-4 py-2 rounded-xl transition cursor-pointer ${
+                  currentView === 'curator'
+                    ? 'border-2 border-slate-900 bg-white text-slate-900 font-bold shadow-xs'
+                    : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-900'
+                }`}
+              >
+                Curadoria
+              </button>
+            )}
           </nav>
           <div className="flex items-center justify-end gap-2">
             {user ? (
@@ -644,6 +675,8 @@ const DashboardContent: React.FC = () => {
             onComplete={handleCreateProject}
             onCancel={() => setShowWizard(false)}
           />
+        ) : currentView === 'curator' && curatorAvailable ? (
+          <SupplierCuratorView />
         ) : currentView === 'catalog' ? (
           <CatalogView />
         ) : currentView === 'suppliers' ? (

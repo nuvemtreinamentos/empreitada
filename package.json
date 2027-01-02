@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "api": "dotnet run --project apps/api/src/BuildTrack.Api/BuildTrack.Api.csproj --urls \"http://0.0.0.0:5000\"",
     "api:build": "dotnet build apps/api/src/BuildTrack.Api/BuildTrack.Api.csproj",
+    "curador:worker": "dotnet run --project apps/api/src/BuildTrack.SupplierCurator.Worker/BuildTrack.SupplierCurator.Worker.csproj",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",

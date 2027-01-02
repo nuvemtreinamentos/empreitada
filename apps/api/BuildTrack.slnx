@@ -4,8 +4,11 @@
     <Project Path="src/BuildTrack.Application/BuildTrack.Application.csproj" />
     <Project Path="src/BuildTrack.Domain/BuildTrack.Domain.csproj" />
     <Project Path="src/BuildTrack.Infrastructure/BuildTrack.Infrastructure.csproj" />
+    <Project Path="src/BuildTrack.SupplierCurator.Worker/BuildTrack.SupplierCurator.Worker.csproj" />
+    <Project Path="src/BuildTrack.SupplierCurator/BuildTrack.SupplierCurator.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/BuildTrack.SupplierCurator.Tests/BuildTrack.SupplierCurator.Tests.csproj" />
     <Project Path="tests/BuildTrack.Tests/BuildTrack.Tests.csproj" />
   </Folder>
 </Solution>
