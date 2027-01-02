@@ -62,6 +62,7 @@ export function SupplierCuratorView() {
         {data.propostas.map(({ id, dados, ...proposal }) => (
           <article key={id} className="rounded-xl border border-slate-200 p-4 text-sm space-y-1">
             <h3 className="font-bold">{dados.nome}</h3>
+            {dados.mei && <p className="font-semibold text-amber-800">MEI: confirme que o contato é comercial antes de aprovar (LGPD).</p>}
             <p>{proposal.tipo === 'criar' ? 'Novo' : 'Atualização'} · {proposal.identificador_tipo.toUpperCase()} {proposal.identificador} · confiança {Math.round(proposal.confianca * 100)}%</p>
             <p>{dados.categorias?.join(', ')}</p>
             <p>{Object.values(dados.contato_comercial ?? {}).filter(Boolean).join(' · ')}</p>

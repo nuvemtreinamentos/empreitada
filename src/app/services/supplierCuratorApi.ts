@@ -8,6 +8,7 @@ export interface CuratorProposal {
   id: string; tipo: string; identificador_tipo: string; identificador: string; justificativa: string; confianca: number;
   dados: {
     nome: string;
+    mei?: boolean;
     categorias?: string[];
     contato_comercial?: { telefone?: string; email?: string; site?: string; endereco?: string };
     cidades_atendidas?: { nome: string; uf: string; relacao: string; evidencia?: string }[];
